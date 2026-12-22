@@ -1,0 +1,99 @@
+/* Tour itinerary: numbered stops on one line, each with its own photo. */
+
+.tdp-route-list { display: grid; gap: clamp(1.75rem, 3vw, 2.5rem); margin: 0; padding: 0; list-style: none; }
+
+.tdp-stop { position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 1.1rem; }
+
+.tdp-stop::before {
+  content: "";
+  position: absolute;
+  inset-block: 2.9rem calc(clamp(1.75rem, 3vw, 2.5rem) * -1 + 0.4rem);
+  inset-inline-start: calc(1.25rem - 1px);
+  width: 2px;
+  background: var(--gt-aqua);
+}
+.tdp-stop:last-child::before { display: none; }
+
+.tdp-stop-marker {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: 1.1rem;
+  background: var(--gt-primary);
+  color: #fff;
+  font-weight: 800;
+}
+
+.tdp-stop-card { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 1.9rem); min-width: 0; }
+.tdp-stop--text .tdp-stop-card { grid-template-columns: minmax(0, 1fr); }
+
+.tdp-stop-media {
+  position: relative;
+  display: block;
+  align-self: start;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: var(--gt-sweep);
+  background: var(--gt-stone);
+}
+button.tdp-stop-media { cursor: zoom-in; }
+.tdp-stop-media img { object-fit: cover; transition: scale 0.7s var(--gt-ease-out); }
+button.tdp-stop-media:hover img { scale: 1.04; }
+button.tdp-stop-media:focus-visible { outline: 3px solid var(--gt-teal); outline-offset: 2px; }
+
+.tdp-stop-zoom {
+  position: absolute;
+  inset-inline-start: 0.6rem;
+  inset-block-start: 0.6rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--gt-radius-sm);
+  background: #fff;
+  color: var(--gt-primary);
+}
+
+.tdp-stop-body { min-width: 0; padding-block-start: 0.1rem; }
+.tdp-stop-label { margin: 0 0 0.15rem; font-size: 0.9rem; font-weight: 700; color: var(--gt-teal-700); }
+.tdp-stop-body h3 { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.25; letter-spacing: -0.015em; color: var(--gt-ink); }
+.tdp-stop-desc { margin: 0.5rem 0 0; line-height: 1.65; color: var(--gt-ink-2); white-space: pre-line; }
+.tdp-stop-desc.is-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+
+.tdp-stop-actions { display: flex; flex-wrap: wrap; gap: 0.1rem 1.25rem; margin-block-start: 0.35rem; }
+.tdp-stop-more,
+.tdp-stop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gt-primary-700);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tdp-stop-more:hover,
+.tdp-stop-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tdp-stop-more:focus-visible,
+.tdp-stop-link:focus-visible { outline: 3px solid var(--gt-teal); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .tdp-stop { grid-template-columns: 2rem minmax(0, 1fr); gap: 0.8rem; }
+  .tdp-stop::before { inset-block-start: 2.4rem; inset-inline-start: calc(1rem - 1px); }
+  .tdp-stop-marker { width: 2rem; height: 2rem; border-end-end-radius: 0.9rem; font-size: 0.9rem; }
+  .tdp-stop-card { grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
+}
+
+@media (prefers-reduced-motion: reduce) { .tdp-stop-media img { transition: none; } }

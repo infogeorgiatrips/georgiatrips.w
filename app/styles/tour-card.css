@@ -1,0 +1,315 @@
+/* Tour card — shared by the homepage, catalog and landing pages. */
+
+/* Column count follows the width the grid really has (container queries), so
+   the homepage, catalog and tour pages behave the same. See TourGrid.jsx. */
+.gt-tours-wrap { container: gt-tours / inline-size; }
+
+.gt-tour-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2rem, 3.6vw, 3.25rem) clamp(1rem, 2vw, 1.75rem);
+}
+
+@container gt-tours (min-width: 40rem) {
+  .gt-tour-grid[data-lead] > .gt-tour-card:first-child { grid-column: span 2; }
+  .gt-tour-grid[data-lead] > .gt-tour-card:first-child .gt-tour-card-media { flex: 1; aspect-ratio: auto; min-height: 20rem; border-end-end-radius: var(--gt-sweep-lg); }
+  .gt-tour-grid[data-lead] > .gt-tour-card:first-child .gt-tour-card-title { font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.15; }
+  .gt-tour-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Homepage strip: phones swipe sideways instead of scrolling past every card. */
+@media (max-width: 640px) {
+  .gt-tour-grid[data-swipe] {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 84%;
+    gap: 1rem;
+    margin-inline: calc(var(--gt-gutter) * -1);
+    padding-inline: var(--gt-gutter);
+    overflow-x: auto;
+    scroll-padding-inline: var(--gt-gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .gt-tour-grid[data-swipe]::-webkit-scrollbar { display: none; }
+  .gt-tour-grid[data-swipe] > * { scroll-snap-align: start; }
+}
+
+@container gt-tours (min-width: 60rem) {
+  .gt-tour-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.gt-tour-card { height: 100%; }
+
+.gt-tour-card-media { aspect-ratio: 3 / 2; }
+
+.gt-tour-card-media img { object-fit: cover; }
+
+.gt-tour-card-badge,
+.gt-tour-card-badges {
+  position: absolute;
+  inset-block-start: 0.8rem;
+  inset-inline-start: 0.8rem;
+  z-index: 1;
+}
+
+.gt-tour-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-width: calc(100% - 1.6rem);
+}
+
+.gt-tour-card-hot { background: var(--gt-cta); color: var(--gt-cta-ink); }
+
+.gt-tour-card-region {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: calc(100% - var(--gt-sweep) - 0.5rem);
+  padding: 0.5rem 0.9rem 0.4rem 0.1rem;
+  background: #fff;
+  border-start-end-radius: var(--gt-radius-sm);
+  color: var(--gt-primary);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+html[dir="rtl"] .gt-tour-card-region { padding: 0.5rem 0.1rem 0.4rem 0.9rem; }
+
+.gt-tour-card-region-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gt-tour-card-region-more {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.gt-tour-card-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem 0 0;
+}
+
+.gt-tour-card-title { margin: 0; }
+.gt-tour-card-title a { color: inherit; text-decoration: none; }
+.gt-tour-card:hover .gt-tour-card-title a { color: var(--gt-blue-700); }
+.gt-tour-card-title a:focus-visible { outline: none; }
+.gt-tour-card:has(.gt-tour-card-title a:focus-visible) { outline: 3px solid var(--gt-teal); outline-offset: 3px; }
+
+.gt-tour-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.95rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--gt-ink-2);
+}
+
+.gt-tour-facts li { display: inline-flex; align-items: center; gap: 0.32rem; }
+.gt-tour-facts svg { color: var(--gt-teal-700); flex: none; }
+
+.gt-tour-card-desc {
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.55;
+  color: var(--gt-muted);
+}
+
+.gt-tour-card-dates { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.gt-tour-card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: auto;
+  padding-block-start: 0.35rem;
+}
+
+.gt-tour-price { display: grid; gap: 0.2rem; min-width: 0; }
+
+.gt-tour-price-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.45rem; }
+.gt-tour-price-main strong { font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: var(--gt-navy-900); }
+.gt-tour-price-main small { font-size: 0.78rem; font-weight: 600; color: var(--gt-muted); }
+
+.gt-tour-price-alt { font-size: 0.82rem; color: var(--gt-ink-2); }
+.gt-tour-price-alt strong { font-weight: 800; color: var(--gt-navy-900); }
+
+/* TourPrice (coupon-aware) renders its own spans; make them inherit the card type scale. */
+.gt-tour-price .gt-price-box,
+.gt-departure-price .gt-price-box {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+.gt-tour-price .gt-price-current,
+.gt-departure-price .gt-price-current { font: inherit; color: inherit; }
+.gt-tour-price .gt-price-old,
+.gt-departure-price .gt-price-old { font-size: 0.72em; font-weight: 600; color: var(--gt-muted); }
+.gt-tour-price .gt-price-badge,
+.gt-departure-price .gt-price-badge { font-size: 0.62em; }
+
+.gt-tour-card-cta { position: relative; z-index: 2; flex: none; }
+
+/* ---------- Plan-a-trip card: fills what is left of the last row ---------- */
+
+.gt-tour-grid > .gt-help-card { grid-column: 1 / -1; }
+
+@container gt-tours (min-width: 40rem) {
+  .gt-tour-grid[data-rem2="1"] > .gt-help-card { grid-column: auto; }
+}
+
+@container gt-tours (min-width: 60rem) {
+  .gt-tour-grid[data-rem3="0"] > .gt-help-card { grid-column: 1 / -1; }
+  .gt-tour-grid[data-rem3="1"] > .gt-help-card { grid-column: span 2; }
+  .gt-tour-grid[data-rem3="2"] > .gt-help-card { grid-column: auto; }
+}
+
+.gt-help-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container: gt-help / inline-size;
+  border-radius: var(--gt-radius-lg);
+  border-end-end-radius: var(--gt-sweep);
+  background: var(--gt-primary);
+  color: #fff;
+}
+
+.gt-help-card--standalone { margin-block-start: clamp(1.5rem, 3vw, 2.25rem); }
+
+.gt-help-card-bg { z-index: -1; object-fit: cover; object-position: 50% 35%; }
+
+/* Card mode: photo on top, text and actions settle at the bottom. */
+.gt-help-card-inner {
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 1rem;
+  height: 100%;
+  min-height: 21rem;
+  padding: clamp(1.25rem, 3vw, 1.9rem);
+  background: linear-gradient(0deg, var(--gt-primary) 0%, rgba(23, 103, 174, 0.92) 45%, rgba(23, 103, 174, 0) 100%);
+}
+
+.gt-help-card .gt-icon-badge { background: rgba(255, 174, 20, 0.18); color: var(--gt-gold); }
+
+.gt-help-card-text h2,
+.gt-help-card-text h3 {
+  margin: 0 0 0.4rem;
+  font-family: var(--gt-font-display);
+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+.gt-help-card-text p { max-width: 34rem; margin: 0; line-height: 1.6; color: rgba(255, 255, 255, 0.86); }
+.gt-help-card .gt-help-actions { width: 100%; }
+
+/* Band mode: the card spans a whole row. */
+@container gt-help (min-width: 52rem) {
+  .gt-help-card-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: center;
+    gap: 1rem 1.75rem;
+    min-height: 0;
+    background: linear-gradient(90deg, var(--gt-primary) 0%, rgba(23, 103, 174, 0.94) 55%, rgba(23, 103, 174, 0.25) 100%);
+  }
+
+  html[dir="rtl"] .gt-help-card-inner {
+    background: linear-gradient(270deg, var(--gt-primary) 0%, rgba(23, 103, 174, 0.94) 55%, rgba(23, 103, 174, 0.25) 100%);
+  }
+
+  .gt-help-card .gt-help-actions { width: auto; }
+}
+
+@media (max-width: 380px) {
+  .gt-tour-card-foot { flex-direction: column; align-items: stretch; }
+  .gt-tour-card-cta { width: 100%; }
+}
+
+/* ---- Hot offers grid (HotOffers.jsx) ------------------------------------
+   Never leaves an empty cell beside a lone card: 1 = spotlight, 2 = halves,
+   4 = 2 x 2, 5 = 2 on top + 3 below, 3 / 6 = thirds. */
+.gt-hot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1rem, 2.2vw, 1.5rem);
+}
+
+.gt-hot-cell { container: gt-hot-cell / inline-size; min-width: 0; }
+
+@container gt-tours (min-width: 40rem) {
+  .gt-hot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gt-hot-grid[data-odd] > .gt-hot-cell:first-child { grid-column: 1 / -1; }
+}
+
+@container gt-tours (min-width: 60rem) {
+  .gt-hot-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .gt-hot-grid > .gt-hot-cell,
+  .gt-hot-grid[data-odd] > .gt-hot-cell:first-child { grid-column: span 2; }
+  .gt-hot-grid[data-count="1"] > .gt-hot-cell:first-child { grid-column: 1 / -1; }
+  .gt-hot-grid[data-count="2"] > .gt-hot-cell,
+  .gt-hot-grid[data-count="4"] > .gt-hot-cell,
+  .gt-hot-grid[data-count="5"] > .gt-hot-cell:nth-child(-n + 2) { grid-column: span 3; }
+}
+
+/* The description is only for the wide layout. */
+.gt-tour-card-desc--wide { display: none; }
+
+/* Wide card: photo beside the details. Applies whenever a hot card is wide
+   enough (a single offer, or the first of an odd count on tablets). */
+@container gt-hot-cell (min-width: 44rem) {
+  .gt-hot-cell .gt-tour-card { flex-direction: row; min-height: 27rem; }
+
+  .gt-hot-cell .gt-tour-card-media {
+    flex: 0 0 58%;
+    aspect-ratio: auto;
+    border-end-end-radius: var(--gt-sweep-lg);
+  }
+
+  .gt-hot-cell .gt-tour-card-body {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    gap: 0.95rem;
+    padding: 0.5rem 0 0.5rem clamp(1.5rem, 5cqi, 4rem);
+  }
+
+  .gt-hot-cell .gt-tour-card-title { font-size: clamp(1.5rem, 3cqi, 2.4rem); line-height: 1.12; }
+  .gt-hot-cell .gt-tour-card-desc--wide { display: block; }
+  .gt-hot-cell .gt-tour-price-main strong { font-size: 1.85rem; }
+}
+
+html[dir="rtl"] .gt-hot-cell .gt-tour-card-body { padding-inline: clamp(1.5rem, 5cqi, 4rem) 0; }
+
+/* Two cards side by side: a slightly taller photo so the pair fills the row. */
+@container gt-hot-cell (min-width: 30rem) and (max-width: 43.99rem) {
+  .gt-hot-cell .gt-tour-card-media { aspect-ratio: 16 / 10; }
+}
+
+/* Price and action never wrap into the photo's swept corner. */
+.gt-tour-card-desc--wide { max-width: 38rem; font-size: 1rem; }

@@ -1,0 +1,86 @@
+/* Mini map (TransferMap.jsx), used by the transfer calculator and the admin
+   "transfer places" form. isolation keeps MapLibre's own z-indexes below
+   the search dropdowns. */
+.tf-map {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+  margin-top: 0.9rem;
+  border: 1px solid var(--gt-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f6f5f1;
+}
+.tf-map-canvas { height: 280px; width: 100%; }
+.tf-map .maplibregl-map { font: inherit; }
+
+/* The hint floats on the map as a small chip instead of a strip under it. */
+.tf-map-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  max-width: calc(100% - 64px);
+  margin: 0;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: var(--gt-muted);
+  pointer-events: none;
+}
+
+/* Zoom buttons: one rounded white card. */
+.tf-map .maplibregl-ctrl-top-right { top: 10px; right: 10px; }
+.tf-map .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 0; }
+.tf-map .maplibregl-ctrl-group {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+}
+.tf-map .maplibregl-ctrl-group button { width: 34px; height: 34px; }
+
+/* Map credit (required by the OpenStreetMap licence): a small (i) button. */
+.tf-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 8px 10px 0; }
+.tf-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: 22px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 0.68rem;
+}
+.tf-map .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  width: 22px;
+  height: 22px;
+  background-size: 18px;
+  opacity: 0.55;
+}
+.tf-map .maplibregl-ctrl-attrib a { color: var(--gt-muted); }
+
+.tf-map-pin { cursor: grab; }
+.tf-map-pin:active { cursor: grabbing; }
+.tf-map-pin span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 6px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--pin);
+  transform: rotate(-45deg);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.3);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  transition: transform 0.15s ease;
+}
+.tf-map-pin--end span { color: var(--gt-ink); }
+.tf-map-pin:hover span { transform: rotate(-45deg) scale(1.08); }
+.tf-map-pin b { transform: rotate(45deg); line-height: 1; }
+
+.tf-map-skeleton { height: 280px; }
+@media (max-width: 640px) {
+  .tf-map-canvas, .tf-map-skeleton { height: 230px; }
+  .tf-map-hint { font-size: 0.8rem; }
+}

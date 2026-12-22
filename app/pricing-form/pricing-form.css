@@ -1,0 +1,58 @@
+/* Transfer pricing questionnaire (/pricing-form/<token>) */
+.pf-page { max-width: 920px; margin: 0 auto; padding: 1.5rem 1rem 4rem; color: #1d2b36; font-size: 15px; line-height: 1.5; }
+.pf-top { position: sticky; top: 0; z-index: 5; background: #fff; padding: 0.75rem 0 0.5rem; border-bottom: 1px solid #e3e8ee; }
+.pf-top h1 { font-size: 1.45rem; margin: 0 0 0.35rem; }
+.pf-lead { margin: 0 0 0.75rem; color: #4a5a68; font-size: 0.9rem; }
+.pf-progress p { margin: 0.3rem 0 0.6rem; font-size: 0.88rem; color: #4a5a68; }
+.pf-progress-bar { height: 10px; background: #e8edf2; border-radius: 99px; overflow: hidden; }
+.pf-progress-bar span { display: block; height: 100%; background: linear-gradient(90deg, #2a6592, #2f9e6e); transition: width 0.3s; }
+.pf-tabs { display: flex; gap: 0.35rem; overflow-x: auto; padding-bottom: 0.25rem; }
+.pf-tab { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; min-width: 52px; padding: 0.3rem 0.6rem; border: 1px solid #d4dce4; border-radius: 10px; background: #f7f9fb; cursor: pointer; font: inherit; }
+.pf-tab span { font-weight: 700; font-size: 0.9rem; }
+.pf-tab small { font-size: 0.72rem; color: #6b7b88; }
+.pf-tab.is-active { border-color: #2a6592; background: #2a6592; color: #fff; }
+.pf-tab.is-active small { color: #dbe8f3; }
+.pf-tab.is-done:not(.is-active) { border-color: #2f9e6e; background: #eaf7f0; }
+.pf-section h2 { font-size: 1.2rem; margin: 1.25rem 0 0.4rem; }
+.pf-intro { color: #4a5a68; font-size: 0.9rem; margin: 0 0 0.75rem; }
+.pf-group h3 { font-size: 1rem; margin: 1.4rem 0 0.6rem; color: #2a6592; }
+.pf-q { border: 1px solid #e0e6ec; border-left: 4px solid #c9d3dc; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.7rem; background: #fff; }
+.pf-q.is-answered, .pf-q.is-not_applicable, .pf-q.is-same_as_general { border-left-color: #2f9e6e; }
+.pf-q.is-unknown { border-left-color: #e0a100; }
+.pf-q-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.78rem; }
+.pf-id { font-family: ui-monospace, monospace; font-weight: 700; background: #eef3f7; padding: 0.05rem 0.4rem; border-radius: 6px; }
+.pf-opt { color: #6b7b88; }
+.pf-state { margin-inline-start: auto; color: #6b7b88; }
+.pf-state.is-answered { color: #1f7a52; font-weight: 600; }
+.pf-state.is-unknown { color: #a06f00; font-weight: 600; }
+.pf-saving { color: #6b7b88; }
+.pf-error { color: #c0392b; font-weight: 600; }
+.pf-text { margin: 0.4rem 0 0.35rem; font-weight: 600; }
+.pf-hint { margin: 0 0 0.4rem; font-size: 0.82rem; color: #5d6d7a; }
+.pf-q textarea, .pf-q input { width: 100%; box-sizing: border-box; padding: 0.45rem 0.55rem; border: 1px solid #cfd8e1; border-radius: 8px; font: inherit; background: #fbfcfd; }
+.pf-q textarea:focus, .pf-q input:focus { outline: 2px solid #9cc3e3; border-color: #2a6592; background: #fff; }
+.pf-num { display: flex; align-items: center; gap: 0.4rem; max-width: 280px; }
+.pf-num span { font-weight: 700; color: #4a5a68; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.pf-chip { padding: 0.35rem 0.7rem; border: 1px solid #cfd8e1; border-radius: 99px; background: #fff; cursor: pointer; font: inherit; font-size: 0.88rem; }
+.pf-chip.is-on { background: #2a6592; border-color: #2a6592; color: #fff; }
+.pf-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+.pf-mark { padding: 0.2rem 0.55rem; border: 1px dashed #c3ccd5; border-radius: 99px; background: transparent; color: #5d6d7a; cursor: pointer; font: inherit; font-size: 0.78rem; }
+.pf-mark.is-on { border-style: solid; border-color: #e0a100; background: #fff6dc; color: #7a5600; }
+.pf-note { margin-top: 0.4rem; }
+.pf-table-wrap { overflow-x: auto; }
+.pf-table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.pf-table th { text-align: start; background: #f2f5f8; padding: 0.35rem; border: 1px solid #e0e6ec; font-weight: 600; white-space: nowrap; }
+.pf-table td { border: 1px solid #e0e6ec; padding: 0.15rem; min-width: 80px; }
+.pf-table td input { border: none; background: transparent; padding: 0.3rem; }
+.pf-cell-fixed { padding: 0.3rem 0.4rem !important; background: #f8fafb; color: #34444f; min-width: 160px !important; }
+.pf-link-btn { margin-top: 0.35rem; border: none; background: none; color: #2a6592; cursor: pointer; font: inherit; font-size: 0.85rem; padding: 0.2rem 0; }
+.pf-pager { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 1.5rem; }
+.pf-btn, .pf-btn-ghost { padding: 0.6rem 1.1rem; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.pf-btn { background: #2a6592; color: #fff; border: none; margin-inline-start: auto; }
+.pf-btn-ghost { background: #fff; color: #2a6592; border: 1px solid #2a6592; }
+@media (max-width: 600px) {
+  .pf-page { padding: 0.75rem 0.6rem 3rem; }
+  .pf-top h1 { font-size: 1.2rem; }
+  .pf-lead { display: none; }
+}

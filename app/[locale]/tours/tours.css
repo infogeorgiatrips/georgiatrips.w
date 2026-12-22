@@ -1,0 +1,295 @@
+/* ==========================================================================
+   Tours catalog (/[locale]/tours): filter bar, results, empty state, help.
+   Desktop: one inline filter bar overlapping the compact hero.
+   Phones: search stays visible, the other filters open in a bottom sheet.
+   ========================================================================== */
+
+.gt-catalog {
+  padding-block: 0 var(--gt-section);
+  background: var(--gt-paper);
+}
+
+.gt-filterbar {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 3fr);
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-start: -2rem;
+  padding: 0.9rem 0.9rem 1.1rem;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: 1.25rem;
+  background: #fff;
+  box-shadow: var(--gt-shadow-lg);
+}
+
+.gt-filter { display: grid; gap: 0.3rem; min-width: 0; }
+
+.gt-filter-label {
+  padding-inline: 0.15rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--gt-muted);
+}
+
+.gt-filter-control { position: relative; display: flex; align-items: center; }
+
+.gt-filter-control > svg:first-child {
+  position: absolute;
+  inset-inline-start: 0.8rem;
+  color: var(--gt-teal-700);
+  pointer-events: none;
+}
+
+.gt-filter-control input,
+.gt-filter-control select {
+  width: 100%;
+  min-height: 48px;
+  padding-block: 0.55rem;
+  padding-inline: 2.45rem 0.8rem;
+  border: 1.5px solid var(--gt-line-strong);
+  border-radius: var(--gt-radius-sm);
+  background: #fff;
+  color: var(--gt-ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.gt-filter-control select { padding-inline-end: 2.2rem; cursor: pointer; text-overflow: ellipsis; }
+.gt-filter-control input::placeholder { color: var(--gt-muted); font-weight: 500; }
+
+.gt-filter-caret {
+  position: absolute;
+  inset-inline-end: 0.8rem;
+  color: var(--gt-muted);
+  pointer-events: none;
+}
+
+.gt-filter-control input:hover,
+.gt-filter-control select:hover { border-color: var(--gt-teal); }
+
+.gt-filter-control input:focus,
+.gt-filter-control select:focus {
+  outline: none;
+  border-color: var(--gt-blue);
+  box-shadow: 0 0 0 3px rgba(23, 103, 174, 0.18);
+}
+
+/* Filters share the row equally, however many the published tours need. */
+.gt-filter-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+
+.gt-filter-toggle,
+.gt-filter-sheet-head,
+.gt-filter-sheet-foot,
+.gt-filter-backdrop { display: none; }
+
+@media (max-width: 899px) {
+  .gt-filterbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-block-start: -1rem;
+    padding: 0.7rem;
+    border-end-end-radius: var(--gt-radius-sm);
+  }
+
+  .gt-filter--search .gt-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  .gt-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 48px;
+    padding: 0 1rem;
+    border: 1.5px solid var(--gt-navy-900);
+    border-radius: var(--gt-radius-sm);
+    background: var(--gt-navy-900);
+    color: #fff;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .gt-filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--gt-gold);
+    color: var(--gt-navy-900);
+    font-size: 0.76rem;
+    font-weight: 800;
+  }
+
+  .gt-filter-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10001;
+    background: rgba(4, 30, 58, 0.5);
+    animation: gt-fade 0.2s var(--gt-ease);
+  }
+
+  .gt-filter-sheet,
+  .gt-filterbar.has-type .gt-filter-sheet {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 10002;
+    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    max-height: 88dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.5rem 1rem 0;
+    border-radius: 12px 12px 0 0;
+    background: #fff;
+    box-shadow: var(--gt-shadow-lg);
+  }
+
+  .gt-filter-sheet.is-open { display: grid; animation: gt-sheet-in 0.26s var(--gt-ease-out); }
+
+  .gt-filter-sheet-head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 0.4rem;
+    background: #fff;
+    border-block-end: 1px solid var(--gt-line);
+    font-size: 1.05rem;
+  }
+
+  .gt-filter-sheet-foot {
+    position: sticky;
+    inset-block-end: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.6rem;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    border-block-start: 1px solid var(--gt-line);
+  }
+}
+
+@keyframes gt-sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* ---------- Results ---------- */
+
+.gt-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin: clamp(1.5rem, 3vw, 2.25rem) 0 1.25rem;
+  scroll-margin-top: calc(var(--gt-header-h) + 1rem);
+}
+
+.gt-results-count {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--gt-ink);
+}
+
+.gt-active-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-active-chip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--gt-ink-2);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gt-active-chip button:hover { border-color: var(--gt-navy-900); color: var(--gt-navy-900); }
+
+.gt-reset-link {
+  min-height: 38px;
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--gt-blue-700);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.gt-active-chip button:focus-visible,
+.gt-reset-link:focus-visible,
+.gt-filter-toggle:focus-visible { outline: 3px solid var(--gt-teal); outline-offset: 2px; }
+
+.gt-pagination { display: flex; justify-content: center; gap: 0.4rem; margin-block-start: 2rem; }
+
+.gt-pagination button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: var(--gt-radius-sm);
+  background: #fff;
+  color: var(--gt-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gt-pagination button[aria-current="page"] { border-color: var(--gt-navy-900); background: var(--gt-navy-900); color: #fff; }
+
+.gt-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: clamp(2rem, 6vw, 3.5rem) 1.25rem;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: var(--gt-sweep);
+  background: var(--gt-mist);
+  text-align: center;
+}
+
+.gt-empty h2 { margin: 0; font-family: var(--gt-font-display); font-size: clamp(1.3rem, 2.4vw, 1.6rem); }
+.gt-empty p { max-width: 34rem; margin: 0; line-height: 1.6; color: var(--gt-muted); }
+.gt-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-block-start: 0.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-filter-sheet.is-open,
+  .gt-filter-backdrop { animation: none; }
+}

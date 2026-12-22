@@ -1,0 +1,553 @@
+/* ==========================================================================
+   Georgia Trips design system: tokens, primitives and forms.
+
+   Everything comes from the logo: two curved blades that meet at a sharp tip,
+   and an amber triangle.
+     blue   #1767ae  the brand surface: hero panels, links, active states
+     aqua   #1c9cb4  the second blade: edges, icons
+     amber  #ffae14  the triangle: booking buttons only, plus rating stars
+     deep   #062c52  footer and text on light surfaces (#0c2740)
+   Photos are shown clean (no tint) and have one swept corner, .gt-swept.
+   One heavy sans carries headings in every language, like the wordmark.
+
+   Every class is gt- prefixed so it cannot collide with globals.css. Layout
+   uses logical properties, so Arabic (dir="rtl") mirrors automatically.
+   ========================================================================== */
+
+:root {
+  /* Primary blue. The navy/ocean names are kept for existing rules and now
+     point at the same blue family, so no block renders near-black. */
+  --gt-primary: #1767ae;
+  --gt-primary-700: #0f4f8c;
+  --gt-primary-soft: #e6f2fb;
+  --gt-navy-950: #0f4f8c;
+  --gt-navy-900: #1767ae;
+  --gt-navy-800: #0f4f8c;
+  --gt-navy-700: #3585c6;
+  --gt-ocean-700: #3585c6;
+  --gt-ocean-800: #1767ae;
+  --gt-ocean-900: #0f4f8c;
+  --gt-blue: #1767ae;
+  --gt-blue-700: #0f4f8c;
+
+  /* Teal accent */
+  --gt-teal: #1c9cb4;
+  --gt-teal-700: #0c7186;
+  --gt-teal-soft: rgba(28, 156, 180, 0.12);
+
+  /* Gold highlight */
+  --gt-gold: #ffae14;
+  --gt-gold-600: #d88a00;
+  --gt-gold-ink: #7a5712;
+  --gt-gold-soft: rgba(255, 174, 20, 0.16);
+
+  --gt-wa: #1f7a64;
+  --gt-wa-hover: #19664f;
+  --gt-danger: #b42318;
+
+  /* The one dark surface: the footer. */
+  --gt-footer-bg: #062c52;
+
+  /* Call to action: warm amber, used only for booking buttons. */
+  --gt-cta: #ffae14;
+  --gt-cta-hover: #ffa000;
+  --gt-cta-ink: #0c2740;
+
+  /* Neutrals */
+  --gt-ink: #0c2740;
+  --gt-ink-2: #31475d;
+  --gt-muted: #526477;
+  --gt-line: #dce7ef;
+  --gt-line-strong: #c3d3e0;
+  --gt-aqua: #2aacc2;
+  --gt-aqua-light: #7fdbe4;
+  --gt-paper: #ffffff;
+  --gt-mist: #eef6fb;
+  --gt-stone: #eaf3f8;
+  --gt-white: #ffffff;
+
+  /* Type */
+  --gt-font-display: var(--font-noto-georgian), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --gt-font-body: var(--font-noto-georgian), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Shape */
+  --gt-radius-sm: 6px;
+  --gt-radius: 8px;
+  --gt-radius-lg: 10px;
+  --gt-radius-xl: 12px;
+  --gt-radius-pill: 999px;
+  --gt-sweep: clamp(2.75rem, 5vw, 4.5rem);
+  --gt-sweep-lg: clamp(4rem, 11vw, 10rem);
+
+  /* Elevation */
+  --gt-shadow-sm: none;
+  --gt-shadow: 0 12px 32px -18px rgba(6, 44, 82, 0.35);
+  --gt-shadow-lg: 0 24px 60px -28px rgba(6, 44, 82, 0.5);
+  --gt-shadow-gold: none;
+
+  /* Rhythm */
+  --gt-container: 1320px;
+  --gt-gutter: clamp(1rem, 4vw, 2rem);
+  --gt-section: clamp(3.25rem, 7vw, 6.5rem);
+  --gt-header-h: 76px;
+  --gt-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --gt-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The site's font files have no Cyrillic letters, so Russian used to fall back
+   to Arial. The device's own interface font is a far better match. */
+html[lang="ru"] {
+  --gt-font-display: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --gt-font-body: var(--gt-font-display);
+  --font-main: var(--gt-font-display);
+}
+
+html[lang="ar"] {
+  --gt-font-display: var(--font-noto-arabic), "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  --gt-font-body: var(--font-noto-arabic), "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+/* ---------- Layout ---------- */
+
+.gt-container {
+  width: 100%;
+  max-width: var(--gt-container);
+  margin-inline: auto;
+  padding-inline: var(--gt-gutter);
+}
+
+.gt-section {
+  padding-block: var(--gt-section);
+  color: var(--gt-ink);
+}
+
+.gt-section--tight { padding-block: clamp(2rem, 4vw, 2.75rem); }
+.gt-section--paper { background: var(--gt-white); }
+.gt-section--mist { background: var(--gt-mist); }
+.gt-section--stone { background: var(--gt-stone); }
+.gt-section--white { background: var(--gt-white); }
+.gt-section--navy { background: var(--gt-primary); color: #fff; }
+
+.gt-section-head {
+  max-width: 46rem;
+  margin-block-end: clamp(1.75rem, 3.5vw, 3rem);
+}
+
+.gt-section-head--center {
+  margin-inline: auto;
+  text-align: center;
+}
+
+.gt-section-head--center .gt-lead { margin-inline: auto; }
+
+.gt-section-head--split {
+  max-width: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+
+.gt-section-head--split > div { max-width: 46rem; }
+
+/* Title on the start side, lead and link on the end side, so wide screens
+   don't leave an empty block beside a short headline. */
+.gt-section-head--duo {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 1rem clamp(2rem, 5vw, 4.5rem);
+}
+
+.gt-section-head-aside { display: grid; justify-items: start; gap: 0.9rem; }
+.gt-section-head-aside .gt-lead { margin: 0; }
+
+@media (max-width: 900px) {
+  .gt-section-head--duo { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+}
+
+/* ---------- Typography ---------- */
+
+.gt-eyebrow {
+  margin: 0 0 0.6rem;
+  font-family: var(--gt-font-body);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--gt-teal-700);
+}
+
+.gt-section--navy .gt-eyebrow { color: var(--gt-aqua-light); }
+
+.gt-display,
+.gt-h2,
+.gt-h3 {
+  margin: 0;
+  font-family: var(--gt-font-display);
+  color: inherit;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.gt-display {
+  font-size: clamp(2.6rem, 5.6vw, 5.25rem);
+  line-height: 1;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+.gt-h2 {
+  font-size: clamp(1.95rem, 4vw, 3.4rem);
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.gt-h3 {
+  font-size: clamp(1.15rem, 1.5vw, 1.32rem);
+  line-height: 1.25;
+  font-weight: 750;
+  letter-spacing: -0.012em;
+}
+
+/* Georgian and Cyrillic words run long; step headline sizes down so they
+   wrap into balanced lines instead of overflowing on narrow screens. */
+:lang(ka) .gt-display,
+:lang(ru) .gt-display { font-size: clamp(2.1rem, 4.5vw, 4.1rem); letter-spacing: -0.02em; line-height: 1.08; }
+:lang(ka) .gt-h2,
+:lang(ru) .gt-h2 { font-size: clamp(1.65rem, 3.2vw, 2.7rem); line-height: 1.16; letter-spacing: -0.015em; }
+:lang(ar) .gt-display,
+:lang(ar) .gt-h2,
+:lang(ar) .gt-h3 { letter-spacing: 0; line-height: 1.3; }
+
+.gt-lead {
+  margin: 0.9rem 0 0;
+  font-size: clamp(1rem, 1.3vw, 1.15rem);
+  line-height: 1.65;
+  color: var(--gt-muted);
+  max-width: 42rem;
+}
+
+.gt-section--navy .gt-lead { color: rgba(255, 255, 255, 0.86); }
+.gt-muted { color: var(--gt-muted); }
+
+/* ---------- Buttons ---------- */
+
+.gt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 48px;
+  padding: 0 1.35rem;
+  border-radius: var(--gt-radius-sm);
+  border: 1.5px solid transparent;
+  font-family: var(--gt-font-body);
+  font-size: 0.97rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s var(--gt-ease), border-color 0.2s var(--gt-ease), color 0.2s var(--gt-ease), transform 0.2s var(--gt-ease), box-shadow 0.2s var(--gt-ease);
+}
+
+.gt-btn svg { flex: none; }
+.gt-btn:focus-visible { outline: 3px solid var(--gt-teal); outline-offset: 2px; }
+.gt-btn[disabled],
+.gt-btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* The booking button: the one warm colour on the page, so it is always found first. */
+.gt-btn--gold,
+.gt-btn--cta {
+  background: var(--gt-cta);
+  color: var(--gt-cta-ink);
+  font-weight: 800;
+}
+.gt-btn--gold:hover,
+.gt-btn--cta:hover { background: var(--gt-cta-hover); color: var(--gt-cta-ink); }
+
+.gt-btn--navy { background: var(--gt-navy-900); color: #fff; }
+.gt-btn--navy:hover { background: var(--gt-navy-800); }
+
+.gt-btn--blue { background: var(--gt-blue); color: #fff; }
+.gt-btn--blue:hover { background: var(--gt-blue-700); }
+
+.gt-btn--wa { background: var(--gt-wa); color: #fff; }
+.gt-btn--wa:hover { background: var(--gt-wa-hover); }
+
+/* Quiet booking link on cards: amber stays with the page's main action. */
+.gt-btn--soft { background: var(--gt-primary-soft); color: var(--gt-primary-700); }
+.gt-btn--soft:hover { background: var(--gt-primary); color: #fff; }
+
+.gt-btn--outline { background: transparent; color: var(--gt-navy-900); border-color: var(--gt-line-strong); }
+.gt-btn--outline:hover { border-color: var(--gt-navy-900); background: rgba(6, 44, 82, 0.03); }
+
+.gt-btn--ghost-light { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+.gt-btn--ghost-light:hover { background: rgba(255, 255, 255, 0.18); border-color: #fff; }
+
+.gt-btn--lg { min-height: 54px; padding: 0 1.65rem; font-size: 1.02rem; }
+
+/* Long Georgian and Russian labels must wrap on phones instead of overflowing. */
+@media (max-width: 520px) {
+  .gt-btn { white-space: normal; padding-block: 0.55rem; }
+}
+.gt-btn--sm { min-height: 40px; padding: 0 0.95rem; font-size: 0.9rem; }
+.gt-btn--block { width: 100%; }
+
+.gt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  color: var(--gt-blue-700);
+  text-decoration: none;
+}
+
+.gt-link svg { transition: transform 0.2s var(--gt-ease); }
+.gt-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.gt-link:hover svg { transform: translateX(3px); }
+html[dir="rtl"] .gt-link:hover svg { transform: translateX(-3px); }
+.gt-link:focus-visible { outline: 3px solid var(--gt-teal); outline-offset: 3px; border-radius: 4px; }
+.gt-section--navy .gt-link { color: var(--gt-gold); }
+
+/* ---------- Chips ---------- */
+
+.gt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--gt-radius-pill);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+  background: var(--gt-chip-bg, var(--gt-stone));
+  color: var(--gt-ink-2);
+  white-space: nowrap;
+}
+
+.gt-chip svg { flex: none; }
+.gt-section--mist { --gt-chip-bg: #fff; }
+.gt-chip--light { background: rgba(255, 255, 255, 0.94); color: var(--gt-ink); }
+.gt-chip--teal { background: var(--gt-teal-soft); color: var(--gt-teal-700); }
+.gt-chip--gold { background: var(--gt-gold-soft); color: var(--gt-gold-ink); }
+.gt-chip--navy { background: var(--gt-navy-900); color: #fff; }
+.gt-chip--wa { background: rgba(14, 124, 102, 0.12); color: var(--gt-wa); }
+
+/* ---------- Cards ---------- */
+
+.gt-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  color: var(--gt-ink);
+}
+
+/* The brand's photo shape: straight edges and one swept corner. */
+.gt-swept {
+  overflow: hidden;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: var(--gt-sweep);
+}
+
+.gt-swept--lg { border-end-end-radius: var(--gt-sweep-lg); }
+
+.gt-card-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--gt-radius-sm);
+  border-end-end-radius: var(--gt-sweep);
+  background: var(--gt-stone);
+}
+
+.gt-card-media img { transition: transform 0.7s var(--gt-ease-out); }
+.gt-card--interactive:hover .gt-card-media img { transform: scale(1.04); }
+
+.gt-icon-badge {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 46px;
+  block-size: 46px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--gt-teal-soft);
+  color: var(--gt-teal-700);
+}
+
+.gt-icon-badge--sm { inline-size: 38px; block-size: 38px; border-radius: 10px; }
+.gt-icon-badge--gold { background: var(--gt-gold-soft); color: var(--gt-gold-ink); }
+.gt-section--navy .gt-icon-badge { background: rgba(255, 174, 20, 0.14); color: var(--gt-gold); }
+
+/* The logo's blades between a colour panel and a photo (Blade.jsx). */
+.gt-blade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gt-blade-blue { fill: var(--gt-primary); }
+.gt-blade-aqua { fill: var(--gt-aqua); }
+.gt-blade--under { display: none; }
+html[dir="rtl"] .gt-blade { transform: scaleX(-1); }
+
+@media (max-width: 900px) {
+  .gt-blade--side { display: none; }
+  .gt-blade--under { display: block; inset: auto 0 -1px; height: 38%; }
+}
+
+/* ---------- Grids ---------- */
+
+.gt-grid { display: grid; gap: clamp(1rem, 2.2vw, 1.5rem); }
+.gt-grid--2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.gt-grid--3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.gt-grid--4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); }
+
+/* ---------- Forms ---------- */
+
+.gt-field { display: grid; gap: 0.45rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.gt-field > label,
+.gt-field > legend { padding: 0; font-size: 0.88rem; font-weight: 700; color: var(--gt-ink-2); }
+.gt-field > legend { margin-block-end: 0.45rem; }
+.gt-field small { font-weight: 500; color: var(--gt-muted); }
+
+.gt-field input,
+.gt-field select,
+.gt-field textarea,
+.gt-input {
+  inline-size: 100%;
+  min-height: 48px;
+  padding: 0.6rem 0.8rem;
+  border: 1.5px solid var(--gt-line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--gt-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.gt-field textarea { min-height: 96px; resize: vertical; }
+
+.gt-field input:focus,
+.gt-field select:focus,
+.gt-field textarea:focus,
+.gt-input:focus {
+  outline: none;
+  border-color: var(--gt-blue);
+  box-shadow: 0 0 0 3px rgba(23, 103, 174, 0.2);
+}
+
+.gt-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.gt-field-inline { display: grid; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--gt-muted); }
+
+.gt-segment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.gt-check-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.gt-segment-opt,
+.gt-check-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px solid var(--gt-line-strong);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s var(--gt-ease), background-color 0.15s var(--gt-ease);
+}
+
+.gt-check-chip { min-height: 42px; padding: 0.35rem 0.95rem; border-radius: var(--gt-radius-pill); }
+
+.gt-segment-opt input,
+.gt-check-chip input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.gt-segment-opt.is-active,
+.gt-check-chip.is-active {
+  border-color: var(--gt-navy-900);
+  background: rgba(6, 44, 82, 0.04);
+  box-shadow: inset 0 0 0 1px var(--gt-navy-900);
+}
+
+.gt-segment-opt:has(input:focus-visible),
+.gt-check-chip:has(input:focus-visible) { outline: 3px solid var(--gt-teal); outline-offset: 2px; }
+
+@media (max-width: 420px) { .gt-field-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Plan-a-trip actions (the card itself lives in tour-card.css) ---------- */
+
+.gt-help-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.gt-help-actions .gt-btn { flex: 1 1 auto; }
+
+/* ---------- Utilities ---------- */
+
+.gt-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+html[dir="rtl"] .gt-flip-rtl { transform: scaleX(-1); }
+
+/* Makes a card's primary link cover the whole card while keeping one
+   accessible link name; secondary actions sit above it with z-index: 2. */
+.gt-stretched::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.gt-skip-link {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 100000;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  background: var(--gt-ink);
+  color: #fff;
+  font-weight: 700;
+  transform: translateY(-160%);
+  transition: transform 0.2s var(--gt-ease);
+}
+
+.gt-skip-link:focus { transform: translateY(0); }
+
+/* Horizontal scroller on phones: full-bleed, snap, hidden scrollbar. */
+@media (max-width: 640px) {
+  .gt-scroller-sm {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--gt-scroller-col, 82%);
+    gap: 0.85rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-inline: calc(var(--gt-gutter) * -1);
+    padding: 0.25rem var(--gt-gutter) 0.75rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .gt-scroller-sm::-webkit-scrollbar { display: none; }
+  .gt-scroller-sm > * { scroll-snap-align: start; min-width: 0; }
+}
+
+/* Motion (reveal, entrance, micro-interactions, reduced motion) lives in motion.css. */

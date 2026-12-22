@@ -1,0 +1,1032 @@
+/* ==========================================================================
+   Site chrome: header, drawer, footer, mobile contact bar.
+   The header stays fixed at 72px (64px on phones) so legacy pages, which
+   already pad for the old fixed nav, keep their layout unchanged.
+   ========================================================================== */
+
+/* ---------- Header ---------- */
+
+.gt-header {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 9990;
+  color: var(--gt-ink);
+  background: #fff;
+  transition: box-shadow 0.28s var(--gt-ease);
+}
+
+.gt-header.is-scrolled { box-shadow: 0 1px 0 var(--gt-line), 0 10px 30px -24px rgba(6, 44, 82, 0.6); }
+
+.gt-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 1620px;
+  height: var(--gt-header-h);
+  margin-inline: auto;
+  padding-inline: var(--gt-gutter);
+}
+
+.gt-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: none;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+}
+
+.gt-brand:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: 4px;
+}
+
+.gt-brand img {
+  inline-size: 46px;
+  block-size: 46px;
+}
+
+.gt-brand-text {
+  display: grid;
+  line-height: 1.05;
+}
+
+.gt-brand-word {
+  font-family: var(--gt-font-body);
+  font-size: 1.32rem;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.gt-brand-word b {
+  color: var(--gt-primary);
+  font-weight: inherit;
+}
+
+.gt-brand--light .gt-brand-word b {
+  color: var(--gt-aqua-light);
+}
+
+.gt-brand--light {
+  color: #fff;
+}
+
+.gt-brand-tag {
+  margin-block-start: 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--gt-muted);
+}
+
+.gt-brand--light .gt-brand-tag {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.gt-nav {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.gt-nav-list {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--gt-font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.18s var(--gt-ease);
+}
+
+.gt-nav-link:hover {
+  background: rgba(6, 44, 82, 0.06);
+}
+
+.gt-nav-link:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: -3px;
+}
+
+.gt-nav-link.is-active { color: var(--gt-primary); }
+
+.gt-nav-link.is-active::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.85rem;
+  inset-block-end: 2px;
+  block-size: 3px;
+  background: var(--gt-primary);
+}
+
+.gt-caret {
+  transition: transform 0.2s var(--gt-ease);
+}
+
+.gt-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.gt-has-menu {
+  position: relative;
+}
+
+.gt-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-start: 0;
+  z-index: 10;
+  min-inline-size: 190px;
+  margin: 0;
+  padding: 0.4rem;
+  list-style: none;
+  background: #fff;
+  color: var(--gt-ink);
+  border: 1px solid var(--gt-line);
+  border-radius: 14px;
+  box-shadow: var(--gt-shadow-lg);
+  animation: gt-pop 0.16s var(--gt-ease);
+}
+
+.gt-menu--end {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+@keyframes gt-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gt-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  inline-size: 100%;
+  min-height: 42px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gt-ink);
+  font-family: var(--gt-font-body);
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gt-menu-option:hover {
+  background: var(--gt-paper);
+}
+
+.gt-menu-option:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: -3px;
+}
+
+.gt-menu-option.is-active {
+  background: var(--gt-teal-soft);
+  color: var(--gt-teal-700);
+}
+
+.gt-menu-option.is-danger {
+  color: var(--gt-danger);
+}
+
+.gt-menu-code {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--gt-muted);
+}
+
+.gt-menu-heading {
+  padding: 0.5rem 0.75rem 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gt-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 240px;
+}
+
+.gt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.gt-header-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-end: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.1;
+}
+
+.gt-header-phone:hover {
+  background: rgba(6, 44, 82, 0.06);
+}
+
+.gt-header-phone svg {
+  color: var(--gt-teal-700);
+  flex: none;
+}
+
+.gt-header-phone small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gt-muted);
+}
+
+.gt-header-phone strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gt-pill-btn,
+.gt-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--gt-font-body);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.18s var(--gt-ease);
+}
+
+.gt-pill-btn {
+  padding: 0 0.6rem;
+}
+
+.gt-icon-btn {
+  inline-size: 44px;
+}
+
+.gt-pill-btn:hover,
+.gt-icon-btn:hover {
+  background: rgba(6, 44, 82, 0.06);
+}
+
+.gt-pill-btn:focus-visible,
+.gt-icon-btn:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: -3px;
+}
+
+/* Login / account: icon plus "შესვლა", or the signed-in visitor's name. */
+.gt-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  max-width: 12rem;
+  margin-inline-start: 0.35rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: var(--gt-radius-sm);
+  background: transparent;
+  color: var(--gt-ink);
+  font-family: var(--gt-font-body);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.18s var(--gt-ease), background-color 0.18s var(--gt-ease);
+}
+
+.gt-account-btn svg {
+  flex: none;
+  color: var(--gt-teal-700);
+}
+
+.gt-account-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Remembered sign-in (set before paint in app/layout.js): show the saved name
+   instead of "Login" until Firebase confirms the session. */
+.gt-account-cached {
+  display: none;
+}
+
+html[data-auth="in"] .gt-account-btn--guest .gt-account-label:not(.gt-account-cached) {
+  display: none;
+}
+
+html[data-auth="in"] .gt-account-btn--guest .gt-account-cached {
+  display: block;
+}
+
+html[data-auth="in"] .gt-account-btn--guest .gt-account-cached::after {
+  content: var(--gt-user-name, "");
+}
+
+.gt-account-btn:hover { background: var(--gt-primary-soft); }
+
+.gt-header-cta { margin-inline-start: 0.4rem; min-height: 44px; padding-inline: 1.15rem; }
+
+/* Between the full menu and the drawer the phone number gives way first.
+   Georgian and Russian labels are longer, so there it needs a wider screen. */
+@media (min-width: 1181px) and (max-width: 1379px) {
+  .gt-header-phone { display: none; }
+}
+@media (min-width: 1181px) and (max-width: 1679px) {
+  :lang(ka) .gt-header-phone,
+  :lang(ru) .gt-header-phone { display: none; }
+}
+@media (min-width: 768px) and (max-width: 960px) {
+  .gt-header-phone { display: none; }
+}
+/* Georgian: tighter menu on laptops, and the drawer takes over sooner. */
+@media (min-width: 1181px) and (max-width: 1439px) {
+  :lang(ka) .gt-header .gt-brand-tag { display: none; }
+  :lang(ka) .gt-nav-link { padding-inline: 0.55rem; }
+  :lang(ka) .gt-nav-link.is-active::after { inset-inline: 0.55rem; }
+}
+
+.gt-account-btn:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: 2px;
+}
+
+.gt-menu-toggle {
+  display: none;
+}
+
+.gt-header-wa { color: var(--gt-wa); }
+
+.gt-mobile-only {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .gt-nav {
+    display: none;
+  }
+
+  .gt-menu-toggle {
+    display: inline-flex;
+  }
+
+  .gt-desktop-only {
+    display: none;
+  }
+}
+
+@media (max-width: 1339px) {
+  :lang(ka) .gt-nav { display: none; }
+  :lang(ka) .gt-menu-toggle { display: inline-flex; }
+}
+
+/* Small phones: the longest "log in" labels become the icon alone. */
+@media (max-width: 380px) {
+  :lang(ar) .gt-account-btn .gt-account-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gt-header-h: 64px;
+  }
+
+  .gt-mobile-only {
+    display: inline-flex;
+  }
+
+  .gt-header-phone,
+  .gt-header-cta {
+    display: none;
+  }
+
+  .gt-brand-word {
+    font-size: 1.08rem;
+  }
+
+  .gt-brand-tag {
+    display: none;
+  }
+
+  .gt-brand img {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+
+  .gt-account-btn {
+    min-height: 38px;
+    max-width: 8.5rem;
+    margin-inline-start: 0.1rem;
+    padding: 0 0.7rem;
+    font-size: 0.82rem;
+  }
+}
+
+/* Phones: tighter header buttons, so WhatsApp, login and the menu all fit. */
+@media (max-width: 430px) {
+  .gt-header .gt-icon-btn { inline-size: 38px; }
+  .gt-account-btn { max-width: 6.2rem; padding-inline: 0.45rem; }
+}
+@media (max-width: 389px) {
+  :lang(ka) .gt-account-btn .gt-account-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
+/* Small phones: the language switch stays in the menu drawer, so the header
+   keeps room for the logo, login and the menu button. */
+@media (max-width: 480px) {
+  .gt-lang-menu {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .gt-brand-word {
+    font-size: 0.95rem;
+  }
+
+  .gt-account-btn {
+    max-width: 6.5rem;
+    padding: 0 0.55rem;
+  }
+
+  /* No room for the name next to WhatsApp and the menu: the icon alone. */
+  .gt-account-btn .gt-account-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
+/* ---------- Drawer ---------- */
+
+.gt-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(4, 30, 58, 0.55);
+  animation: gt-fade 0.2s var(--gt-ease);
+}
+
+.gt-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(420px, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: var(--gt-ink);
+  box-shadow: var(--gt-shadow-lg);
+  animation: gt-drawer-in 0.28s var(--gt-ease-out);
+}
+
+html[dir="rtl"] .gt-drawer {
+  animation-name: gt-drawer-in-rtl;
+}
+
+@keyframes gt-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gt-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes gt-drawer-in-rtl {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.gt-drawer-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding-inline: 1rem 0.5rem;
+  background: #fff;
+  border-block-end: 1px solid var(--gt-line);
+}
+
+.gt-drawer-section {
+  padding: 0.9rem 1rem;
+  border-block-end: 1px solid var(--gt-line);
+}
+
+.gt-drawer-section:last-child {
+  border-block-end: 0;
+  padding-block-end: 2rem;
+}
+
+.gt-drawer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  inline-size: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gt-ink);
+  font-family: var(--gt-font-body);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gt-drawer-link svg {
+  color: var(--gt-muted);
+}
+
+.gt-drawer-link.is-active {
+  color: var(--gt-teal-700);
+}
+
+.gt-drawer-link.is-danger {
+  color: var(--gt-danger);
+}
+
+.gt-drawer-link:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.gt-drawer-label {
+  margin: 0.25rem 0 0.6rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gt-muted);
+}
+
+:lang(ka) .gt-drawer-label,
+:lang(ar) .gt-drawer-label {
+  letter-spacing: 0.02em;
+}
+
+.gt-drawer-cta {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.gt-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.5rem;
+}
+
+.gt-choice {
+  min-height: 46px;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--gt-line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--gt-ink);
+  font-family: var(--gt-font-body);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gt-choice.is-active {
+  border-color: var(--gt-navy-900);
+  box-shadow: inset 0 0 0 1px var(--gt-navy-900);
+  background: var(--gt-paper);
+}
+
+.gt-choice:focus-visible {
+  outline: 3px solid var(--gt-teal);
+  outline-offset: 2px;
+}
+
+/* ---------- Footer ---------- */
+
+.gt-footer {
+  position: relative;
+  padding-block-start: clamp(3.5rem, 7vw, 6rem);
+  background: var(--gt-footer-bg);
+  color: #b5cbdd;
+  font-family: var(--gt-font-body);
+}
+
+.gt-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.gt-footer a:hover {
+  color: #fff;
+}
+
+.gt-footer a:focus-visible {
+  outline: 3px solid var(--gt-gold);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.gt-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+}
+
+.gt-footer-brand {
+  display: grid;
+  align-content: start;
+  gap: 1.1rem;
+}
+
+.gt-footer-brand .gt-btn {
+  justify-self: start;
+}
+
+.gt-footer-tagline {
+  max-width: 20rem;
+  margin: 0;
+  font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: #fff;
+}
+
+.gt-footer-contact {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.gt-footer-contact a,
+.gt-footer-contact-static {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: #dbe5ee;
+}
+
+.gt-footer-contact svg {
+  color: var(--gt-teal);
+  flex: none;
+  margin-block-start: 0.15rem;
+}
+
+.gt-footer-contact small {
+  display: block;
+  margin-block-start: 0.1rem;
+  font-size: 0.78rem;
+  color: #93b0c8;
+}
+
+.gt-footer-title {
+  margin: 0 0 1rem;
+  font-family: var(--gt-font-body);
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: #fff;
+}
+
+.gt-footer-links {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-footer-links a {
+  display: inline-block;
+  padding-block: 0.28rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.gt-footer-bottom {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem 2rem;
+  margin-block-start: clamp(2.5rem, 5vw, 3.5rem);
+  padding-block: 1.5rem;
+  border-block-start: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.87rem;
+}
+
+.gt-footer-langs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-footer-langs a {
+  padding-block: 0.3rem;
+}
+
+.gt-footer-langs a.is-current {
+  color: #fff;
+  font-weight: 700;
+}
+
+.gt-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-socials a {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: background-color 0.2s var(--gt-ease), border-color 0.2s var(--gt-ease), transform 0.2s var(--gt-ease);
+}
+
+.gt-socials a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px);
+}
+
+.gt-footer-legal {
+  margin: 0;
+  color: #93b0c8;
+  font-size: 0.88rem;
+}
+
+.gt-footer-dev {
+  margin: 0;
+  justify-self: end;
+  color: #9eb1c2;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.gt-footer-dev a {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.2s ease;
+}
+
+.gt-footer-dev a:hover {
+  color: var(--gt-gold-light, #ffd166);
+}
+
+@media (max-width: 960px) {
+  .gt-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gt-footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .gt-footer {
+    padding-block-end: calc(2.5rem + var(--gt-tabbar-offset, 70px));
+  }
+}
+
+@media (max-width: 600px) {
+  .gt-footer-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .gt-footer-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    text-align: center;
+  }
+
+  .gt-socials {
+    justify-content: center;
+  }
+
+  .gt-footer-langs {
+    justify-content: center;
+  }
+
+  .gt-footer-legal {
+    justify-self: center;
+  }
+
+  .gt-footer-dev {
+    justify-self: center;
+    white-space: normal;
+    display: block;
+    width: 100%;
+    padding-block-start: 0.85rem;
+    border-block-start: 1px solid rgba(255, 255, 255, 0.12);
+    color: #b8c8d8;
+    font-size: 0.92rem;
+  }
+
+  .gt-footer-dev a {
+    color: #fff;
+    font-weight: 700;
+  }
+}
+
+/* ---------- Mobile navigation bar (MobileTabBar.jsx) ---------- */
+
+.gt-tabbar,
+.gt-tabbar-spacer {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  body:has(.gt-tabbar) {
+    --gt-tabbar-offset: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* The logo's blade: an aqua edge that sweeps round one corner. */
+  .gt-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 9980;
+    display: block;
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    border-block-start: 3px solid var(--gt-aqua);
+    border-start-end-radius: 2.25rem;
+    background: #fff;
+    box-shadow: 0 -12px 30px -18px rgba(6, 44, 82, 0.5);
+  }
+
+  /* Each tab is at least as wide as its label; the space left over is shared
+     equally. */
+  .gt-tabbar ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+    margin: 0;
+    padding: 0 0.35rem;
+    list-style: none;
+  }
+
+  .gt-tabbar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 67px;
+    padding: 0.35rem 0.15rem;
+    border-radius: var(--gt-radius);
+    color: var(--gt-ink-2);
+    font-family: var(--gt-font-body);
+    font-size: 0.78rem;
+    font-weight: 650;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Georgian has the longest labels. */
+  :lang(ka) .gt-tabbar-item { font-size: 0.75rem; letter-spacing: -0.025em; }
+
+  .gt-tabbar-item span { white-space: nowrap; }
+
+  /* The current section: its icon on a blue swept tile. */
+  .gt-tabbar-item svg {
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 52px;
+    block-size: 32px;
+    padding: 5px 0;
+    border-radius: var(--gt-radius-sm);
+    border-end-end-radius: 1rem;
+    transition: background-color 0.2s var(--gt-ease), color 0.2s var(--gt-ease);
+  }
+
+  .gt-tabbar-item.is-active { color: var(--gt-primary-700); font-weight: 800; }
+  .gt-tabbar-item.is-active svg { background: var(--gt-primary); color: #fff; }
+  .gt-tabbar-item:not(.is-active):active svg { background: var(--gt-primary-soft); }
+
+  .gt-tabbar-item:focus-visible {
+    outline: 3px solid var(--gt-teal);
+    outline-offset: -3px;
+  }
+
+  .gt-tabbar-spacer {
+    display: block;
+    block-size: var(--gt-tabbar-offset);
+    background: var(--gt-footer-bg);
+  }
+
+  body:has(.gt-tabbar) .gt-floating-coupon-widget {
+    bottom: calc(12px + var(--gt-tabbar-offset)) !important;
+  }
+}
+
+/* Very narrow phones (320–359px): slightly smaller labels so all four fit. */
+@media (max-width: 359px) {
+  .gt-tabbar ul { padding-inline: 0; }
+  .gt-tabbar-item,
+  :lang(ka) .gt-tabbar-item { padding-inline: 0.05rem; font-size: 0.69rem; }
+  :lang(ka) .gt-tabbar-item { font-size: 0.66rem; letter-spacing: -0.035em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .gt-menu,
+  .gt-drawer,
+  .gt-drawer-backdrop {
+    animation: none;
+  }
+
+  .gt-header,
+  .gt-caret,
+  .gt-tabbar-item svg,
+  .gt-socials a {
+    transition: none;
+  }
+}

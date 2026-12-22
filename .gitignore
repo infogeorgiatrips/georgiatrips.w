@@ -1,0 +1,22 @@
+# dependencies
+/node_modules
+
+# builds
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets
+.env*
+*.pem
+client_secret*.json
+
+# hosting
+.vercel
+
+# logs and local files
+*.log
+/coverage
+.DS_Store

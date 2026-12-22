@@ -1,0 +1,209 @@
+/* ==========================================================================
+   Motion system.
+
+   Principles: motion explains structure (what enters, in which order) and
+   never blocks reading. Only opacity, transform, translate and scale are
+   animated (compositor-only, no layout shift). Content is hidden only after
+   ScrollReveal adds html.gt-js, so crawlers and no-JS visitors see everything.
+
+   prefers-reduced-motion: movement is removed (no translate, scale, parallax
+   or Ken Burns) but gentle opacity fades stay, so the page still feels alive
+   without triggering vestibular discomfort.
+   ========================================================================== */
+
+/* ---------- Scroll reveal ---------- */
+
+/* A target (a [data-reveal] block or one child of a [data-reveal-group]) rises
+   into place as it approaches the screen. It is never hidden while it waits: a
+   missed observer callback used to leave whole sections blank. Fill-mode
+   "backwards" keeps each component's own hover transitions untouched. */
+html.gt-js [data-reveal].is-in,
+html.gt-js [data-reveal-group] > .is-in {
+  animation: gt-reveal-up 0.5s var(--gt-ease-out) backwards;
+  animation-delay: calc(var(--gt-i, 0) * 0.05s);
+}
+
+html.gt-js [data-reveal="fade"].is-in,
+html.gt-js [data-reveal="image"].is-in { animation-name: gt-reveal-up; }
+html.gt-js [data-reveal="left"].is-in { animation-name: gt-reveal-start; }
+html.gt-js [data-reveal="right"].is-in { animation-name: gt-reveal-end; }
+html.gt-js [data-reveal="scale"].is-in { animation-name: gt-reveal-scale; }
+html[dir="rtl"].gt-js [data-reveal="left"].is-in { animation-name: gt-reveal-end; }
+html[dir="rtl"].gt-js [data-reveal="right"].is-in { animation-name: gt-reveal-start; }
+
+/* Already on screen when the page loaded: shown as is, no entrance. */
+html.gt-js [data-reveal].is-in.gt-instant,
+html.gt-js [data-reveal-group] > .is-in.gt-instant { animation: none !important; }
+
+@keyframes gt-reveal-up { from { translate: 0 28px; } }
+@keyframes gt-reveal-start { from { translate: -28px 0; } }
+@keyframes gt-reveal-end { from { translate: 28px 0; } }
+@keyframes gt-reveal-scale { from { scale: 0.98; } }
+
+/* Photo blocks: the frame fades in while the photo settles from a slight zoom. */
+html.gt-js [data-reveal="image"] img { scale: 1.1; transition: scale 1.4s var(--gt-ease-out); }
+html.gt-js [data-reveal="image"].is-in img { scale: 1; }
+html.gt-js [data-reveal="image"].gt-instant img { transition: none; }
+
+/* ---------- Shared keyframes & hero scroll depth ---------- */
+
+@keyframes gt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gt-drift {
+  from { translate: 0 0; }
+  to { translate: 0 14vh; }
+}
+
+/* The first screen appears as is: no entrance animation on load or page
+   change. Inner-page photos keep their gentle scroll depth where supported. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .page-hero-bg img {
+      animation: gt-drift linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100vh;
+    }
+  }
+}
+
+/* ---------- Route loader (app/[locale]/loading.js) ----------
+   Fades in after a short pause, so quick page changes never flash it. */
+
+.gt-loader {
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 2rem 1rem;
+  animation: gt-fade-in 0.35s ease 0.2s both;
+}
+
+.gt-loader-logo {
+  width: 92px;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 10px 14px rgba(23, 103, 174, 0.16));
+}
+
+/* One 2.8s loop: bar 4–32%, down stroke 26–50%, arrowhead 46–58%,
+   shine 58–84%, fade out 86–97%. */
+.gt-loader-stroke {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+  animation: 2.8s infinite both;
+}
+.gt-loader-stroke--bar { animation-name: gt-logo-bar; }
+.gt-loader-stroke--down { animation-name: gt-logo-down; }
+
+.gt-loader-arrow {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 14;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: gt-logo-arrow 2.8s infinite both;
+}
+
+.gt-loader-shine { animation: gt-logo-shine 2.8s infinite both; }
+.gt-loader-mark { animation: gt-logo-fade 2.8s infinite both; }
+
+@keyframes gt-logo-bar {
+  0%, 4% { stroke-dashoffset: 100; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  32%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes gt-logo-down {
+  0%, 26% { stroke-dashoffset: 100; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  50%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes gt-logo-arrow {
+  0%, 46% { opacity: 0; }
+  58%, 100% { opacity: 1; }
+}
+@keyframes gt-logo-shine {
+  0%, 58% { transform: translateX(0); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+  84%, 100% { transform: translateX(390px); }
+}
+@keyframes gt-logo-fade {
+  0%, 86% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+
+.gt-loader-word {
+  color: var(--gt-ink);
+  font-size: 1.15rem;
+  margin-top: -0.2rem;
+}
+
+.gt-loader-dots { display: inline-flex; gap: 6px; }
+.gt-loader-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gt-primary);
+  opacity: 0.25;
+  animation: gt-loader-dot 1.2s ease-in-out infinite;
+}
+.gt-loader-dots i:nth-child(2) { animation-delay: 0.15s; }
+.gt-loader-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes gt-loader-dot {
+  0%, 100% { opacity: 0.25; scale: 0.8; }
+  40% { opacity: 1; scale: 1.15; }
+}
+
+/* The loader keeps its motion under prefers-reduced-motion on purpose: it is
+   small, centred progress feedback (like a spinner), and with Windows
+   "Animation effects" off a static picture looked like a frozen page. These
+   undo the global 0.01ms override in globals.css for the loader only. */
+@media (prefers-reduced-motion: reduce) {
+  .gt-loader .gt-loader-stroke,
+  .gt-loader .gt-loader-arrow,
+  .gt-loader .gt-loader-shine,
+  .gt-loader .gt-loader-mark {
+    animation-duration: 2.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .gt-loader .gt-loader-dots i {
+    animation-duration: 1.2s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+/* ---------- Micro-interactions ---------- */
+
+.gt-btn svg.gt-flip-rtl { transition: translate 0.25s var(--gt-ease); }
+.gt-btn:hover svg.gt-flip-rtl { translate: 3px 0; }
+html[dir="rtl"] .gt-btn:hover svg.gt-flip-rtl { translate: -3px 0; }
+
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html.gt-js [data-reveal].is-in:not(.gt-instant),
+  html.gt-js [data-reveal-group] > .is-in:not(.gt-instant) {
+    animation: none !important;
+  }
+
+  html.gt-js [data-reveal="image"] img { scale: none !important; transition: none !important; }
+
+  .gt-btn,
+  .gt-card,
+  .gt-card-media img,
+  .gt-link svg,
+  .gt-skip-link,
+  .gt-btn svg.gt-flip-rtl { transition: none; }
+  .gt-btn:hover,
+  .gt-card--interactive:hover { transform: none; }
+  .gt-card--interactive:hover .gt-card-media img,
+  .gt-link:hover svg,
+  .gt-btn:hover svg.gt-flip-rtl { transform: none; translate: none; }
+}

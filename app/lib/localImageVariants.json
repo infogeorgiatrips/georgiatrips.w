@@ -1,0 +1,338 @@
+{
+  "/1car.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/2car.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/3car.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/4car.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/adjara.jpg": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/gudauri.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/hero.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/kakheti.webp": [
+    256,
+    640
+  ],
+  "/mestia.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/profile.png": [
+    256,
+    640,
+    1080
+  ],
+  "/svaneti.jpg": [
+    256,
+    640,
+    1080
+  ],
+  "/tbilisi.jpg": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/tbilisi.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/villa.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/blog/batumi-first-time-guide/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/7.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/batumi-first-time-guide/8.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/7.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/gonio-kvariati-sarpi-coast/8.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/guria-coast-gomis-mta/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/kutaisi-tskaltubo-day-trip/7.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/7.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/machakhela-gorge-guide/8.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/7.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/upper-adjara-goderdzi-road-trip/8.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/1.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/2.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/3.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/4.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/5.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/6.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/blog/vardzia-day-trip-from-batumi/7.webp": [
+    256,
+    640,
+    1080
+  ]
+}
