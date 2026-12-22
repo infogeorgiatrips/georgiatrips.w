@@ -139,6 +139,11 @@ export function useInbox(selected) {
   };
 }
 
+// Meta deletes WhatsApp media 7 days after the message, so older photos are
+// not asked for: each request would only cost a function call and fail. The
+// extra day leaves room for a late delivery.
+const MEDIA_LIFETIME = 8 * 24 * 60 * 60 * 1000;
+
 const MEDIA_LABEL = /^(📷 ფოტო|🙂 სტიკერი)( · )?/;
 
 // Photo or sticker of a message, when it has one: Messenger sends a public
@@ -147,9 +152,11 @@ const MEDIA_LABEL = /^(📷 ფოტო|🙂 სტიკერი)( · )?/;
 export function MessageMedia({ message }) {
   const isImage = message.type === "image" || message.type === "sticker";
   const [src, setSrc] = useState(message.mediaUrl || "");
+  const [now] = useState(() => Date.now());
+  const expired = !message.mediaUrl && Boolean(message.mediaId) && now - message.timestamp > MEDIA_LIFETIME;
 
   useEffect(() => {
-    if (message.mediaUrl || !isImage || !message.mediaId) return undefined;
+    if (message.mediaUrl || !isImage || !message.mediaId || expired) return undefined;
     let objectUrl = "";
     let cancelled = false;
     adminFetch(`/api/admin/inbox/media?id=${encodeURIComponent(message.mediaId)}`)
@@ -164,10 +171,14 @@ export function MessageMedia({ message }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [message.mediaUrl, message.mediaId, isImage]);
+  }, [message.mediaUrl, message.mediaId, isImage, expired]);
 
   // Not loaded (yet, or Meta refused it): the label the caption left out.
-  if (!src) return isImage ? <span className="wa-msg-text">{message.type === "sticker" ? "🙂 სტიკერი" : "📷 ფოტო"}</span> : null;
+  if (!src) {
+    if (!isImage) return null;
+    const label = message.type === "sticker" ? "🙂 სტიკერი" : "📷 ფოტო";
+    return <span className="wa-msg-text">{expired ? `${label} (ვადა გაუვიდა, ნახეთ ტელეფონში)` : label}</span>;
+  }
   return (
     <a href={src} target="_blank" rel="noopener noreferrer" className={`wa-media${message.type === "sticker" ? " is-sticker" : ""}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}

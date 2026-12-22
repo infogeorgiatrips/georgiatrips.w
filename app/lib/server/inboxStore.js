@@ -8,6 +8,7 @@
 // Vercel → Storage → Neon adds DATABASE_URL to the project. Tables are
 // created on first use (see SCHEMA), so a fresh database needs no setup.
 
+import { createHash } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 // "email": customers' e-mails from Gmail (mailReader.js), one chat per sender
@@ -99,6 +100,31 @@ const SCHEMA = [
   `create index if not exists mail_digest_recent on mail_digest (received_at desc)`,
 ];
 
+// Which SCHEMA the database has, kept in inbox_config "schema". "alter table"
+// locks the whole table even when there is nothing to add, so running SCHEMA on
+// every cold instance made instances that start together (a chat with many
+// photos) deadlock and answer 500. Now it runs only when SCHEMA has changed,
+// one instance at a time.
+const SCHEMA_VERSION = createHash("sha256").update(SCHEMA.join(";")).digest("hex").slice(0, 16);
+const SCHEMA_LOCK = 726354;
+
+async function ensureSchema(sql) {
+  const rows = await sql.query(`select value->>'version' as version from inbox_config where key = 'schema'`).catch((err) => {
+    if (err?.code === "42P01") return []; // a new database: no tables yet
+    throw err;
+  });
+  if (rows[0]?.version === SCHEMA_VERSION) return;
+  await sql.transaction([
+    sql.query(`select pg_advisory_xact_lock(${SCHEMA_LOCK})`),
+    ...SCHEMA.map((statement) => sql.query(statement)),
+    sql.query(
+      `insert into inbox_config (key, value) values ('schema', jsonb_build_object('version', $1::text))
+       on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      [SCHEMA_VERSION]
+    ),
+  ]);
+}
+
 let client = null;
 let schemaReady = null;
 
@@ -109,9 +135,9 @@ async function db() {
     }
     client = neon(process.env.DATABASE_URL);
   }
-  // One round trip for the whole schema: each cold function instance pays
-  // for it before its first query, and the admin inbox waits on that.
-  schemaReady ||= client.transaction(SCHEMA.map((statement) => client.query(statement))).catch((err) => {
+  // Each cold function instance pays for this one small query before its
+  // first real one.
+  schemaReady ||= ensureSchema(client).catch((err) => {
     schemaReady = null;
     throw err;
   });
