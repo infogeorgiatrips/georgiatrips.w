@@ -1,4 +1,5 @@
 import React from "react";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import Navbar from "../../components/Navbar";
 import PageHero from "../../components/PageHero";
 import Footer from "../../components/Footer";
@@ -63,7 +64,7 @@ export default async function PostsPage({ params }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <Navbar active="posts" />
       <main className="blog-page">
         <PageHero title={ui.hubTitle} subtitle={ui.hubSubtitle} image="/mestia.webp" alt="" />

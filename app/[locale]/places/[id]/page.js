@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { jsonLdHtml } from "../../../lib/jsonLd";
 import { notFound } from "next/navigation";
 import { getCachedPlaceBySlugOrId, getCachedPlacesForRelated, getCachedToursForRelated, loadTransferPrices } from "../../../lib/server/cachedData";
 import { placeCardPayload } from "../../../lib/server/clientPayload";
@@ -127,7 +128,7 @@ export default async function PlaceDetailPage({ params }) {
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={jsonLdHtml(jsonLd)}
         />
       )}
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>

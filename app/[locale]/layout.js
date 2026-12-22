@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { jsonLdHtml } from "../lib/jsonLd";
 import { SUPPORTED_LANGUAGES } from "../lib/i18n/locale";
 import { SITE_URL, buildLocalizedMetadata } from "../lib/siteConfig";
 import { BASE_METADATA } from "../lib/baseMetadata";
@@ -185,7 +186,7 @@ export default async function LocaleLayout({ children, params }) {
     <SiteDocument lang={locale}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={jsonLdHtml(jsonLd)}
       />
       {children}
     </SiteDocument>

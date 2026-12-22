@@ -103,6 +103,7 @@ async function verifyTokenViaRest(token, projectId) {
       email: userData.email || "",
       displayName: userData.displayName || "",
       emailVerified: userData.emailVerified || false,
+      facebook: (userData.providerUserInfo || []).some((p) => p?.providerId === "facebook.com"),
       admin: customClaims.admin === true,
       ...customClaims,
     };
@@ -265,4 +266,30 @@ export async function requireAuthenticatedUser(request) {
 
   // Fallback to Google REST API token verification
   return await verifyTokenViaRest(token, projectId);
+}
+
+// Same rule as isVerifiedUser() in firestore.rules: a confirmed e-mail address
+// or a Facebook account. Anyone can register a made-up address through
+// Firebase's public API and get a valid token without ever confirming it; the
+// site's own sign-in turns such accounts away, so the API must too.
+export function isVerifiedUser(user) {
+  return Boolean(
+    user &&
+      (user.admin === true ||
+        user.email_verified === true ||
+        user.emailVerified === true ||
+        user.facebook === true ||
+        user.firebase?.sign_in_provider === "facebook.com")
+  );
+}
+
+/** requireAuthenticatedUser, for people with a confirmed account only. */
+export async function requireVerifiedUser(request) {
+  const result = await requireAuthenticatedUser(request);
+  if (result.error) return result;
+  if (!isVerifiedUser(result.user)) {
+    logSecurityEvent("unverified_user_refused", request);
+    return { error: "Please confirm your e-mail address first", status: 403 };
+  }
+  return result;
 }

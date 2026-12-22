@@ -35,7 +35,8 @@ const normalizeComment = (snapshot) => {
   };
 };
 
-export async function listPosts(userId = "", maxPosts = 0) {
+// The newest posts only: each one also costs reads for its likes and comments.
+export async function listPosts(userId = "", maxPosts = 50) {
   const constraints = [orderBy("createdAt", "desc")];
   if (Number.isInteger(maxPosts) && maxPosts > 0) constraints.push(limit(maxPosts));
   const snapshot = await getDocs(query(postsCollection, ...constraints));
@@ -81,7 +82,7 @@ export async function listPosts(userId = "", maxPosts = 0) {
       location: data.location ? "📍 " + asText(data.location) : "📍 საქართველო",
       title: asText(data.title, asText(data.text).slice(0, 80) || "ახალი პოსტი"),
       content: asText(data.text),
-      hashtags: data.activity ? "#" + asText(data.activity).replace(/s+/g, "") : "",
+      hashtags: data.activity ? "#" + asText(data.activity).replace(/\s+/g, "") : "",
       img: typeof data.image === "string" ? data.image : "",
       initialLikes: likesSnapshot.size,
       initialComments: comments.length,
@@ -95,32 +96,25 @@ export async function listPosts(userId = "", maxPosts = 0) {
   }));
 }
 
-// Lightweight feed for pages that only need to render post cards or generate
-// sitemap URLs. It deliberately avoids one Firestore subcollection read per
-// post (likes, comments and poll votes), which keeps the homepage fast.
-export async function listPostSummaries(maxPosts = 0) {
-  const constraints = [orderBy("createdAt", "desc")];
-  if (Number.isInteger(maxPosts) && maxPosts > 0) constraints.push(limit(maxPosts));
-  const snapshot = await getDocs(query(postsCollection, ...constraints));
-
-  return snapshot.docs.map((postDoc) => {
-    const data = postDoc.data();
-    return {
-      id: postDoc.id,
-      author: asText(data.authorName, "User"),
-      avatar: data.authorPhoto || "",
-      timeTag: data.createdAt?.toDate?.()?.toLocaleDateString("ka-GE") || "ახლახან",
-      location: data.location ? `📍 ${asText(data.location)}` : "📍 საქართველო",
-      title: asText(data.title, asText(data.text).slice(0, 80) || "ახალი პოსტი"),
-      content: asText(data.text),
-      hashtags: data.activity ? `#${asText(data.activity).replace(/\s+/g, "")}` : "",
-      img: typeof data.image === "string" ? data.image : "",
-      initialLikes: Number(data.likesCount) || 0,
-      comments: [],
-      sharesCount: Number(data.sharesCount) || 0,
-      feeling: asText(data.feeling),
-    };
-  });
+// Lightweight feed entry for pages that only render post cards. It leaves out
+// likes, comments and poll votes, which would cost one subcollection read per
+// post. The server reads the posts themselves (server/publicReads.js).
+export function postSummary(id, data) {
+  return {
+    id,
+    author: asText(data.authorName, "User"),
+    avatar: data.authorPhoto || "",
+    timeTag: data.createdAt?.toDate?.()?.toLocaleDateString("ka-GE") || "ახლახან",
+    location: data.location ? `📍 ${asText(data.location)}` : "📍 საქართველო",
+    title: asText(data.title, asText(data.text).slice(0, 80) || "ახალი პოსტი"),
+    content: asText(data.text),
+    hashtags: data.activity ? `#${asText(data.activity).replace(/\s+/g, "")}` : "",
+    img: typeof data.image === "string" ? data.image : "",
+    initialLikes: Number(data.likesCount) || 0,
+    comments: [],
+    sharesCount: Number(data.sharesCount) || 0,
+    feeling: asText(data.feeling),
+  };
 }
 
 export async function createPost({ user, text, feeling, image, poll }) {

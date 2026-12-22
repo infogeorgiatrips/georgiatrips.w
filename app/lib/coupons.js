@@ -114,22 +114,16 @@ export async function listCoupons() {
 }
 
 /**
- * Fetch a single coupon by uppercase code
+ * Looks up a single coupon by its code, through the site's API: the coupons
+ * collection itself is closed to visitors.
  */
 export async function getCouponByCode(rawCode) {
   if (!rawCode) return null;
   const cleanCode = String(rawCode).trim().toUpperCase();
   try {
-    const docRef = doc(db, COUPONS_COLLECTION, cleanCode);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      return { id: snap.id, ...snap.data() };
-    }
-    // Fallback to default if not in Firestore yet
-    if (DEFAULT_COUPONS[cleanCode]) {
-      return { id: cleanCode, ...DEFAULT_COUPONS[cleanCode] };
-    }
-    return null;
+    const res = await fetch(`/api/coupons/check?code=${encodeURIComponent(cleanCode)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()).coupon || null;
   } catch (err) {
     console.warn(`getCouponByCode(${cleanCode}) error:`, err);
     return DEFAULT_COUPONS[cleanCode] || null;

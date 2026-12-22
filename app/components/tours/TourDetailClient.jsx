@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import Navbar from "../Navbar";
@@ -805,7 +806,7 @@ export default function TourDetailClient({
       <TourDetailPromoBanners />
 
       {/* 6. FAQ Section */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(faqJsonLd)} />
       <TourDetailFaq
         tourFaqs={tourFaqs}
         openFaqIndex={openFaqIndex}

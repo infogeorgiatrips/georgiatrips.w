@@ -1,4 +1,5 @@
 import Navbar from "../Navbar";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import Footer from "../Footer";
 import "../../landing.css";
 
@@ -10,7 +11,7 @@ export default function LandingShell({ active = "tours", jsonLd, children }) {
       <Navbar active={active} />
       <main className="landing-container">
         {jsonLd ? (
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+          <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
         ) : null}
         {children}
       </main>

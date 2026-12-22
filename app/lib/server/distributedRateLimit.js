@@ -22,6 +22,8 @@ export const DISTRIBUTED_POLICIES = {
     { name: "10m", max: 5, window: "10 m" },
     { name: "1d", max: 20, window: "1 d" },
   ],
+  // Guessing coupon codes.
+  "/api/coupons/check": [{ name: "10m", max: 100, window: "10 m" }],
   // The success page polls the status a few times.
   "/api/bookings/status": [{ name: "10m", max: 40, window: "10 m" }],
   "/api/assistant/chat": [

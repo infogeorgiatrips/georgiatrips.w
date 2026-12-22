@@ -28,8 +28,10 @@ async function loadSettings() {
     const cached = JSON.parse(sessionStorage.getItem(SITE_EFFECTS_CACHE_KEY) || "null");
     if (cached && Date.now() - cached.at < CACHE_TTL) return cached.settings;
   } catch {}
-  const { getSiteEffects } = await import("../../lib/siteEffects");
-  const settings = await getSiteEffects();
+  // A static file on the CDN: no Firestore read (and no Firebase download).
+  const res = await fetch("/site-effects.json");
+  if (!res.ok) return null;
+  const settings = await res.json();
   try {
     sessionStorage.setItem(SITE_EFFECTS_CACHE_KEY, JSON.stringify({ at: Date.now(), settings }));
   } catch {}

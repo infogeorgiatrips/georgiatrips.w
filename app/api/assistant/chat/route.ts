@@ -9,8 +9,8 @@ import { isCrossSiteRequest, logSecurityEvent } from "../../../lib/security";
 
 // POST /api/assistant/chat  { sessionId, message, locale? }
 //
-// Until AI_ASSISTANT_ENABLED=1 is set in Vercel, only a signed-in admin can
-// use it (the admin panel's test chat), so the public site is unchanged.
+// Unless AI_PUBLIC_CHAT=1 is set in Vercel, only a signed-in admin can use it
+// (the admin panel's test chat): the site has no chat window for visitors.
 //
 // Every reply is a paid / quota-limited model call, so before one is made:
 //   proxy.js       bot user agents, JSON content type, 16 KB Content-Length,

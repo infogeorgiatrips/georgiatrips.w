@@ -34,7 +34,7 @@ const translate = await import("../../app/api/translate/route.js");
 beforeEach(() => {
   __resetLocalGuards();
   __resetCronGuard();
-  process.env.AI_ASSISTANT_ENABLED = "1";
+  process.env.AI_PUBLIC_CHAT = "1";
   delete process.env.AI_DAILY_LIMIT;
 });
 
@@ -50,8 +50,8 @@ function chatReq(body, headers = {}) {
   });
 }
 
-test("chat: closed to the public until AI_ASSISTANT_ENABLED=1", async () => {
-  delete process.env.AI_ASSISTANT_ENABLED;
+test("chat: closed to the public until AI_PUBLIC_CHAT=1", async () => {
+  delete process.env.AI_PUBLIC_CHAT;
   const res = await chat.POST(chatReq({ sessionId: sid(), message: "hi" }));
   assert.equal(res.status, 404);
 });

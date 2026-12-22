@@ -1,31 +1,25 @@
 import { unstable_cache } from "next/cache";
-import { listFirestoreTours, isTourActive } from "../toursFirestore";
+import { isTourActive } from "../toursFirestore";
 import { ALL_TOURS as staticTours } from "../toursData";
-import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
-import { db } from "../firebase";
-import { fetchAllPlaces, normalizePlace } from "../placesFirestore";
-import { listPostSummaries } from "../postsFirestore";
-import { fetchHotels } from "../hotelsFirestore";
+import { normalizePlace } from "../placesFirestore";
 import { findBySlugOrId, getContentSlug } from "../slugs";
 import { itemCacheTag } from "../cacheTags";
-import { fetchReviews } from "../reviewsFirestore";
-import { getCustomTransferPlaces } from "../transfers/customPlacesFirestore";
 import { getTransferPrices, normalizeTransferPrices, setTransferPrices } from "../transfers/seasonalPrices";
-import { getAdminDb } from "./adminAuth";
+import {
+  findPublicDoc,
+  readCustomTransferPlaces,
+  readHotels,
+  readPlaces,
+  readPostSummaries,
+  readPublicDoc,
+  readReviews,
+  readSiteEffects,
+  readTours,
+} from "./publicReads";
 import { correctPlace, correctTour } from "../content/textFixes";
 
-// settings/transfer_prices: the seasonal route prices (admin → ტრანსფერის
-// ფასები). Read with the Admin SDK when configured, else the public SDK (the
-// rules let anyone read it: these are the prices the site shows anyway).
-async function readTransferPrices() {
-  const adminDb = getAdminDb();
-  if (adminDb) {
-    const snap = await adminDb.doc("settings/transfer_prices").get();
-    return snap.exists ? snap.data() : null;
-  }
-  const snap = await getDoc(doc(db, "settings", "transfer_prices"));
-  return snap.exists() ? snap.data() : null;
-}
+// settings/transfer_prices: the seasonal route prices (admin → ტრანსფერის ფასები).
+const readTransferPrices = () => readPublicDoc("settings", "transfer_prices");
 
 /**
  * Recursively converts Firestore Timestamp instances, Dates, and non-plain objects
@@ -82,7 +76,7 @@ const DEPLOY_KEY = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLO
 // Errors are thrown, never cached: with no timed refresh, an empty list stored
 // after one failed Firestore read would stay on the site until the next save.
 async function loadActiveTours() {
-  const fsTours = await listFirestoreTours();
+  const fsTours = await readTours();
   if (Array.isArray(fsTours) && fsTours.length > 0) {
     return serializeForClient(fsTours.filter(isTourActive));
   }
@@ -90,7 +84,7 @@ async function loadActiveTours() {
 }
 
 async function loadPlaces() {
-  return serializeForClient(await fetchAllPlaces());
+  return serializeForClient(await readPlaces());
 }
 
 // A failed read must not be cached: the empty list would stay until the next
@@ -160,17 +154,14 @@ function decodeParam(param) {
 // of them cost every build about 2,000 Firestore reads.)
 async function findItem(collectionName, key, loadAll, knownId) {
   if (knownId) {
-    const known = await getDoc(doc(db, collectionName, knownId));
-    if (known.exists()) {
-      const item = { id: known.id, ...known.data() };
-      if (item.id === key || getContentSlug(item) === key) return item;
-    }
+    const known = await readPublicDoc(collectionName, knownId);
+    if (known && (known.id === key || getContentSlug(known) === key)) return known;
   }
-  const snap = await getDocs(query(collection(db, collectionName), where("slug", "==", key), limit(1)));
-  if (snap.docs[0]) return { id: snap.docs[0].id, ...snap.docs[0].data() };
-  if (!key.includes("/")) {
-    const byId = await getDoc(doc(db, collectionName, key));
-    if (byId.exists()) return { id: byId.id, ...byId.data() };
+  const bySlug = await findPublicDoc(collectionName, "slug", key);
+  if (bySlug) return bySlug;
+  if (key && !key.includes("/")) {
+    const byId = await readPublicDoc(collectionName, key);
+    if (byId) return byId;
   }
   return findBySlugOrId(await loadAll(), key).item;
 }
@@ -188,7 +179,7 @@ async function knownItemId(key, loadCachedList) {
 const cachedTourItem = (key, knownId) =>
   unstable_cache(
     async () => {
-      let tour = await findItem("tours", key, listFirestoreTours, knownId);
+      let tour = await findItem("tours", key, readTours, knownId);
       tour ??= findBySlugOrId(staticTours, key).item;
       if (!isTourActive(tour)) throw new Error(ITEM_NOT_FOUND);
       return serializeForClient(tour);
@@ -200,7 +191,7 @@ const cachedTourItem = (key, knownId) =>
 const cachedPlaceItem = (key, knownId) =>
   unstable_cache(
     async () => {
-      const place = await findItem("places", key, fetchAllPlaces, knownId);
+      const place = await findItem("places", key, readPlaces, knownId);
       if (!place) throw new Error(ITEM_NOT_FOUND);
       return serializeForClient(normalizePlace(place));
     },
@@ -243,7 +234,7 @@ export const getCachedPosts = (limitCount = 6) =>
   unstable_cache(
     async () => {
       try {
-        const posts = await listPostSummaries(limitCount);
+        const posts = await readPostSummaries(limitCount);
         return serializeForClient(Array.isArray(posts) ? posts : []);
       } catch (err) {
         console.error("[getCachedPosts] Error:", err);
@@ -263,7 +254,7 @@ export const getCachedPosts = (limitCount = 6) =>
  */
 export const getCachedHotels = orEmptyOnError("getCachedHotels", unstable_cache(
   async () => {
-    return serializeForClient(await fetchHotels());
+    return serializeForClient(await readHotels());
   },
   ["all-hotels-cache"],
   {
@@ -279,7 +270,7 @@ export const getCachedHotels = orEmptyOnError("getCachedHotels", unstable_cache(
  */
 export const getCachedReviews = orEmptyOnError("getCachedReviews", unstable_cache(
   async () => {
-    return serializeForClient(await fetchReviews());
+    return serializeForClient(await readReviews());
   },
   ["site-reviews-cache"],
   {
@@ -324,7 +315,7 @@ export async function loadTransferPrices() {
 export const getCachedCustomTransferPlaces = unstable_cache(
   async () => {
     try {
-      return await getCustomTransferPlaces();
+      return await readCustomTransferPlaces();
     } catch (err) {
       console.error("[getCachedCustomTransferPlaces] Error:", err);
       return [];
@@ -333,6 +324,12 @@ export const getCachedCustomTransferPlaces = unstable_cache(
   ["transfer-custom-places-cache"],
   { revalidate: false, tags: ["transfers"] }
 );
+
+/** The seasonal effect (admin → სეზონური ეფექტები). Refreshed by its save (tag 'effects'). */
+export const getCachedSiteEffects = unstable_cache(readSiteEffects, ["site-effects-cache"], {
+  revalidate: false,
+  tags: ["effects"],
+});
 
 /**
  * Slug/ID pairs for every tour and place; proxy.js uses them (via

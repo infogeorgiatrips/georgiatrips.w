@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { jsonLdHtml } from "../../../lib/jsonLd";
 import { notFound } from "next/navigation";
 import { asLocalizedText, extractImageUrl, isMultiDayTour, tourDurationDays } from "../../../lib/toursShared";
 import { getCachedTourBySlugOrId, getCachedToursForRelated, getCachedPlacesForRelated, getCachedReviews, serializeForClient } from "../../../lib/server/cachedData";
@@ -210,7 +211,7 @@ export default async function TourDetailPage({ params }) {
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={jsonLdHtml(jsonLd)}
         />
       )}
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>

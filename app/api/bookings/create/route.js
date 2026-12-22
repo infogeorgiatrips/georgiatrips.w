@@ -4,14 +4,14 @@ import { validateCouponServer, recordCouponUsage } from "../../../lib/server/cou
 import { SERVER_TIME, readDoc, writeDoc } from "../../../lib/server/serverStore";
 import { saveBackup } from "../../../lib/server/bookingBackup";
 import { VEHICLES, getPrivateVehiclePrices } from "../../../lib/vehicles";
-import { notifyNewBooking } from "../../../lib/server/notifyBooking";
-import { requireAuthenticatedUser } from "../../../lib/server/adminAuth";
+import { notifyNewBooking, sendTelegram } from "../../../lib/server/notifyBooking";
+import { requireVerifiedUser } from "../../../lib/server/adminAuth";
 import { isTooLateToBook, tooLateMessage } from "../../../lib/bookingLeadTime";
 import { checkTransferPrice } from "../../../lib/server/transferPriceCheck";
 import { verifyTurnstile } from "../../../lib/server/turnstile";
 import { readJsonBody, parseBookingRequest, RequestError } from "../../../lib/server/requestGuards";
 import { getClientIp, isCrossSiteRequest, logSecurityEvent } from "../../../lib/security";
-import { recallShared, rememberShared } from "../../../lib/server/distributedRateLimit";
+import { countAndCheck, recallShared, rememberShared } from "../../../lib/server/distributedRateLimit";
 import crypto from "node:crypto";
 
 // Free-text fields are capped: an oversized value would bloat the booking
@@ -34,6 +34,36 @@ function cleanOldSubmissions() {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
+
+// The per-IP limits (proxy.js) do not stop a bot with many addresses. So the
+// whole site takes only this many bookings that did not pass Turnstile (it
+// failed, or is off). In monitor mode such a booking normally goes through;
+// during a flood it is refused, and the form offers WhatsApp. A visitor who
+// passes Turnstile is never counted and never refused here.
+const UNVERIFIED_LIMITS = [
+  { name: "hour", max: 15, seconds: 3600 },
+  { name: "day", max: 60, seconds: 86400 },
+];
+
+async function unverifiedBudgetSpent(request) {
+  for (const { name, max, seconds } of UNVERIFIED_LIMITS) {
+    const { limited, count } = await countAndCheck(`bookings:unverified:${name}`, max, seconds);
+    if (!limited) continue;
+    logSecurityEvent("booking_flood", request, { window: name });
+    // Told once per window, not once per refused request.
+    if (count === max + 1) {
+      after(() =>
+        sendTelegram(
+          `🛡️ საიტზე ბევრი საეჭვო ჯავშანია (${max}-ზე მეტი ${name === "hour" ? "ერთ საათში" : "დღეში"}). ` +
+            "შეუმოწმებელი მოთხოვნები დროებით იბლოკება, ჩვეულებრივი კლიენტები ისევ ჯავშნიან. ბოლო ჯავშნები გადაამოწმეთ ადმინში.",
+          "booking-flood"
+        )
+      );
+    }
+    return true;
+  }
+  return false;
+}
 
 // Answers a refused request. Turnstile failures say "captcha" so the form can
 // offer WhatsApp instead; nothing about why is given away.
@@ -135,6 +165,10 @@ export async function POST(request) {
         isDuplicate: true,
         message: "თქვენი ჯავშანი უკვე მიღებულია",
       });
+    }
+
+    if ((captcha.reason || captcha.mode === "off") && (await unverifiedBudgetSpent(request))) {
+      return refuse(403, "captcha_failed", "Security check failed. Please try again or contact us on WhatsApp.");
     }
 
     // 3. Trusted Server-side Price Calculation
@@ -254,11 +288,12 @@ export async function POST(request) {
     let discountAmount = 0;
     let cleanCouponCode = null;
 
-    // Coupons are for signed-in users only: without a valid sign-in token the
-    // code is ignored and the booking keeps the full price.
+    // Coupons are for signed-in users only, with a confirmed e-mail (or a
+    // Facebook account), so made-up addresses do not get a discount each:
+    // otherwise the code is ignored and the booking keeps the full price.
     const couponUser =
       couponCode && typeof couponCode === "string" && couponCode.trim()
-        ? (await requireAuthenticatedUser(request)).user || null
+        ? (await requireVerifiedUser(request)).user || null
         : null;
 
     if (couponUser) {

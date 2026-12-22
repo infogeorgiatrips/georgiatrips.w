@@ -197,3 +197,18 @@ test("tours: the tour's own line in the brief decides", async () => {
   await customer("Hi, Gonio tour for 4 people on 7 February 2027 from our hotel, what is the price?");
   assert.deepEqual(sent, ["The tour is 240 ₾ in total."]);
 });
+
+test("one chat cannot use up the AI quota: after 60 answers a day a person takes over", async () => {
+  const { createHash } = await import("node:crypto");
+  const { countAndCheck, __resetLocalGuards } = await import("../../app/lib/server/distributedRateLimit.js");
+  __resetLocalGuards();
+  const key = createHash("sha256").update(`whatsapp:${CUSTOMER}`).digest("hex").slice(0, 32);
+  for (let i = 0; i < 59; i++) await countAndCheck(`inbox:ai:${key}`, 60, 86400);
+  answers = [transfer()];
+  await customer(QUESTION);
+  assert.equal(modelCalls.length, 1);
+  await customer("And how much is a sedan to Kazbegi?");
+  assert.equal(modelCalls.length, 1);
+  assert.equal(sent.length, 1);
+  __resetLocalGuards();
+});

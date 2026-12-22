@@ -1,0 +1,195 @@
+rules_version = '2';
+// STRICTER RULES, NOT PUBLISHED YET. The same as firestore.rules, but nobody
+// reads tours, places, hotels, reviews, settings or coupons without being an
+// admin, and posts need a signed-in, confirmed account. This stops a bot from
+// using up Firestore's free daily reads.
+//
+// Publish (Firebase console → Firestore → Rules) only after BOTH:
+//   1. the site version that reads through the server (app/lib/server/publicReads.js)
+//      is live on Vercel and its pages show tours, places and snow as usual;
+//   2. the Android app is known not to read these collections from Firestore
+//      itself. If it does, publishing this empties the app.
+// Then copy this file over firestore.rules. To undo: publish the older
+// firestore.rules from git history.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // A string of at most n characters (also true for a missing optional
+    // field read with .get(key, '')).
+    function shortString(v, n) {
+      return v is string && v.size() <= n;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true)
+      );
+    }
+
+    // Someone who really signed in: a confirmed e-mail address or a Facebook
+    // account (the site signs an unconfirmed e-mail out at once). Keeps
+    // scripts from registering made-up addresses in order to write here.
+    function isVerifiedUser() {
+      return isAuthenticated() && (
+        request.auth.token.get('email_verified', false) == true ||
+        request.auth.token.firebase.sign_in_provider == 'facebook.com'
+      );
+    }
+
+    // Every write counts against one free daily quota, the same one bookings
+    // are saved with. So nothing below may be written without signing in:
+    // what visitors send goes through the site's API, which limits it.
+
+    // Tours collection
+    match /tours/{tourId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Places / Attractions collection
+    match /places/{placeId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Hotels collection
+    match /hotels/{hotelId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Customer Reviews
+    match /reviews/{reviewId} {
+      allow read: if isAdmin();
+      // Added in the admin panel only; the site has no public review form.
+      allow write: if isAdmin();
+    }
+
+    // Old visitor statistics, no longer written: visits are counted in Google
+    // Analytics (lib/analytics.js).
+    match /visitor_sessions/{sessionId} {
+      allow read, delete: if isAdmin();
+    }
+    match /analytics_events/{eventId} {
+      allow read, delete: if isAdmin();
+    }
+
+    // WhatsApp chats mirrored by /api/whatsapp/webhook (server writes only).
+    // Admins read them and may reset the unread counter.
+    match /whatsapp_conversations/{phone} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread']);
+
+      match /messages/{messageId} {
+        allow read: if isAdmin();
+      }
+    }
+
+    // Names saved in the business phone's address book.
+    match /whatsapp_contacts/{phone} {
+      allow read: if isAdmin();
+    }
+    // whatsapp_config holds the access token: no client access at all.
+
+    // Facebook Page (Messenger) chats mirrored by /api/messenger/webhook.
+    match /messenger_conversations/{psid} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread']);
+
+      match /messages/{messageId} {
+        allow read: if isAdmin();
+      }
+    }
+    // messenger_config holds the Page token: no client access at all.
+
+    // Global Site / Coupon Settings
+    // transfer_pricing holds the fare formula (base rate, markups): admins only.
+    // The public pages get finished prices from the server (Admin SDK).
+    match /settings/{settingId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Dynamic Coupons Collection (Managed from Admin)
+    // A code can be looked up once someone types it, but the list of all
+    // codes (including inactive or private ones) is for admins only.
+    match /coupons/{couponId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Claimed coupon IPs ("<ip>") and per-user coupon uses ("use__CODE__uid").
+    // Both are written by the server through the Admin SDK (the welcome popup
+    // via /api/coupons/welcome), so the browser cannot forge them. A signed-in
+    // user can check their own coupon use; the rest holds IPs, user IDs and
+    // booking IDs and is for admins.
+    match /claimed_coupon_ips/{ipDoc} {
+      allow get: if isAdmin() || (isAuthenticated() && ipDoc.matches('use__.*__' + request.auth.uid));
+      allow list, delete: if isAdmin();
+    }
+
+    // Bookings collection
+    match /bookings/{bookingId} {
+      // Customer data: admins only. /api/bookings/create and /status use the
+      // Admin SDK (server credentials), which these rules do not apply to.
+      allow read, update, delete: if isAdmin();
+      allow create: if false;
+    }
+
+    // User profiles
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      // Made once, at the first sign-in (AuthContext.js); the site never
+      // changes it afterwards.
+      allow create: if isVerifiedUser() && request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'isAdmin', 'createdAt']) &&
+        request.resource.data.get('isAdmin', false) == false &&
+        shortString(request.resource.data.get('email', ''), 320) &&
+        shortString(request.resource.data.get('displayName', ''), 200);
+      allow update, delete: if isAdmin();
+    }
+
+    // Community Posts & Blog
+    match /posts/{postId} {
+      allow read: if isVerifiedUser() || isAdmin();
+      allow create: if isVerifiedUser() && request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.size() <= 20 &&
+        shortString(request.resource.data.get('text', ''), 10000);
+      allow delete: if isAuthenticated() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow update: if isAdmin() || (isVerifiedUser() && resource.data.authorId == request.auth.uid &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.size() <= 20 &&
+        shortString(request.resource.data.get('text', ''), 10000));
+
+      match /likes/{userId} {
+        allow read: if isVerifiedUser() || isAdmin();
+        allow create: if isVerifiedUser() && request.auth.uid == userId && request.resource.data.size() <= 5;
+        allow delete: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      match /comments/{commentId} {
+        allow read: if isVerifiedUser() || isAdmin();
+        allow create: if isVerifiedUser() && request.resource.data.authorId == request.auth.uid &&
+          request.resource.data.size() <= 20 &&
+          shortString(request.resource.data.get('text', ''), 10000);
+        // Comments are added or removed, never edited.
+        allow update: if isAdmin();
+        allow delete: if isAuthenticated() && (resource.data.authorId == request.auth.uid || isAdmin());
+      }
+
+      match /votes/{userId} {
+        allow read: if isVerifiedUser() || isAdmin();
+        allow create: if isVerifiedUser() && request.auth.uid == userId && request.resource.data.size() <= 5;
+        allow delete: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+  }
+}
+

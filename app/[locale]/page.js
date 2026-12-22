@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { jsonLdHtml } from "../lib/jsonLd";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "../components/Navbar";
@@ -577,7 +578,7 @@ export default async function HomePage({ params }) {
 
         {/* 9. FAQ */}
         <section className="gt-section gt-section--white" id="faq" aria-labelledby="faq-title">
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
+          <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(faqJsonLd)} />
           <div className="gt-container gt-faq">
             <div className="gt-faq-side">
               <h2 id="faq-title" className="gt-h2">{t("homepage.faqTitle")}</h2>

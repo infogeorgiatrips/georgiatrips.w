@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import { asLocalizedText } from "../../lib/toursFirestore";
 import { getCachedTours, serializeForClient } from "../../lib/server/cachedData";
 import { tourCardPayload } from "../../lib/server/clientPayload";
@@ -85,7 +86,7 @@ export default async function ToursPage({ params }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={jsonLdHtml(jsonLd)}
       />
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>
         <ToursCatalogClient initialTours={tours} />

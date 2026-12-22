@@ -33,7 +33,8 @@ export async function recordClaimedIp(ip, userId = "") {
 
 // ── Coupons in a booking ─────────────────────────────────────────────
 
-async function getCoupon(cleanCode) {
+/** The coupon document (or a built-in default), or null. */
+export async function getCoupon(cleanCode) {
   try {
     const coupon = await readDoc(COUPONS_COLLECTION, cleanCode);
     if (coupon) return coupon;

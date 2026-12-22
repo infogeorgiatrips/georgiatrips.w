@@ -18,8 +18,13 @@ const HOTELS_CACHE_TTL = 5 * 60 * 1000;
 /** All hotels straight from Firestore; throws when the read fails. */
 export async function fetchHotels() {
   const snapshot = await getDocs(collection(db, COLLECTION));
-  return snapshot.docs
-    .map((item) => normalizeHotel({ id: item.id, ...item.data() }))
+  return sortHotels(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+}
+
+/** Normalized, featured ones first. Shared with the server reads (server/publicReads.js). */
+export function sortHotels(list) {
+  return list
+    .map(normalizeHotel)
     .sort(
       (a, b) =>
         Number(b.isFeatured) - Number(a.isFeatured) ||

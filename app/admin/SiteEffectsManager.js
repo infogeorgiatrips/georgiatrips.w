@@ -9,6 +9,7 @@ import {
   getSiteEffects,
   updateSiteEffects,
 } from "../lib/siteEffects";
+import { adminFetch } from "../lib/apiClient";
 import { SITE_EFFECTS_CACHE_KEY } from "../components/site/SeasonalEffects";
 
 // Admin tab: pick the seasonal effect shown on the public site.
@@ -34,8 +35,18 @@ export default function SiteEffectsManager() {
     setMessage(null);
     try {
       const clean = await updateSiteEffects(form);
-      setSaved(clean);
       setForm(clean);
+      // Visitors read a cached copy (/site-effects.json): refresh it now.
+      const refreshed = await adminFetch("/api/admin/revalidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tag: "effects" }),
+      }).then((r) => r.ok, () => false);
+      if (!refreshed) {
+        setMessage({ type: "error", text: "შენახულია, მაგრამ საიტი ვერ განახლდა. დააჭირეთ შენახვას ხელახლა ცოტა ხანში." });
+        return;
+      }
+      setSaved(clean);
       // This browser sees the change on the next page load; visitors within ~5 minutes.
       try { sessionStorage.removeItem(SITE_EFFECTS_CACHE_KEY); } catch {}
       setMessage({

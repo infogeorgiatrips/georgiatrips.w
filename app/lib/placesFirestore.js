@@ -12,8 +12,13 @@ const PLACES_CACHE_TTL = 5 * 60 * 1000;
 // server cache never stores an empty list in place of the real one.
 export async function fetchAllPlaces() {
   const snapshot = await getDocs(collection(db, COLLECTION));
-  return snapshot.docs
-    .map((item) => normalizePlace({ id: item.id, ...item.data() }))
+  return sortPlaces(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+}
+
+/** Normalized, popular ones first. Shared with the server reads (server/publicReads.js). */
+export function sortPlaces(list) {
+  return list
+    .map(normalizePlace)
     .sort((a, b) => Number(b.isPopular) - Number(a.isPopular) || (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
 

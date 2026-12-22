@@ -33,15 +33,13 @@ export async function getFirestoreTourById(id) {
   return { id: snap.id, ...snap.data() };
 }
 
+/** Newest first by createdAt. Shared with the server reads (server/publicReads.js). */
+export const newestFirst = (list) =>
+  [...list].sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+
 export async function listFirestoreTours() {
   const snap = await getDocs(collection(db, TOURS_COLLECTION));
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => {
-      const ta = a.createdAt?.toMillis?.() ?? 0;
-      const tb = b.createdAt?.toMillis?.() ?? 0;
-      return tb - ta;
-    });
+  return newestFirst(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 
 export async function updateFirestoreTour(id, data) {

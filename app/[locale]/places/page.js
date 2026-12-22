@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import { getCachedPlaces } from "../../lib/server/cachedData";
 import { placeCardPayload } from "../../lib/server/clientPayload";
 import { asLocalizedText } from "../../lib/toursFirestore";
@@ -62,7 +63,7 @@ export default async function PlacesPage({ params }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(placesJsonLd) }}
+        dangerouslySetInnerHTML={jsonLdHtml(placesJsonLd)}
       />
       <Suspense fallback={<div className="places-state">...</div>}>
         <PlacesCatalogClient initialPlaces={places.map((place) => placeCardPayload(place, { descLang: lang }))} />

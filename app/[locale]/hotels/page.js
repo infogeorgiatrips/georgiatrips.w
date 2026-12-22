@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import { getCachedHotels } from "../../lib/server/cachedData";
 import { asLocalizedText } from "../../lib/toursFirestore";
 import HotelsCatalogClient from "../../components/hotels/HotelsCatalogClient";
@@ -66,7 +67,7 @@ export default async function HotelsPage({ params }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(hotelsJsonLd) }}
+        dangerouslySetInnerHTML={jsonLdHtml(hotelsJsonLd)}
       />
       <Suspense fallback={<div className="hm-section"><p>...</p></div>}>
         <HotelsCatalogClient initialHotels={hotels} />

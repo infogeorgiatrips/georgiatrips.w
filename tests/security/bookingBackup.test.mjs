@@ -31,7 +31,7 @@ const fakeDb = {
 
 const at = (path) => new URL(`../../${path}`, import.meta.url).href;
 mock.module(at("app/lib/server/adminAuth.js"), {
-  exports: { getAdminDb: () => fakeDb, requireAuthenticatedUser: async () => ({ user: { uid: "u1" } }), requireAdmin: async () => ({ error: "no", status: 401 }) },
+  exports: { getAdminDb: () => fakeDb, requireVerifiedUser: async () => ({ user: { uid: "u1" } }), requireAdmin: async () => ({ error: "no", status: 401 }) },
 });
 const neonCall = (fn) => async (...args) => {
   if (neonDown) throw new Error("neon down");
@@ -46,7 +46,7 @@ mock.module(at("app/lib/server/inboxStore.js"), {
   },
 });
 mock.module(at("app/lib/server/notifyBooking.js"), {
-  exports: { notifyNewBooking: async (booking, note = "") => void alerts.push({ id: booking.bookingId, note }) },
+  exports: { notifyNewBooking: async (booking, note = "") => void alerts.push({ id: booking.bookingId, note }), sendTelegram: async () => true },
 });
 const { NextResponse } = await import("next/server");
 mock.module("next/server", { exports: { NextResponse, after: (task) => void afterTasks.push(task) } });

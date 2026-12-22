@@ -5,7 +5,7 @@ import { submitToIndexNow } from "../../../lib/server/indexNow";
 import { SUPPORTED_LANGUAGES } from "../../../lib/siteConfig";
 import { itemCacheTag } from "../../../lib/cacheTags";
 
-const CORE_TAGS = ["tours", "places", "posts", "hotels", "reviews", "transfers"];
+const CORE_TAGS = ["tours", "places", "posts", "hotels", "reviews", "transfers", "effects"];
 
 // Expire immediately (not stale-while-revalidate): an admin who just saved a
 // tour expects the next page load to show it.

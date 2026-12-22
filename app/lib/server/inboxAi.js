@@ -34,7 +34,9 @@
 // replies goes to "ai".learnedDraft; only notes the owner has approved
 // ("ai".learned with learnedApprovedAt) are used in replies.
 
+import { createHash } from "node:crypto";
 import { buildSiteBrief } from "./siteBrief";
+import { countAndCheck } from "./distributedRateLimit";
 import { tripPricesText } from "../transfers/tripEstimate";
 import { publishedKnowledgeText } from "../ai/knowledge.ts";
 import { sendTelegram } from "./notifyBooking";
@@ -101,6 +103,10 @@ const HUMAN_PAUSE_MS = 3 * 60 * 60 * 1000;
 const HISTORY = 30;
 const CHANNEL_LABELS = { whatsapp: "WhatsApp", messenger: "Facebook Messenger", instagram: "Instagram", email: "e-mail" };
 const EMAIL_MAX_PER_DAY = 4;
+// AI answers in one chat a day (e-mail has its own, above). A long real
+// conversation is 20-40; past this a person takes over, so one sender cannot
+// use up the free AI quota every other customer needs.
+const CHAT_MAX_PER_DAY = 60;
 
 export const AI_MODES = ["off", "suggest", "auto"];
 // Testing mode: every reply waits for the admin (see the top of this file).
@@ -1184,6 +1190,24 @@ async function answerChat(channel, id) {
     const fixed = neverAnswered ? greetingWithIntro(quick) : quick;
     // A greeting in a chat we already answered needs no second introduction.
     if (fixed.intent !== "greeting" || neverAnswered) return deliver(fixed.reply);
+  }
+
+  if (channel !== "email") {
+    // Hashed: no phone number is stored in Redis.
+    const chatKey = createHash("sha256").update(`${channel}:${id}`).digest("hex").slice(0, 32);
+    const { limited, count } = await countAndCheck(`inbox:ai:${chatKey}`, CHAT_MAX_PER_DAY, 86400);
+    if (limited) {
+      console.warn("[inbox ai] daily limit of one chat reached:", channel);
+      // The team is told once, then the chat is left to them for the day.
+      if (count === CHAT_MAX_PER_DAY + 1) {
+        await sendTelegram(
+          `🛡️ AI-მ ამ ჩატში დღეს უკვე ${CHAT_MAX_PER_DAY}-ჯერ უპასუხა და დღის ბოლომდე ჩერდება — ${CHANNEL_LABELS[channel]}, ${name}\n` +
+            `გთხოვთ, უპასუხოთ თქვენ: ${SITE_URL}/admin`,
+          "inbox-ai"
+        );
+      }
+      return;
+    }
   }
 
   const [baseBrief, pairs, request] = await Promise.all([

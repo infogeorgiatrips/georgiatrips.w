@@ -1,6 +1,5 @@
-import { listFirestoreTours, isTourActive } from "../toursFirestore";
-import { listPlaces } from "../placesFirestore";
-import { listReviews } from "../reviewsFirestore";
+import { isTourActive } from "../toursFirestore";
+import { readPlaces, readReviews, readTours } from "./publicReads";
 import { SITE_URL, SUPPORTED_LANGUAGES } from "../siteConfig";
 import { tourPath, placePath } from "../slugs";
 import { ROUTE_PAGES, routePagePath } from "../transfers/routePages";
@@ -78,9 +77,9 @@ async function mapLimited(items, limit, fn) {
 export async function runSeoHealthCheck() {
   // Switched-off tours are not on the site, so they are not checked.
   const [tours, places, reviews] = await Promise.all([
-    listFirestoreTours().then((list) => list.filter(isTourActive)),
-    listPlaces(true),
-    listReviews().catch(() => []),
+    readTours().then((list) => list.filter(isTourActive)),
+    readPlaces(),
+    readReviews().catch(() => []),
   ]);
 
   const issues = [

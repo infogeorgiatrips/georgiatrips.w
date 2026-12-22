@@ -6,6 +6,9 @@ import { keysFrom } from "./keys.ts";
 // Keys are read only on the server and never sent to the browser.
 
 export interface AiConfig {
+  // The public chat API. The site has no chat window for visitors, so it is
+  // off unless AI_PUBLIC_CHAT=1: open, it only let bots spend the free AI
+  // quota the inbox assistant needs. The admin test chat always works.
   enabled: boolean;
   geminiKey: string;
   groqKey: string;
@@ -58,7 +61,7 @@ const int = (value: string | undefined, fallback: number, min: number, max: numb
 export function readConfig(env: Record<string, string | undefined> = process.env): AiConfig {
   const provider = String(env.AI_DEFAULT_PROVIDER || "auto").toLowerCase();
   return {
-    enabled: env.AI_ASSISTANT_ENABLED === "1",
+    enabled: env.AI_PUBLIC_CHAT === "1",
     geminiKey: keysFrom(env, "GEMINI")[0] || "",
     groqKey: keysFrom(env, "GROQ")[0] || "",
     geminiKeys: keysFrom(env, "GEMINI"),

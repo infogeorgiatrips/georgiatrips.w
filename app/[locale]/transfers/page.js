@@ -1,4 +1,5 @@
 import TransfersClient from "../../components/transfers/TransfersClient";
+import { jsonLdHtml } from "../../lib/jsonLd";
 import RouteTables from "../../components/transfers/RouteTables";
 import { ROUTE_PAGES, quoteRoutePage, routeLabel, routePagePath, seasonNote } from "../../lib/transfers/routePages";
 import { exampleFares, hubCopy, routeGroups } from "../../lib/transfers/transferHub";
@@ -92,7 +93,7 @@ export default async function TransfersPage({ params }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <TransfersClient
         prices={prices}
         afterPerks={

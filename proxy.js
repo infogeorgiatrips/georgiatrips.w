@@ -113,6 +113,8 @@ const API_LIMITS = {
   "/api/translate": { max: 120, methods: ["POST"] },
   // Welcome-coupon popup: asked once per browser tab.
   "/api/coupons/welcome": { max: 20, methods: ["GET", "POST"] },
+  // Coupon code typed into the booking form; bounded so codes cannot be guessed.
+  "/api/coupons/check": { max: 30, methods: ["GET"] },
   // Every booking alerts the team on Telegram; no visitor sends ten a minute.
   "/api/bookings/create": { max: 10, methods: ["POST"] },
   // Bounded so booking IDs cannot be tried in bulk against a phone number.

@@ -1,4 +1,5 @@
 import React from "react";
+import { jsonLdHtml } from "../../../lib/jsonLd";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -153,7 +154,7 @@ export default async function ArticlePage({ params }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <Navbar active="posts" />
       <main className="blog-page blog-article-page">
         <article>
