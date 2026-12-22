@@ -7,8 +7,8 @@
 // and the per-instance in-memory limits in proxy.js still apply: a Redis
 // outage must never stop customers from booking.
 //
-// Only these few endpoints use Redis. The busy ones (place search as you type,
-// analytics) stay on the in-memory limiter, so the Upstash free tier
+// Only these few endpoints use Redis. The busy ones (place search as you
+// type) stay on the in-memory limiter, so the Upstash free tier
 // (500K commands/month) is not spent on keystrokes.
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";

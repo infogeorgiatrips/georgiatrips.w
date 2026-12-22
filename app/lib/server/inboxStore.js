@@ -98,6 +98,13 @@ const SCHEMA = [
     created_at timestamptz not null default now()
   )`,
   `create index if not exists mail_digest_recent on mail_digest (received_at desc)`,
+  // Bookings Firestore could not take, until they are moved there
+  // (bookingBackup.js). Normally empty.
+  `create table if not exists booking_backup (
+    id text primary key,
+    data jsonb not null,
+    created_at timestamptz not null default now()
+  )`,
 ];
 
 // Which SCHEMA the database has, kept in inbox_config "schema". "alter table"
@@ -561,6 +568,25 @@ export async function clearMailDigests() {
 
 export async function setMailDone(id, done) {
   await query(`update mail_digest set done = $2 where id = $1`, [id, Boolean(done)]);
+}
+
+// ── Bookings waiting for Firestore (bookingBackup.js) ────────────────
+
+export async function putBookingBackup(id, data) {
+  await query(`insert into booking_backup (id, data) values ($1, $2::jsonb) on conflict (id) do nothing`, [id, JSON.stringify(data)]);
+}
+
+export async function getBookingBackup(id) {
+  const rows = await query(`select data from booking_backup where id = $1`, [id]);
+  return rows[0]?.data || null;
+}
+
+export async function listBookingBackups(limit = 50) {
+  return query(`select id, data from booking_backup order by created_at limit $1`, [limit]);
+}
+
+export async function deleteBookingBackup(id) {
+  await query(`delete from booking_backup where id = $1`, [id]);
 }
 
 // ── Config (access tokens; never sent to the browser) ────────────────

@@ -111,7 +111,8 @@ function isApiRequest(pathname) {
 const API_LIMITS = {
   "/api/upload": { max: 60, methods: ["POST"] },
   "/api/translate": { max: 120, methods: ["POST"] },
-  "/api/analytics/track": { max: 60, methods: ["GET", "POST"] },
+  // Welcome-coupon popup: asked once per browser tab.
+  "/api/coupons/welcome": { max: 20, methods: ["GET", "POST"] },
   // Every booking alerts the team on Telegram; no visitor sends ten a minute.
   "/api/bookings/create": { max: 10, methods: ["POST"] },
   // Bounded so booking IDs cannot be tried in bulk against a phone number.

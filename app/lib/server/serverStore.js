@@ -43,45 +43,110 @@ function withTimestamps(value, sentinel) {
   return value;
 }
 
-/** The document's data, or null when it does not exist. */
-export async function readDoc(collectionName, id) {
-  const firestore = admin();
-  if (firestore) {
-    const snap = await firestore.collection(collectionName).doc(id).get();
-    return snap.exists ? { id: snap.id, ...snap.data() } : null;
+// With the daily quota used up, the Admin SDK does not fail: it keeps retrying
+// for a minute or more, while the customer waits and the function runs out of
+// time before anyone hears about the booking. So every call gets a time limit,
+// and after a failure of that kind the next calls fail at once for a while.
+const LIMIT_MS = { read: 4000, write: 8000 };
+const DOWN_MS = 30 * 1000;
+const downUntil = { read: 0, write: 0 };
+
+export class StoreUnavailableError extends Error {
+  constructor(kind) {
+    super(`Firestore ${kind} unavailable`);
+    this.code = "store-unavailable";
   }
-  const snap = await getDoc(doc(clientDb, collectionName, id));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
-export async function writeDoc(collectionName, id, data, { merge = false } = {}) {
-  const firestore = admin();
-  if (firestore) {
-    const payload = withTimestamps(data, () => FieldValue.serverTimestamp());
-    await firestore.collection(collectionName).doc(id).set(payload, { merge });
-    return;
+const quotaExceeded = (err) => err?.code === 8 || err?.code === "resource-exhausted";
+
+async function bounded(kind, run) {
+  if (Date.now() < downUntil[kind]) throw new StoreUnavailableError(kind);
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new StoreUnavailableError(kind)), LIMIT_MS[kind]);
+  });
+  try {
+    return await Promise.race([run(), timeout]);
+  } catch (err) {
+    if (err instanceof StoreUnavailableError || quotaExceeded(err)) {
+      downUntil[kind] = Date.now() + DOWN_MS;
+      console.error(`[serverStore] ${err.message}`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  await setDoc(doc(clientDb, collectionName, id), withTimestamps(data, serverTimestamp), { merge });
+}
+
+// Tests only.
+export function __resetStoreHealth() {
+  downUntil.read = 0;
+  downUntil.write = 0;
+}
+
+/** The document's data, or null when it does not exist. */
+export function readDoc(collectionName, id) {
+  return bounded("read", async () => {
+    const firestore = admin();
+    if (firestore) {
+      const snap = await firestore.collection(collectionName).doc(id).get();
+      return snap.exists ? { id: snap.id, ...snap.data() } : null;
+    }
+    const snap = await getDoc(doc(clientDb, collectionName, id));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  });
+}
+
+export function writeDoc(collectionName, id, data, { merge = false } = {}) {
+  return bounded("write", async () => {
+    const firestore = admin();
+    if (firestore) {
+      const payload = withTimestamps(data, () => FieldValue.serverTimestamp());
+      await firestore.collection(collectionName).doc(id).set(payload, { merge });
+      return;
+    }
+    await setDoc(doc(clientDb, collectionName, id), withTimestamps(data, serverTimestamp), { merge });
+  });
+}
+
+/** Creates a document; false (and nothing changed) when it already exists. Admin SDK only. */
+export function createDoc(collectionName, id, data) {
+  return bounded("write", async () => {
+    const firestore = admin();
+    if (!firestore) throw new Error("Firebase Admin SDK is not configured");
+    try {
+      await firestore.collection(collectionName).doc(id).create(withTimestamps(data, () => FieldValue.serverTimestamp()));
+      return true;
+    } catch (err) {
+      if (err?.code === 6) return false; // ALREADY_EXISTS
+      throw err;
+    }
+  });
 }
 
 /** First document whose `field` equals `value`, or null. */
-export async function findOne(collectionName, field, value) {
-  const firestore = admin();
-  if (firestore) {
-    const snap = await firestore.collection(collectionName).where(field, "==", value).limit(1).get();
+export function findOne(collectionName, field, value) {
+  return bounded("read", async () => {
+    const firestore = admin();
+    if (firestore) {
+      const snap = await firestore.collection(collectionName).where(field, "==", value).limit(1).get();
+      return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+    }
+    const snap = await getDocs(query(collection(clientDb, collectionName), where(field, "==", value), limit(1)));
     return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
-  }
-  const snap = await getDocs(query(collection(clientDb, collectionName), where(field, "==", value), limit(1)));
-  return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+  });
 }
 
 /** Number of documents whose `field` equals `value`. */
-export async function countWhere(collectionName, field, value) {
-  const firestore = admin();
-  if (firestore) {
-    const snap = await firestore.collection(collectionName).where(field, "==", value).count().get();
+export function countWhere(collectionName, field, value) {
+  return bounded("read", async () => {
+    const firestore = admin();
+    if (firestore) {
+      const snap = await firestore.collection(collectionName).where(field, "==", value).count().get();
+      return snap.data().count || 0;
+    }
+    const snap = await getCountFromServer(query(collection(clientDb, collectionName), where(field, "==", value)));
     return snap.data().count || 0;
-  }
-  const snap = await getCountFromServer(query(collection(clientDb, collectionName), where(field, "==", value)));
-  return snap.data().count || 0;
+  });
 }

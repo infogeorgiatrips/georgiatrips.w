@@ -5,11 +5,6 @@ const SETTINGS_DOC = "coupon_settings";
 const SETTINGS_COLLECTION = "settings";
 const CLAIMED_IPS_COLLECTION = "claimed_coupon_ips";
 
-function sanitizeIp(ip) {
-  if (!ip) return "unknown";
-  return String(ip).replace(/[\/\.#$\[\]:]/g, "_");
-}
-
 let cachedSettings = null;
 let cachedSettingsTime = 0;
 const SETTINGS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -59,40 +54,6 @@ export async function updateCouponSettings(settings) {
   } catch (err) {
     console.error("Failed to update coupon settings:", err);
     throw err;
-  }
-}
-
-/**
- * Record an IP as having claimed the welcome coupon
- */
-export async function recordClaimedIp(ip, userId = "") {
-  if (!ip) return;
-  try {
-    const ipDocId = sanitizeIp(ip);
-    const docRef = doc(db, CLAIMED_IPS_COLLECTION, ipDocId);
-    await setDoc(docRef, {
-      ip,
-      userId,
-      claimedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    console.error("Failed to record claimed IP:", err);
-  }
-}
-
-/**
- * Check if an IP has already claimed the coupon
- */
-export async function isIpClaimed(ip) {
-  if (!ip) return false;
-  try {
-    const ipDocId = sanitizeIp(ip);
-    const docRef = doc(db, CLAIMED_IPS_COLLECTION, ipDocId);
-    const snap = await getDoc(docRef);
-    return snap.exists();
-  } catch (err) {
-    console.warn("Failed to check claimed IP:", err);
-    return false;
   }
 }
 

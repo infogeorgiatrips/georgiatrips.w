@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { normalizeBooking } from "../../../lib/bookingModel";
 import { findOne, readDoc } from "../../../lib/server/serverStore";
+import { readBackup } from "../../../lib/server/bookingBackup";
 import { logSecurityEvent } from "../../../lib/security";
 
 // Booking IDs look like GT-261219-AB3K (older ones: GT-123456); tokens sec_...
@@ -46,7 +47,9 @@ export async function GET(request) {
 
     // The document ID is the booking ID; older bookings may only have the field.
     const raw = (await readDoc("bookings", bookingId).catch(() => null))
-      || (await findOne("bookings", "bookingId", bookingId).catch(() => null));
+      || (await findOne("bookings", "bookingId", bookingId).catch(() => null))
+      // Taken while Firestore was unavailable, not moved there yet.
+      || (await readBackup(bookingId));
     const booking = raw ? normalizeBooking(raw, raw.id) : null;
 
     // A wrong phone or token gets the same answer as a missing booking, so

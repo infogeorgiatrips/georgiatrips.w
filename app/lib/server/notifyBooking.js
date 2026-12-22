@@ -70,6 +70,7 @@ export async function sendTelegram(text, label = "telegram") {
   }
 }
 
-export async function notifyNewBooking(booking) {
-  return sendTelegram(formatMessage(booking), "notifyNewBooking");
+// `note` goes on top, e.g. when the booking could not be saved as usual.
+export async function notifyNewBooking(booking, note = "") {
+  return sendTelegram((note ? `${note}\n\n` : "") + formatMessage(booking), "notifyNewBooking");
 }

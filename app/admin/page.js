@@ -165,7 +165,6 @@ export default function AdminPage() {
   const [hotelsCount, setHotelsCount] = useState(0);
   const [placesCount, setPlacesCount] = useState(0);
   const [reviewsCount, setReviewsCount] = useState(0);
-  const [liveVisitorsCount, setLiveVisitorsCount] = useState(0);
   const [pendingBookingsCount, setPendingBookingsCount] = useState(0);
 
   useEffect(() => {
@@ -192,10 +191,10 @@ export default function AdminPage() {
     };
   }, []);
 
-  // Live visitors and pending bookings (tab badges). Only admins may list
-  // these collections, so the listeners wait until Firebase has restored the
-  // session and confirmed the admin flag; subscribing on first render ran
-  // them signed-out and Firestore answered permission-denied.
+  // Pending bookings (tab badge). Only admins may list them, so the listener
+  // waits until Firebase has restored the session and confirmed the admin
+  // flag; subscribing on first render ran it signed-out and Firestore answered
+  // permission-denied.
   const isAdminUser = Boolean(user?.isAdmin);
 
   // This device belongs to the team: its visits to the site stop counting.
@@ -207,19 +206,8 @@ export default function AdminPage() {
     if (!isAdminUser) return undefined;
     let active = true;
 
-    // Both badges listen to just the documents they count, not the whole
-    // collection: every document a listener loads is a billed read.
-    const ONLINE_MS = 4 * 60 * 1000;
-    const unsubSessions = onSnapshot(
-      query(collection(db, "visitor_sessions"), where("lastActiveMillis", ">=", Date.now() - ONLINE_MS)),
-      (snap) => {
-        if (!active) return;
-        const now = Date.now();
-        setLiveVisitorsCount(snap.docs.filter((d) => now - (d.data().lastActiveMillis || 0) <= ONLINE_MS).length);
-      },
-      () => {}
-    );
-
+    // Listens to just the documents it counts, not the whole collection: every
+    // document a listener loads is a billed read.
     const unsubBookings = onSnapshot(
       query(collection(db, "bookings"), where("status", "==", "pending")),
       (snap) => active && setPendingBookingsCount(snap.size),
@@ -228,7 +216,6 @@ export default function AdminPage() {
 
     return () => {
       active = false;
-      unsubSessions();
       unsubBookings();
     };
   }, [isAdminUser]);
@@ -954,7 +941,7 @@ export default function AdminPage() {
     {
       label: "მიმოხილვა",
       items: [
-        { key: "analytics", label: "ანალიტიკა", Icon: BarChartIcon, badge: liveVisitorsCount > 0 ? { text: `${liveVisitorsCount} ონლაინ`, tone: "live" } : null },
+        { key: "analytics", label: "ანალიტიკა", Icon: BarChartIcon, badge: null },
       ],
     },
     {
@@ -985,7 +972,7 @@ export default function AdminPage() {
   ];
 
   const SECTION_INFO = {
-    analytics: ["ანალიტიკა", "ვინ არის საიტზე, საიდან მოვიდა და რას აკეთებს."],
+    analytics: ["ანალიტიკა", "ვიზიტორების სტატისტიკა Google Analytics-შია."],
     bookings: ["ჯავშნები", "ახალი მოთხოვნები, დადასტურება და სტატუსები."],
     inbox: ["შეტყობინებები", "WhatsApp, Messenger და Instagram ერთად — ყოველ ჩატს აწერია, საიდან მოგვწერეს."],
     assistant: ["AI ასისტენტი", "ცოდნის ბაზა, რომლითაც AI პასუხობს (მონახაზი → გამოქვეყნებული → არქივი), და სატესტო ჩატი: რომელმა მოდელმა უპასუხა და რა მონაცემები გამოიყენა."],
@@ -2322,7 +2309,7 @@ export default function AdminPage() {
             <ReviewManager onReviewsCountChange={setReviewsCount} />
           )}
 
-          {/* TAB 5: LIVE ANALYTICS */}
+          {/* TAB 5: ANALYTICS */}
           {activeTab === "analytics" && (
             <AnalyticsManager />
           )}

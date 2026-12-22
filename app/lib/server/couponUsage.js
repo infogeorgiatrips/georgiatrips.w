@@ -9,6 +9,30 @@ const invalid = (reason) => ({ valid: false, discountPercent: 0, discountAmount:
 
 const sanitizeIp = (ip) => String(ip || "unknown").replace(/[\/\.#$\[\]:]/g, "_");
 
+// ── Welcome popup: one per IP (/api/coupons/welcome) ─────────────────
+
+const SETTING_MS = 5 * 60 * 1000;
+let setting = { at: 0, on: false };
+
+/** The admin's "one coupon per IP" switch (settings/coupon_settings). */
+export async function onePerIp() {
+  if (Date.now() - setting.at > SETTING_MS) {
+    const data = await readDoc("settings", "coupon_settings");
+    setting = { at: Date.now(), on: data?.limitOnePerIp === true };
+  }
+  return setting.on;
+}
+
+export async function isIpClaimed(ip) {
+  return Boolean(await readDoc(REDEMPTIONS_COLLECTION, sanitizeIp(ip)));
+}
+
+export async function recordClaimedIp(ip, userId = "") {
+  await writeDoc(REDEMPTIONS_COLLECTION, sanitizeIp(ip), { ip, userId, claimedAt: SERVER_TIME });
+}
+
+// ── Coupons in a booking ─────────────────────────────────────────────
+
 async function getCoupon(cleanCode) {
   try {
     const coupon = await readDoc(COUPONS_COLLECTION, cleanCode);
@@ -102,7 +126,7 @@ export async function recordCouponUsage({ code, ip = "", userId = "", bookingId 
 
   if (ip) {
     try {
-      await writeDoc(REDEMPTIONS_COLLECTION, sanitizeIp(ip), { ip, userId, claimedAt: SERVER_TIME });
+      await recordClaimedIp(ip, userId);
     } catch (err) {
       console.error("[couponUsage] IP record failed:", err?.message);
     }

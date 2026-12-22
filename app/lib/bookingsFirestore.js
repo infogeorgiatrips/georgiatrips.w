@@ -1,6 +1,5 @@
 import {
   collection,
-  addDoc,
   serverTimestamp,
   getDocs,
   getDoc,
@@ -19,7 +18,7 @@ const BOOKINGS_COLLECTION = "bookings";
 
 /**
  * Submit an online booking via the secure API endpoint.
- * Falls back to direct Firestore write if API is unreachable.
+ * Returns null when it could not be saved; validation errors are thrown.
  */
 export async function createBooking(payload) {
   try {
@@ -65,25 +64,10 @@ export async function createBooking(payload) {
     if (err.isValidation) {
       throw err;
     }
-    console.warn("API booking failed, attempting fallback:", err.message);
-
-    // Fallback direct write to Firestore (with normalized structure & accessToken)
-    try {
-      const bId = payload.bookingId || `GT-${Date.now().toString().slice(-6)}`;
-      const aToken = payload.accessToken || `sec_${Math.random().toString(36).substring(2, 15)}${Date.now().toString(36)}`;
-      const docRef = await addDoc(collection(db, BOOKINGS_COLLECTION), {
-        ...payload,
-        bookingId: bId,
-        accessToken: aToken,
-        status: payload.status || BOOKING_STATUSES.PENDING,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return { bookingId: bId, accessToken: aToken, id: docRef.id };
-    } catch (fsErr) {
-      console.error("Critical: failed to save booking to Firestore:", fsErr);
-      return null;
-    }
+    // The server keeps a backup of its own; the browser may not write bookings.
+    // The form offers WhatsApp instead.
+    console.error("Booking request failed:", err.message);
+    return null;
   }
 }
 

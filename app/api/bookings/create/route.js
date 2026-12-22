@@ -1,9 +1,8 @@
 import { NextResponse, after } from "next/server";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../../../lib/firebase";
 import { generateBookingId, generateAccessToken, isValidPhone, BOOKING_STATUSES } from "../../../lib/bookingModel";
 import { validateCouponServer, recordCouponUsage } from "../../../lib/server/couponUsage";
 import { SERVER_TIME, readDoc, writeDoc } from "../../../lib/server/serverStore";
+import { saveBackup } from "../../../lib/server/bookingBackup";
 import { VEHICLES, getPrivateVehiclePrices } from "../../../lib/vehicles";
 import { notifyNewBooking } from "../../../lib/server/notifyBooking";
 import { requireAuthenticatedUser } from "../../../lib/server/adminAuth";
@@ -151,10 +150,8 @@ export async function POST(request) {
 
     if (type === "tour" && tourId) {
       try {
-        const tourRef = doc(db, "tours", tourId);
-        const tourSnap = await getDoc(tourRef);
-        if (tourSnap.exists()) {
-          const tData = tourSnap.data();
+        const tData = await readDoc("tours", tourId);
+        if (tData) {
           if (tData.active === false) {
             return NextResponse.json(
               { success: false, error: "ეს ტური დროებით არ იჯავშნება / This tour is currently unavailable" },
@@ -366,20 +363,38 @@ export async function POST(request) {
       updatedAt: SERVER_TIME,
     };
 
-    // 7. Save to Firestore (doc ID = bookingId)
-    await writeDoc("bookings", bookingId, bookingDoc);
+    // 7. Save to Firestore (doc ID = bookingId). When it cannot take the
+    // booking (daily quota used up, outage), keep it in Neon until it can.
+    const couponUse =
+      cleanCouponCode && discountAmount > 0
+        ? { code: cleanCouponCode, ip: clientIp, userId: couponUser?.uid || "" }
+        : null;
+    let inBackup = false;
+    try {
+      await writeDoc("bookings", bookingId, bookingDoc);
+    } catch (err) {
+      console.error("[bookings/create] Firestore did not save the booking:", err?.message || err);
+      inBackup = await saveBackup(bookingDoc, couponUse);
+      if (!inBackup) {
+        // Saved nowhere: the team still hears about it, and the customer is
+        // told to write on WhatsApp.
+        await notifyNewBooking(bookingDoc, "⚠️ ჯავშანი ვერ შეინახა! ადმინში არ გამოჩნდება, დაუკავშირდით კლიენტს.");
+        throw err;
+      }
+    }
 
     // Alert the team after the response is sent, so the customer never waits on it.
-    after(() => notifyNewBooking(bookingDoc));
+    after(() =>
+      notifyNewBooking(
+        bookingDoc,
+        inBackup ? "ℹ️ ბაზა დროებით გადატვირთულია: ადმინში ეს ჯავშანი მოგვიანებით გამოჩნდება." : ""
+      )
+    );
 
     // 8. Record coupon usage & increment count if discount was applied
-    if (cleanCouponCode && discountAmount > 0) {
-      recordCouponUsage({
-        code: cleanCouponCode,
-        ip: clientIp,
-        userId: couponUser?.uid || "",
-        bookingId,
-      }).catch((err) => console.error("[api/bookings/create] Coupon usage record error:", err));
+    // (a booking in the backup records it when it is moved to Firestore).
+    if (couponUse && !inBackup) {
+      recordCouponUsage({ ...couponUse, bookingId }).catch((err) => console.error("[api/bookings/create] Coupon usage record error:", err));
     }
 
     // Record in local cache for duplicate prevention

@@ -4,9 +4,6 @@ import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../lib/AuthContext";
 import { useCoupon } from "../lib/CouponContext";
-// couponSettings talks to Firestore; it is imported only when the popup
-// actually needs it so the Firebase SDK stays out of the page bundle.
-const loadCouponSettings = () => import("../lib/couponSettings");
 import CouponTicket from "./CouponTicket";
 
 const CLAIMED_KEY = "gt_welcome_ip_claimed";
@@ -24,7 +21,6 @@ export default function WelcomeCouponPopup() {
   const pathname = usePathname() || "";
 
   const [isOpen, setIsOpen] = useState(false);
-  const [clientIp, setClientIp] = useState("");
 
   useEffect(() => {
     const suppressed =
@@ -60,22 +56,15 @@ export default function WelcomeCouponPopup() {
 
     (async () => {
       try {
-        const { getGeoData } = await import("../lib/analytics");
-        const geoIp = (await getGeoData())?.ip || "";
-        const ip = geoIp === "Unknown" ? "" : geoIp;
-        if (cancelled) return;
-        if (ip) setClientIp(ip);
-
         // Asked once per tab, not on every page change: the answer cannot
-        // change while the visitor browses, and each check is a Firestore read.
+        // change while the visitor browses, and each check is a server call.
         let claimed = null;
         try {
           claimed = sessionStorage.getItem(CLAIMED_KEY);
         } catch (_) {}
         if (claimed === null) {
-          const { getCouponSettings, isIpClaimed } = await loadCouponSettings();
-          const settings = await getCouponSettings();
-          claimed = settings.limitOnePerIp && ip && (await isIpClaimed(ip)) ? "1" : "0";
+          const res = await fetch("/api/coupons/welcome");
+          claimed = res.ok && (await res.json()).claimed ? "1" : "0";
           try {
             sessionStorage.setItem(CLAIMED_KEY, claimed);
           } catch (_) {}
@@ -117,7 +106,7 @@ export default function WelcomeCouponPopup() {
     event?.stopPropagation?.();
     claimWelcomeCoupon();
     handleClose();
-    if (clientIp) loadCouponSettings().then((m) => m.recordClaimedIp(clientIp, "")).catch(() => {});
+    fetch("/api/coupons/welcome", { method: "POST", keepalive: true }).catch(() => {});
     router.push("/login?tab=signup");
   };
 

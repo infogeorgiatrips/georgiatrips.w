@@ -17,9 +17,9 @@ import {
 export const COUPONS_COLLECTION = "coupons";
 
 // One document per (coupon, user) once that user has booked with the coupon.
-// Kept in claimed_coupon_ips because its rules already let anyone create a
-// document but only an admin change or delete one, so a user cannot erase
-// their own record to use a single-use coupon again.
+// Kept in claimed_coupon_ips, which only the server writes and only an admin
+// may change or delete, so a user cannot erase their own record to use a
+// single-use coupon again.
 export const REDEMPTIONS_COLLECTION = "claimed_coupon_ips";
 export const redemptionId = (code, uid) =>
   `use__${String(code).trim().toUpperCase()}__${String(uid).replace(/[^A-Za-z0-9_-]/g, "_")}`;

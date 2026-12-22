@@ -2,19 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { registerPageVisit, sendHeartbeat, trackEvent, isTrackingDisabled } from "../lib/analytics";
+import { trackEvent, isTrackingDisabled } from "../lib/analytics";
 import { captureMarketingParams } from "../lib/utmTracker";
-import { whenIdle } from "../lib/whenIdle";
 
 export default function AnalyticsTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const sessionStartTime = useRef(Date.now());
-  const pageStartTime = useRef(Date.now());
-
   const isFirstMount = useRef(true);
 
-  // ── Track Page Changes & Session Heartbeat ───────────────
+  // ── Track Page Changes ───────────────────────────────────
   useEffect(() => {
     // Capture any incoming marketing parameters (UTM & fbclid)
     captureMarketingParams();
@@ -25,18 +21,6 @@ export default function AnalyticsTracker() {
       return;
     }
 
-    const fullPath = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : "");
-    pageStartTime.current = Date.now();
-
-    // Register the visit once the page is idle: it loads Firestore, which
-    // must not compete with the first render.
-    const cancelIdle = whenIdle(() => {
-      registerPageVisit({
-        path: fullPath,
-        title: document.title || fullPath,
-      });
-    });
-
     // Meta Pixel: Dispatch PageView on subsequent SPA route navigations
     if (isFirstMount.current) {
       isFirstMount.current = false;
@@ -45,29 +29,6 @@ export default function AnalyticsTracker() {
         window.fbq("track", "PageView");
       }
     }
-
-    // Send heartbeat every 45 seconds to keep Live Status fresh without overloading Firestore
-    const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        const totalSeconds = (Date.now() - sessionStartTime.current) / 1000;
-        sendHeartbeat(fullPath, document.title, totalSeconds);
-      }
-    }, 45000);
-
-    const handleVisibilityOrUnload = () => {
-      const totalSeconds = (Date.now() - sessionStartTime.current) / 1000;
-      sendHeartbeat(fullPath, document.title, totalSeconds);
-    };
-
-    window.addEventListener("beforeunload", handleVisibilityOrUnload);
-    document.addEventListener("visibilitychange", handleVisibilityOrUnload);
-
-    return () => {
-      cancelIdle();
-      clearInterval(interval);
-      window.removeEventListener("beforeunload", handleVisibilityOrUnload);
-      document.removeEventListener("visibilitychange", handleVisibilityOrUnload);
-    };
   }, [pathname, searchParams]);
 
   // ── Global Smart Click Interceptor ─────────────────────────
