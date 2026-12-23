@@ -151,7 +151,7 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
     [pickupPoint?.lat, pickupPoint?.lng, pickupPoint?.id, dropoffPoint?.lat, dropoffPoint?.lng, dropoffPoint?.id, route?.distanceKm, route?.durationMinutes, selectedVehicleKey, lang, transferDate, priceTable]
   );
   const approx = quote?.kind === "estimate" ? "~" : "";
-  const priceText = (price) => (price != null ? `${approx}${price} ₾` : "—");
+  const priceText = (price) => (price != null ? `${approx}₾${price}` : "—");
 
   // Close the open dropdown on an outside click / tap.
   useEffect(() => {

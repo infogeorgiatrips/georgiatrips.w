@@ -26,7 +26,7 @@ import { formatRegionName } from "../lib/placesMeta";
 import { getRoutePage } from "../lib/transfers/routePages";
 import { INSTAGRAM_HANDLE, INSTAGRAM_LINK, PHONE_DISPLAY, PHONE_TEL, whatsappHref } from "../lib/shared";
 import {
-  ArrowRightIcon, BriefcaseIcon, CheckIcon, InstagramIcon, PhoneIcon, PlusIcon, UsersIcon, WhatsAppIcon,
+  ArrowRightIcon, BriefcaseIcon, CheckIcon, InstagramIcon, LuggageIcon, PhoneIcon, PlusIcon, UsersIcon, WhatsAppIcon,
 } from "../components/Icons";
 import "../styles/home.css";
 import "../styles/tour-card.css";
@@ -539,7 +539,7 @@ export default async function HomePage({ params }) {
                     <span className="gt-fleet-info">
                       <strong>{t(`transfersPage.vehicles.${vehicle.key}.name`)}</strong>
                       <small><UsersIcon size={15} />{interpolate(t("transfersPage.capacityPax"), { count: vehicle.pax })}</small>
-                      <small>{interpolate(t("transfersPage.capacityBags"), { count: vehicle.bags })}</small>
+                      <small><LuggageIcon size={15} />{interpolate(t("transfersPage.capacityBags"), { count: vehicle.bags })}</small>
                     </span>
                   </Link>
                 </li>

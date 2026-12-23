@@ -64,6 +64,8 @@
   --gt-paper: #ffffff;
   --gt-mist: #eef6fb;
   --gt-stone: #eaf3f8;
+  /* Behind the vehicle cut-outs: the cars are black, so the ground is light. */
+  --gt-car-stage: linear-gradient(180deg, #f7fbfe 0%, #e3eff7 62%, #cfe1ed 100%);
   --gt-white: #ffffff;
 
   /* Type */

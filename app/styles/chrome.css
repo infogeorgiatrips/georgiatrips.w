@@ -426,7 +426,15 @@ html[data-auth="in"] .gt-account-btn--guest .gt-account-cached::after {
   }
 }
 
-@media (max-width: 1339px) {
+/* 1280px laptops keep the full menu: the login button becomes its icon. */
+@media (min-width: 1260px) and (max-width: 1339px) {
+  :lang(ka) .gt-nav-link { padding-inline: 0.42rem; }
+  :lang(ka) .gt-nav-link.is-active::after { inset-inline: 0.42rem; }
+  :lang(ka) .gt-account-btn { padding-inline: 0.6rem; }
+  :lang(ka) .gt-account-btn .gt-account-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
+@media (max-width: 1259px) {
   :lang(ka) .gt-nav { display: none; }
   :lang(ka) .gt-menu-toggle { display: inline-flex; }
 }
@@ -941,11 +949,11 @@ html[dir="rtl"] .gt-drawer {
     box-shadow: 0 -12px 30px -18px rgba(6, 44, 82, 0.5);
   }
 
-  /* Each tab is at least as wide as its label; the space left over is shared
-     equally. */
+  /* Each tab is as wide as its label plus an equal share of the space left
+     over, so long neighbours never touch. */
   .gt-tabbar ul {
     display: grid;
-    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+    grid-template-columns: repeat(4, auto);
     margin: 0;
     padding: 0 0.35rem;
     list-style: none;

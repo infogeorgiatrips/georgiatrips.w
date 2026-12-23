@@ -9,8 +9,7 @@
 
 .transfers-fleet-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.25rem clamp(1rem, 2vw, 1.75rem); }
 .transfers-fleet-card { display: flex; flex-direction: column; }
-/* The vehicle photos are cut out on black. */
-.transfers-fleet-media { position: relative; height: 12rem; margin-block-end: 1.1rem; overflow: hidden; border-radius: var(--gt-radius-sm); border-end-end-radius: var(--gt-sweep); background: #000; }
+.transfers-fleet-media { position: relative; height: 12rem; margin-block-end: 1.1rem; overflow: hidden; border-radius: var(--gt-radius-sm); border-end-end-radius: var(--gt-sweep); background: var(--gt-car-stage); }
 .transfers-fleet-card h3 { margin: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.25; letter-spacing: -0.015em; }
 .transfers-fleet-card p { margin: 0.4rem 0 0.9rem; line-height: 1.5; color: var(--gt-ink-2); }
 .transfers-fleet-specs { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; margin-block: auto 1rem; font-weight: 600; }
@@ -791,7 +790,7 @@
 
 .tf-vehicle-tile.is-selected .tf-v-price { color: var(--gt-primary-700); }
 
-/* "~618 ₾" keeps its order on the Arabic page. */
+/* "~₾618" keeps its order on the Arabic page. */
 .tf-v-price,
 .tf-price-val,
 .tf-price-alt { direction: ltr; unicode-bidi: isolate; }

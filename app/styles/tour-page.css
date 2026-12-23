@@ -184,8 +184,7 @@
 .tp-option--car { padding: 0.4rem 0.9rem 0.4rem 0.4rem; }
 html[dir="rtl"] .tp-option--car { padding: 0.4rem 0.4rem 0.4rem 0.9rem; }
 .tp-option--car .tp-option-price { font-size: 1.05rem; }
-/* The fleet photos are shot on black. */
-.tp-car { display: grid; place-items: center; flex: none; width: 72px; height: 48px; overflow: hidden; border-radius: 4px; background: #000; }
+.tp-car { display: grid; place-items: center; flex: none; width: 72px; height: 48px; overflow: hidden; border-radius: 4px; background: var(--gt-car-stage); }
 .tp-car img { width: 64px; height: 40px; object-fit: contain; }
 
 .tp-guest { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; color: var(--gt-primary-700); font-weight: 700; text-decoration: none; }

@@ -44,8 +44,8 @@ export default function CouponTicket({
           type="button"
           className="gt-ticket-close-btn"
           onClick={onClose}
-          aria-label="დახურვა"
-          title="დახურვა"
+          aria-label={t("common.close")}
+          title={t("common.close")}
         >
           ✕
         </button>
@@ -85,9 +85,9 @@ export default function CouponTicket({
                 type="button"
                 className={`gt-ticket-copy-btn ${copied ? "copied" : ""}`}
                 onClick={handleCopy}
-                title="Copy coupon code"
+                title={t("coupon.copy")}
               >
-                {copied ? "✓ კოპირებულია" : "Copy"}
+                {copied ? `✓ ${t("coupon.copied")}` : t("coupon.copy")}
               </button>
             )}
           </div>
