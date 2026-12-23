@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { adminFetch } from "../lib/apiClient";
 import { inboxAction } from "./useInbox";
+import AiLimits, { formatClock } from "./AiLimits";
 
 // The assistant's settings for WhatsApp, Messenger and Instagram, shown in
 // the "AI ასისტენტი" tab: mode and channels, today's usage of the free
@@ -50,13 +51,13 @@ export default function AiChannelSettings() {
     <section className="pqm-card">
       <h3>💬 WhatsApp, Messenger, Instagram, E-mail</h3>
       {error && <p className="wa-warn">{error}</p>}
-      {ai ? <AiBar ai={ai} onChange={change} /> : !error && <p className="admin-hint">იტვირთება...</p>}
+      {ai ? <AiBar ai={ai} onChange={change} onRefresh={load} /> : !error && <p className="admin-hint">იტვირთება...</p>}
     </section>
   );
 }
 
 // The inbox assistant's mode and channels (lib/server/inboxAi.js).
-function AiBar({ ai, onChange }) {
+function AiBar({ ai, onChange, onRefresh }) {
   const save = (patch) => onChange({ action: "ai-settings", mode: ai.mode, channels: ai.channels, ...patch });
   return (
     <div className="inbox-ai-bar">
@@ -102,7 +103,7 @@ function AiBar({ ai, onChange }) {
       )}
       {ai.mode === "suggest" && <small>AI წერს მონახაზს, თქვენ აგზავნით.</small>}
       {ai.mode === "auto" && <small>AI თვითონ პასუხობს; ჩატში თქვენ თუ დაწერეთ, იქ 3 საათი ჩუმადაა.</small>}
-      {ai.ready && ai.usage && <AiUsage usage={ai.usage} />}
+      {ai.ready && ai.usage && <AiLimits usage={ai.usage} onRefresh={onRefresh} />}
       {ai.ready && ai.chatLearn && <AiChatLearn learn={ai.chatLearn} onChange={onChange} />}
       {ai.ready && <AiInstructions saved={ai.instructions || ""} />}
       {ai.ready && ai.forward && <AiForward forward={ai.forward} />}
@@ -110,73 +111,6 @@ function AiBar({ ai, onChange }) {
   );
 }
 
-
-const formatClock = (ms) => new Date(ms).toLocaleString("ka-GE", { hour: "2-digit", minute: "2-digit" });
-
-// Today's Gemini requests per model, the daily reset and the last error.
-// Google does not report what is left, so the limit shows once a 429 has
-// named it (it is also on aistudio.google.com/rate-limit).
-function AiUsage({ usage }) {
-  const [test, setTest] = useState(null);
-  const [question, setQuestion] = useState("");
-
-  const runTest = async () => {
-    setTest({ busy: true });
-    try {
-      const { reply, ms, model, compact, briefMs, examples, requestReady, requestSummary, offer } = await inboxAction({ action: "ai-test", question });
-      setTest({
-        ok:
-          `✓ მუშაობს (${(ms / 1000).toFixed(1)} წმ, ${model.replace("gemini-", "")}${compact ? ", მოკლე ინსტრუქციით" : ""}, ინფორმაცია ${(briefMs / 1000).toFixed(1)} წმ, თქვენი ${examples} მაგალითი): „${reply}“` +
-          (requestReady ? ` 📨 მზა მოთხოვნაა — გადაეგზავნებოდა მენეჯერს: ${requestSummary}` : "") +
-          (offer ? ` 💰 ფასის შეთავაზება საიტიდან: ${offer.total} ₾ — „${offer.text.replace("{PRICE}", `${offer.total} ₾`)}“` : ""),
-      });
-    } catch (err) {
-      setTest({ error: err.message });
-    }
-  };
-
-  const allSpent = usage.models.every((m) => m.exhausted);
-  return (
-    <div className="inbox-ai-usage">
-      <span>
-        დღეს გამოყენებული:{" "}
-        {usage.models.map((m, i) => (
-          <span key={m.name} className={m.exhausted ? "wa-warn" : ""}>
-            {i > 0 && " · "}
-            {m.name.replace("gemini-", "")}: <strong>{m.used}</strong>
-            {m.limit ? ` / ${m.limit}` : ""}
-            {m.exhausted && " (ამოიწურა)"}
-          </span>
-        ))}
-      </span>
-      {usage.keys?.length > 0 && <AiKeys keys={usage.keys} resetAt={usage.resetAt} />}
-      <span>
-        ლიმიტი განახლდება: <strong>{formatClock(usage.resetAt)}</strong>
-        {allSpent && <span className="wa-warn"> — მანამდე AI ვერ უპასუხებს</span>}
-      </span>
-      {usage.lastOkAt && <span>ბოლო წარმატებული პასუხი: {formatClock(usage.lastOkAt)}</span>}
-      {usage.lastError && (!usage.lastOkAt || usage.lastError.at > usage.lastOkAt) && (
-        <span className="wa-warn">
-          ბოლო შეცდომა ({formatClock(usage.lastError.at)}, {usage.lastError.model}, {usage.lastError.status}): {usage.lastError.message}
-        </span>
-      )}
-      <span className="inbox-ai-test">
-        <textarea
-          className="tpl-input"
-          rows={question.includes("\n") ? 6 : 1}
-          placeholder="სატესტო კითხვა (ცარიელი — „ტურები გაქვთ საქართველოში?“). მთელი ჩატისთვის: შეტყობინებები --- ხაზით გამოყავით, AI-ს პასუხი დაიწყეთ „AI:“-ით."
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-        <button type="button" className="admin-btn-ghost wa-reconnect" onClick={runTest} disabled={test?.busy}>
-          {test?.busy ? "..." : "შემოწმება"}
-        </button>
-      </span>
-      {test?.ok && <span className="wa-connected">{test.ok}</span>}
-      {test?.error && <span className="wa-warn">{test.error}</span>}
-    </div>
-  );
-}
 
 // Learning from chats (lib/server/chatLearning.js): the team's replies with
 // prices and conditions become knowledge-base entries by themselves, every
@@ -218,57 +152,6 @@ function AiChatLearn({ learn, onChange }) {
       {run?.ok && <span className="wa-connected">{run.ok}</span>}
       {run?.error && <span className="wa-warn">{run.error}</span>}
     </div>
-  );
-}
-
-// Every Gemini / Groq / OpenRouter account (API key in Vercel: GEMINI_API_KEY,
-// GEMINI_API_KEY_2 ...) with today's requests. When one account's quota is
-// spent, the next one answers by itself (lib/ai/keys.ts).
-function AiKeys({ keys, resetAt }) {
-  const [check, setCheck] = useState(null);
-  const runCheck = async () => {
-    setCheck({ busy: true });
-    try {
-      setCheck({ list: (await inboxAction({ action: "ai-keys-check" })).keys || [] });
-    } catch (err) {
-      setCheck({ error: err.message });
-    }
-  };
-  const checked = (k) => check?.list?.find((c) => c.provider === k.provider && c.index === k.index);
-  const count = (p) => keys.filter((k) => k.provider === p).length;
-  const label = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter" };
-  const status = (k) => {
-    if (k.exhausted) return [`დღის ლიმიტი ამოიწურა, ჩაირთვება ${formatClock(resetAt)}-ზე`, "wa-warn"];
-    if (k.lastStatus === 429) return ["წუთის ლიმიტი, 1 წუთში ისევ ჩაირთვება", "wa-warn"];
-    if (k.lastStatus === 401 || k.lastStatus === 403) return ["გასაღები არასწორია ან გაუქმებულია", "wa-warn"];
-    if (k.lastStatus === "ok") return ["✓ მუშაობს", "wa-connected"];
-    if (k.lastStatus) return [`ბოლოს შეცდომა: ${k.lastStatus}`, ""];
-    return ["დღეს ჯერ არ გამოყენებულა", ""];
-  };
-  return (
-    <span>
-      ანგარიშები: Gemini <strong>{count("gemini")}</strong> · Groq <strong>{count("groq")}</strong> · OpenRouter <strong>{count("openrouter")}</strong>
-      {keys.map((k) => {
-        const [text, cls] = status(k);
-        return (
-          <span key={`${k.provider}${k.index}`} style={{ display: "block" }}>
-            {label[k.provider]} {k.index + 1} (…{k.end}): დღეს <strong>{k.used}</strong> მოთხოვნა
-            {k.limit ? ` / ლიმიტი ${k.limit}` : ""}
-            {k.failed ? `, ${k.failed} უარი` : ""} — <span className={cls}>{text}</span>
-            {checked(k) &&
-              (checked(k).ok ? (
-                <span className="wa-connected"> · გასაღები სწორია ✓</span>
-              ) : (
-                <span className="wa-warn"> · გასაღები არ მუშაობს ({checked(k).status || "ქსელი"}): {checked(k).message}</span>
-              ))}
-          </span>
-        );
-      })}
-      <button type="button" className="admin-btn-ghost wa-reconnect" onClick={runCheck} disabled={check?.busy}>
-        {check?.busy ? "..." : "გასაღებების შემოწმება"}
-      </button>
-      {check?.error && <span className="wa-warn"> {check.error}</span>}
-    </span>
   );
 }
 

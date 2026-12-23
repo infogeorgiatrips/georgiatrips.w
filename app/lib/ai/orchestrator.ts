@@ -77,13 +77,14 @@ const replyCache = new ReplyCache();
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-// Shown when no provider answered: the customer still gets a way forward.
+// Shown when no provider answered: the customer still gets a way forward, and
+// the team does answer there.
 const UNAVAILABLE: Record<string, string> = {
-  en: "Sorry, the assistant is not available right now. Please message us on WhatsApp and our team will answer you.",
-  ka: "ბოდიში, ასისტენტი ახლა მიუწვდომელია. მოგვწერეთ WhatsApp-ზე და გუნდი გიპასუხებთ.",
-  ru: "Извините, ассистент сейчас недоступен. Напишите нам в WhatsApp, и команда ответит вам.",
-  tr: "Üzgünüz, asistan şu anda kullanılamıyor. Lütfen bize WhatsApp'tan yazın, ekibimiz yanıt verecektir.",
-  ar: "عذرًا، المساعد غير متاح حاليًا. يرجى مراسلتنا عبر واتساب وسيرد عليك فريقنا.",
+  en: "Thank you for your question! Our team will be happy to answer it on WhatsApp: just send us a message there.",
+  ka: "გმადლობთ შეკითხვისთვის! მოგვწერეთ WhatsApp-ზე და ჩვენი გუნდი სიამოვნებით გიპასუხებთ.",
+  ru: "Спасибо за вопрос! Напишите нам в WhatsApp, и наша команда с удовольствием Вам ответит.",
+  tr: "Sorunuz için teşekkürler! Bize WhatsApp'tan yazın, ekibimiz size memnuniyetle yanıt verecek.",
+  ar: "شكرًا لسؤالكم! راسلونا عبر واتساب وسيسعد فريقنا بالرد عليكم.",
 };
 
 export async function answer(input: AnswerInput, config: AiConfig = readConfig()): Promise<AnswerOutput> {

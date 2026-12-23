@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { keepManagerWindowOpen } from "../../../lib/server/tourRequests";
-import { LEARNING, learnPending } from "../../../lib/server/inboxAi";
+import { LEARNING, answerPending, learnPending } from "../../../lib/server/inboxAi";
 import { autoLearnChats } from "../../../lib/server/chatLearning";
 import { mailReady, syncMail } from "../../../lib/server/mailReader";
 import { restoreBackups } from "../../../lib/server/bookingBackup";
@@ -32,6 +32,11 @@ export async function GET(request) {
       console.error("[manager window] booking backup:", err?.message || err);
       return { error: true };
     });
+    // Customers who wrote while no model worked get their answer first.
+    const waiting = await answerPending().catch((err) => {
+      console.error("[manager window] waiting chats:", err?.message || err);
+      return { error: true };
+    });
     const learned = LEARNING
       ? await learnPending()
           .then((ai) => ai.run)
@@ -59,7 +64,7 @@ export async function GET(request) {
               return { error: true };
             })
         : null;
-    return NextResponse.json({ ...result, bookings, learned, chatLearned, mail });
+    return NextResponse.json({ ...result, bookings, waiting, learned, chatLearned, mail });
   } catch (err) {
     console.error("[manager window]", err?.message || err);
     return NextResponse.json({ error: "failed" }, { status: 500 });

@@ -59,6 +59,7 @@ import {
   releaseLock,
   setAiDraft,
   setConfig,
+  setConfigEntry,
   setRequestDraft,
   teamMessageTimeFromEnd,
 } from "./inboxStore";
@@ -87,7 +88,7 @@ import { approvedExamples } from "./aiExamples";
 import { isTooLateToBook, tooLateMessage } from "../bookingLeadTime";
 import { aiReady, allModels, generateJson, keyEndings } from "../ai/json.ts";
 import { toJsonSchema } from "../ai/schema.ts";
-import { DAILY } from "../ai/keys.ts";
+import { DAILY, restSpent } from "../ai/keys.ts";
 
 // Learning from the team's replies is paused until the transfer pricing
 // questionnaire is done; AI_LEARNING=1 in Vercel turns it back on.
@@ -201,11 +202,15 @@ function nextReset(now = Date.now()) {
   return now - elapsed + 24 * 60 * 60 * 1000;
 }
 
+// The admin panel's picture of the day: every account with every model of its
+// provider, because a free quota belongs to one model on one account.
 function usageView(usage) {
   const today = usage?.day === pacificDay();
+  const models = allModels();
   return {
+    answered: (today && usage.answered) || 0,
     resetAt: nextReset(),
-    models: allModels().map(({ model: name, provider }) => ({
+    models: models.map(({ model: name, provider }) => ({
       name,
       provider,
       used: today ? usage.counts?.[name] || 0 : 0,
@@ -222,8 +227,12 @@ function usageView(usage) {
           end,
           used: k.used || 0,
           failed: k.failed || 0,
-          exhausted: k.exhausted === true,
-          limit: k.limit || null,
+          models: models
+            .filter((m) => m.provider === provider)
+            .map(({ model }) => {
+              const m = k.models?.[model] || {};
+              return { name: model, used: m.used || 0, limit: m.limit || null, spent: m.spent === true };
+            }),
           lastStatus: k.lastStatus || null,
           lastOkAt: k.lastOkAt || null,
         };
@@ -251,22 +260,29 @@ async function recordUsage(attempts) {
         const id = `${a.provider}#${ev.index}`;
         const k = { ...keys[id] };
         k.used = (k.used || 0) + 1;
+        const m = { ...k.models?.[a.model] };
+        m.used = (m.used || 0) + 1;
         if (ev.ok) {
           k.lastOkAt = Date.now();
           k.lastStatus = "ok";
         } else {
           k.failed = (k.failed || 0) + 1;
           k.lastStatus = ev.status || "error";
-          if (ev.daily) k.exhausted = true;
-          const m = /\blimit:\s*(\d+)|\bLimit\s+(\d+),/.exec(ev.message || "");
-          if (ev.status === 429 && (m?.[1] || m?.[2])) k.limit = Number(m[1] || m[2]);
+          if (ev.daily) {
+            m.spent = true;
+            // The daily limit, as the refusal names it.
+            const n = /\blimit:\s*(\d+)|\bLimit\s+(\d+),/.exec(ev.message || "");
+            if (n) m.limit = Number(n[1] || n[2]);
+          }
         }
+        k.models = { ...k.models, [a.model]: m };
         keys[id] = k;
       }
       const { model, ok, status, message } = a;
       counts[model] = (counts[model] || 0) + 1;
       if (ok) {
         patch.lastOkAt = Date.now();
+        patch.answered = (fresh ? usage.answered || 0 : 0) + 1;
         continue;
       }
       patch.lastError = { model, status: status || a.kind, message: String(message || "").slice(0, 400), at: Date.now() };
@@ -284,6 +300,23 @@ async function recordUsage(attempts) {
   } catch (err) {
     console.error("[inbox ai] usage not recorded:", err?.message || err);
   }
+}
+
+// Which daily quotas are spent, from the saved counts, at most once a minute
+// per server instance (keys.ts restSpent).
+let spentReadAt = 0;
+async function skipSpentAccounts() {
+  if (Date.now() - spentReadAt < 60 * 1000) return;
+  spentReadAt = Date.now();
+  const usage = await getConfig(USAGE_KEY).catch(() => null);
+  if (usage?.day !== pacificDay()) return;
+  const spent = Object.entries(usage.keys || {}).flatMap(([id, k]) => {
+    const [provider, index] = id.split("#");
+    return Object.entries(k?.models || {})
+      .filter(([, m]) => m.spent)
+      .map(([model]) => ({ provider, index: Number(index), model }));
+  });
+  if (spent.length) restSpent(spent);
 }
 
 const RULES = `You are the virtual assistant of Georgia Trips, a tour and transfer company in Batumi, Georgia, answering customers who write to the company in {CHANNEL}.
@@ -770,6 +803,7 @@ function toTurns(contents) {
 // the short version for the models the prompt is too large for.
 export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer = "auto", budgetMs, compact } = {}) {
   const turns = toTurns(contents);
+  await skipSpentAccounts();
   try {
     const result = await generateJson({ system, turns, schema: toJsonSchema(schema), prefer, budgetMs, compact });
     await recordUsage(result.attempts);
@@ -1162,24 +1196,66 @@ const wordCount = (text) => (String(text || "").match(/[\p{L}\p{N}]+/gu) || []).
 
 // No model could answer. A fixed "our team will reply shortly" in the
 // customer's language (once: not again if it is already our last message),
-// and a Telegram alert, so a person answers.
+// and a Telegram alert, so a person answers. The chat is also noted down: if
+// nobody has answered by the time a model works again, the assistant does
+// (answerPending).
 async function holdOn(channel, id, name, messages, language, deliver, err) {
   console.error("[inbox ai] no model answered:", channel, id, err?.message || err);
   const lastOut = messages.filter((m) => m.direction === "out" && m.text).at(-1);
   const already = lastOut && isHoldingText(lastOut.text);
   const text = holdingText(language || "en");
+  await setConfigEntry(PENDING_KEY, "chats", `${channel}:${id}`, { channel, id, at: messages.at(-1)?.timestamp || Date.now() }).catch((e) =>
+    console.error("[inbox ai] chat not noted for later:", e?.message || e)
+  );
   // E-mail gets no fixed text: a person writes the e-mail.
   if (channel !== "email" && !already) await deliver(text).catch((e) => console.error("[inbox ai] holding text not sent:", e?.message || e));
   const customer = messages.filter((m) => m.direction === "in" && m.text).slice(-3).map((m) => clip(m.text, 300)).join("\n");
   await sendTelegram(
     `⚠️ AI-მ ვერ უპასუხა (ყველა მოდელის ლიმიტი ამოიწურა ან გადატვირთულია) — ${CHANNEL_LABELS[channel]}, ${name}\n` +
-      `გთხოვთ, უპასუხოთ თქვენ.${channel !== "email" && !already ? `\nკლიენტს გაეგზავნა: ${text}` : ""}\n\nკლიენტი:\n${customer}\n\nადმინი: ${SITE_URL}/admin`,
+      `უპასუხეთ თქვენ, ან AI თვითონ უპასუხებს, როცა მოდელები გათავისუფლდება.${channel !== "email" && !already ? `\nკლიენტს გაეგზავნა: ${text}` : ""}\n\nკლიენტი:\n${customer}\n\nადმინი: ${SITE_URL}/admin`,
     "inbox-ai"
   ).catch(() => {});
 }
 
+// Chats left without a real answer because no model worked (holdOn): the
+// assistant answers them as soon as one does, unless the team or a newer run
+// already has. Called by the 30-minute cron and after an answered webhook.
+const PENDING_KEY = "ai_pending";
+const PENDING_LOCK = "ai_pending_lock";
+const PENDING_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+export async function answerPending({ budgetMs = 45000 } = {}) {
+  const started = Date.now();
+  const waiting = async () => Object.entries((await getConfig(PENDING_KEY))?.chats || {}).filter(([, c]) => c);
+  if (!aiReady() || !(await waiting()).length || !(await claimLock(PENDING_LOCK, 120 * 1000))) return { handled: 0 };
+  let handled = 0;
+  try {
+    for (const [key, c] of await waiting()) {
+      if (Date.now() - started > budgetMs) break;
+      if (Date.now() - c.at < PENDING_MAX_AGE_MS) {
+        try {
+          await answerChat(c.channel, c.id, { since: c.at });
+          handled++;
+        } catch (err) {
+          // Still no model: this chat and the rest stay on the list.
+          console.warn("[inbox ai] still no model for the waiting chats:", err?.message || err);
+          break;
+        }
+      }
+      // Unless a newer message of this chat has been put on the list meanwhile.
+      const now = (await getConfig(PENDING_KEY))?.chats?.[key];
+      if (now?.at === c.at) await setConfigEntry(PENDING_KEY, "chats", key, null);
+    }
+  } finally {
+    await releaseLock(PENDING_LOCK).catch(() => {});
+  }
+  return { handled };
+}
+
 // Answers the latest customer message of one chat, if the settings allow.
-async function answerChat(channel, id) {
+// `since`: a chat from the waiting list, whose message at that time only got
+// the fixed "our team will reply" text; throws when still no model answers.
+async function answerChat(channel, id, { since = 0 } = {}) {
   const settings = await getAiSettings();
   const mode = modeFor(settings, channel);
   if (mode === "off" || !settings.ready || settings.channels[channel] === false) return;
@@ -1191,6 +1267,8 @@ async function answerChat(channel, id) {
   // A reaction (🙏, 👍) is not a message to answer. The manager's reactions
   // are: they were read above.
   const messages = (await listMessages(channel, id, HISTORY)).filter((m) => !isReaction(m));
+  // Our own "the team will reply" is not an answer.
+  if (since) while (messages.at(-1)?.source === "ai" && isHoldingText(messages.at(-1).text)) messages.pop();
   const last = messages[messages.length - 1];
   // Someone already answered while we waited.
   if (!last || last.direction !== "in") return;
@@ -1202,7 +1280,8 @@ async function answerChat(channel, id) {
     const today = messages.filter((m) => m.direction === "out" && m.source === "ai" && Date.now() - m.timestamp < 24 * 60 * 60 * 1000);
     if (today.length >= EMAIL_MAX_PER_DAY) return;
   }
-  if (!(await claimAiTurn(channel, id, last.timestamp))) return;
+  // A waiting message was claimed when it came; a newer one has its own run.
+  if (since ? last.timestamp > since : !(await claimAiTurn(channel, id, last.timestamp))) return;
 
   const customerText = messages
     .slice(-6)
@@ -1269,6 +1348,7 @@ async function answerChat(channel, id) {
   } catch (err) {
     // Every model and every key failed: the customer still gets a short
     // answer in their language, and the team is told to take over.
+    if (since) throw err;
     await holdOn(channel, id, name, messages, language, deliver, err);
     return;
   }
@@ -1366,6 +1446,7 @@ async function answerChat(channel, id) {
   if (!reply) return;
 
   await deliver(reply);
+  if (since) console.info("[inbox ai] waiting chat answered:", channel);
   // A price of this request still waiting for the manager is settled now, so
   // the timer does not send it a second time.
   if (instant && request?.offer?.status === "waiting") {
@@ -1449,6 +1530,10 @@ export async function answerNewMessages(chats) {
     )
   );
   await sendDueOffers().catch((err) => console.error("[inbox ai] offers:", err?.message || err));
+  // Chats that got no real answer while every model was busy.
+  if (Date.now() - started < 45000) {
+    await answerPending({ budgetMs: 15000 }).catch((err) => console.error("[inbox ai] waiting chats:", err?.message || err));
+  }
   // One batch of the team's unread replies, if learning is on and answering
   // left time for it; the rest waits for the 20-minute cron.
   if (LEARNING && Date.now() - started < 15000) {

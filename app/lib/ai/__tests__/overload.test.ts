@@ -10,6 +10,7 @@ import { route } from "../router.ts";
 import { createGroqProvider } from "../providers/groq.ts";
 import { createOpenRouterProvider } from "../providers/openrouter.ts";
 import { NO_REPLY } from "../schema.ts";
+import { resetKeyRest, restSpent, withKeys } from "../keys.ts";
 import { ProviderError, type FailureKind, type FetchLike, type GenerateRequest, type Provider, type ProviderName } from "../types.ts";
 
 // 23 December 2026, 15:40: two Gemini models answered 503, the third timed
@@ -166,4 +167,15 @@ test("providers: OpenRouter's request, its errors inside a 200, Qwen without rea
   assert.equal(sent.reasoning_effort, "none");
   assert.equal(sent.response_format.type, "json_object");
   assert.equal(parseJson("[1]"), null);
+});
+
+test("keys: accounts known to be spent are passed over from the first request", async () => {
+  resetKeyRest();
+  restSpent([{ provider: "gemini", index: 0, model: "a" }, { provider: "gemini", index: 1, model: "a" }]);
+  const used: string[] = [];
+  const ask = async (key: string) => void used.push(key);
+  await withKeys("gemini", ["k0", "k1", "k2"], "a", ask);
+  await withKeys("gemini", ["k0", "k1", "k2"], "b", ask);
+  assert.deepEqual(used, ["k2", "k0"]);
+  resetKeyRest();
 });

@@ -11,7 +11,10 @@ const MANAGER = "995599000000";
 const CUSTOMER = "447700900000";
 
 let messages, config, conversation, sent, forwards, answers, modelCalls, clock;
+// Set: every model fails with these attempts.
+let down = null;
 beforeEach(() => {
+  down = null;
   messages = [];
   config = { ai: { mode: "auto", forward: { enabled: true, phone: MANAGER, name: "M" } } };
   conversation = { channel: "whatsapp", id: CUSTOMER, profileName: "A", aiHandledAt: 0 };
@@ -31,6 +34,7 @@ const store = {
   countTeamMessagesAfter: async () => 0,
   getConfig: async (k) => config[k] || null,
   setConfig: async (k, v, { replace } = {}) => void (config[k] = replace ? v : { ...config[k], ...v }),
+  setConfigEntry: async (k, f, id, v) => void (config[k] = { ...config[k], [f]: { ...config[k]?.[f], [id]: v } }),
   getConversation: async (_c, id) => (id === CUSTOMER ? conversation : { id, lastIncomingAt: Date.now() }),
   listMessages: async (_c, id, n) => (id === CUSTOMER ? messages.slice(-n) : []),
   listMessagesBetween: async () => [],
@@ -69,17 +73,18 @@ mock.module(at("server/siteBrief.js"), {
 mock.module(at("ai/json.ts"), {
   exports: {
     aiReady: () => true,
-    allModels: () => [],
-    keyEndings: () => ({}),
+    allModels: () => ["a", "b"].map((model) => ({ provider: "gemini", model })),
+    keyEndings: () => ({ gemini: ["1111", "2222"] }),
     generateJson: async (req) => {
       modelCalls.push(req);
+      if (down) throw Object.assign(new Error("all providers failed"), { attempts: down });
       const json = answers.length > 1 ? answers.shift() : answers[0];
       return { json, model: "stub", provider: "stub", attempts: [] };
     },
   },
 });
 const realTimeout = globalThis.setTimeout;
-const { answerNewMessages } = await import("../../app/lib/server/inboxAi.js");
+const { answerNewMessages, answerPending, getAiSettings } = await import("../../app/lib/server/inboxAi.js");
 const { messageText } = await import("../../app/lib/server/whatsapp.js").catch(() => ({}));
 void messageText;
 
@@ -224,4 +229,49 @@ test("the short prompt goes along with the full one, with the chat's own data", 
   assert.ok(compact.system.length < system.length);
   assert.equal(compact.turns.at(-1).text, "How much is the Gonio tour?");
   assert.equal(sent.length, 1);
+});
+
+const spent = (index) => ({ index, ok: false, status: 429, daily: true, message: "Quota exceeded per day, limit: 20, model: a" });
+const gonio = () => transfer({ requestReady: false, reply: "Group tour to Gonio is ₾60 per person. How many people are you?", offerItems: [], offerText: "" });
+
+test("every model busy: a friendly text now, the real answer once a model works", async () => {
+  down = [{ provider: "gemini", model: "a", ok: false, kind: "rate_limit", status: 429, message: "quota", keys: [spent(0)] }];
+  await customer("How much is the Gonio tour?");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /Our team will reply/);
+  assert.doesNotMatch(sent[0], /AI|limit|quota|error|unavailable/i);
+
+  // Still down: nothing more is sent, the chat stays on the list.
+  await answerPending();
+  assert.equal(sent.length, 1);
+
+  down = null;
+  answers = [gonio()];
+  await answerPending();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1], /₾60/);
+  // Answered once only.
+  await answerPending();
+  assert.equal(sent.length, 2);
+});
+
+test("every model busy: a chat the team answered itself is left alone", async () => {
+  down = [];
+  await customer("How much is the Gonio tour?");
+  messages.push({ direction: "out", source: "phone", type: "text", text: "60 GEL", timestamp: Date.now() });
+  down = null;
+  answers = [gonio()];
+  modelCalls = [];
+  await answerPending();
+  assert.equal(modelCalls.length, 0);
+  assert.equal(sent.length, 1);
+});
+
+test("usage: a spent quota is one model on one account, not the whole account", async () => {
+  down = [{ provider: "gemini", model: "a", ok: false, kind: "rate_limit", status: 429, message: "x", keys: [spent(0)] }];
+  await customer("How much is the Gonio tour?");
+  const { usage } = await getAiSettings();
+  assert.deepEqual(usage.keys.map((k) => k.models.map((m) => m.spent)), [[true, false], [false, false]]);
+  assert.equal(usage.keys[0].models[0].limit, 20);
+  assert.equal(usage.keys[0].end, "1111");
 });

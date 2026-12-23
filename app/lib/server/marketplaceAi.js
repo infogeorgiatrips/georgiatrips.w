@@ -5,6 +5,8 @@
 //   mode "fix"   — also checks and rewrites what is already written.
 
 import { ALL_FIELDS } from "../../admin/marketplaceFields";
+import { keysFrom, withKeys } from "../ai/keys.ts";
+import { ProviderError, failureFromStatus } from "../ai/types.ts";
 
 // The better model first (long texts in two languages), then fallbacks.
 const MODELS = [
@@ -108,14 +110,16 @@ function siteTourText(tour) {
   return clip(JSON.stringify(rest), 40000);
 }
 
+// A spent quota (429) moves on to the next Gemini account (GEMINI_API_KEY_2
+// ...) before the next model, as in the inbox assistant (ai/keys.ts).
 async function generate(prompt, schema, { system = SYSTEM, models = MODELS } = {}) {
   const errors = [];
+  const keys = keysFrom(process.env, "GEMINI");
   for (const model of models) {
-    let res;
-    try {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`, {
+    const ask = async (key) => {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -127,21 +131,23 @@ async function generate(prompt, schema, { system = SYSTEM, models = MODELS } = {
         }),
         signal: AbortSignal.timeout(model.timeoutMs),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new ProviderError("gemini", model.name, failureFromStatus(res.status), data.error?.message || "", { status: res.status });
+      return data;
+    };
+    let data;
+    try {
+      data = await withKeys("gemini", keys, model.name, ask);
     } catch (err) {
-      errors.push(`${model.name}: ${err?.name === "TimeoutError" ? "timeout" : err?.message}`);
+      errors.push(err?.name === "TimeoutError" ? `${model.name}: timeout` : err instanceof ProviderError ? err.message : `${model.name}: ${err?.message}`);
       continue;
     }
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      const text = data.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text || "").join("") || "";
-      try {
-        return { out: JSON.parse(text), model: model.name };
-      } catch {
-        errors.push(`${model.name}: bad JSON`);
-        continue;
-      }
+    const text = data.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text || "").join("") || "";
+    try {
+      return { out: JSON.parse(text), model: model.name };
+    } catch {
+      errors.push(`${model.name}: bad JSON`);
     }
-    errors.push(`${model.name} ${res.status}: ${data.error?.message || ""}`);
   }
   throw new Error(`Gemini — ${errors.join(" | ")}`);
 }

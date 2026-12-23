@@ -49,6 +49,17 @@ export function untilDailyReset(now = Date.now()): number {
   return Math.max(60_000, 24 * 60 * 60_000 - elapsed);
 }
 
+// Daily quotas already known to be spent (the saved usage counts, inboxAi.js),
+// so a server instance that has just started goes straight to a free account
+// instead of being refused by every spent one first.
+export function restSpent(spent: { provider: ProviderName; index: number; model: string }[], now = Date.now()) {
+  const until = now + untilDailyReset(now);
+  for (const { provider, index, model } of spent) {
+    const id = `${provider}#${index}/${model}`;
+    resting.set(id, Math.max(resting.get(id) || 0, until));
+  }
+}
+
 export function resetKeyRest() {
   resting.clear();
 }
