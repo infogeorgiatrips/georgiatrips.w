@@ -6,7 +6,7 @@
 
 import type { BookingState } from "./booking.ts";
 
-export type ProviderName = "gemini" | "groq" | "claude";
+export type ProviderName = "gemini" | "groq" | "openrouter" | "claude";
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -53,6 +53,9 @@ export interface GenerateRequest {
   turns: ChatTurn[];
   maxTokens: number;
   timeoutMs: number;
+  // The same question with a short prompt, for models whose token limit the
+  // full one is over (Groq's free tier; fallback.ts, compact.ts).
+  compact?: { system: string; turns: ChatTurn[] };
 }
 
 export interface Usage {

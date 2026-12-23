@@ -10,7 +10,8 @@ import { keepManagerWindowOpen } from "../../../lib/server/tourRequests";
 // and echoes of the business's replies.
 export const dynamic = "force-dynamic";
 // The inbox assistant answers after the webhook reply (inboxAi.js).
-export const maxDuration = 60;
+// Up to 24 s until the customer stops typing, then up to 40 s for the models.
+export const maxDuration = 120;
 
 export async function GET(request) {
   const params = request.nextUrl.searchParams;

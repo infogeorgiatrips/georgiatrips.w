@@ -7,7 +7,7 @@ import { ProviderError, type ProviderName } from "./types.ts";
 //
 // Keys come from the environment: GEMINI_API_KEY, GEMINI_API_KEY_2,
 // GEMINI_API_KEY_3 ... or a comma-separated GEMINI_API_KEYS (the same for
-// GROQ_). A key that failed rests for a while (per server instance).
+// GROQ_ and OPENROUTER_). A key that failed rests for a while (per server instance).
 
 export function keysFrom(env: Record<string, string | undefined>, prefix: string): string[] {
   const values = [env[`${prefix}_API_KEY`], ...String(env[`${prefix}_API_KEYS`] || "").split(",")];
@@ -35,7 +35,7 @@ const RATE_REST_MS = 60_000;
 const AUTH_REST_MS = 10 * 60_000;
 const MAX_REST_MS = 6 * 60 * 60_000;
 
-const DAILY = /per ?day|PerDay|\bRPD\b|\bTPD\b|daily/i;
+export const DAILY = /per[ -]?day|\bRPD\b|\bTPD\b|daily/i;
 
 // Milliseconds to the next midnight in California, when free daily quotas
 // (Gemini, Groq) reset.

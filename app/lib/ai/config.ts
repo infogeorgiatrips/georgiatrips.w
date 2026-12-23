@@ -16,6 +16,8 @@ export interface AiConfig {
   // (a second free account answers when the first one's quota is spent).
   geminiKeys: string[];
   groqKeys: string[];
+  // Optional: free models of other companies (providers/openrouter.ts).
+  openrouterKeys: string[];
   // Optional, paid: Anthropic Claude (providers/claude.ts).
   claudeKey: string;
   claudeModels: string[];
@@ -27,6 +29,7 @@ export interface AiConfig {
   // Tried in order; each free-tier model has a quota of its own.
   geminiModels: string[];
   groqModels: string[];
+  openrouterModels: string[];
   geminiThinkingLevel: string;
   // Tried first for messages in Georgian: the Flash model writes Georgian
   // more correctly than Flash-Lite (its daily quota is smaller, so only then).
@@ -45,10 +48,22 @@ export interface AiConfig {
 // Vercel env import once left values like "KEY=VALUE"; those are ignored.
 const MODEL_ID = /^[a-z0-9][a-z0-9._:/-]*$/i;
 
+// Names that no longer answer, also when they are still in a Vercel variable:
+// "" drops the model, a name replaces it. Shut down by Groq in July and
+// August 2026; Google answers gemini-3.5-flash with gemini-3.6-flash.
+const RETIRED: Record<string, string> = {
+  "meta-llama/llama-4-scout-17b-16e-instruct": "",
+  "llama-3.3-70b-versatile": "",
+  "llama-3.1-8b-instant": "",
+  "qwen/qwen3-32b": "",
+  "gemini-3.5-flash": "gemini-3.6-flash",
+};
+
 const list = (value: string | undefined, fallback: string[]) => {
   const items = String(value || "")
     .split(",")
     .map((s) => s.trim())
+    .map((s) => RETIRED[s] ?? s)
     .filter((s) => MODEL_ID.test(s));
   return items.length ? items : fallback;
 };
@@ -66,17 +81,20 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     groqKey: keysFrom(env, "GROQ")[0] || "",
     geminiKeys: keysFrom(env, "GEMINI"),
     groqKeys: keysFrom(env, "GROQ"),
+    openrouterKeys: keysFrom(env, "OPENROUTER"),
     claudeKey: env.ANTHROPIC_API_KEY || "",
     claudeModels: list(env.ANTHROPIC_MODEL, ["claude-opus-5-5"]),
     claudeRole: env.AI_CLAUDE_ROLE === "complex" || env.AI_CLAUDE_ROLE === "off" ? env.AI_CLAUDE_ROLE : "fallback",
     claudeEffort: env.AI_CLAUDE_EFFORT === "medium" || env.AI_CLAUDE_EFFORT === "high" ? env.AI_CLAUDE_EFFORT : "low",
     // GEMINI_MODEL is shared with the inbox assistant (inboxAi.js).
-    // The same three the inbox tries; on the free tier each one has a quota
-    // of its own, and one is often overloaded (503) while another answers.
+    // All free of charge and stable (ai.google.dev pricing, December 2026).
+    // On the free tier each one has a quota of its own, and one is often
+    // overloaded (503) while another answers. gemini-3.8-flash is left out:
+    // it is free only until 31 December 2026.
     geminiModels: [
       ...new Set([
         ...list(env.GEMINI_MODEL, ["gemini-3.5-flash-lite"]),
-        ...list(env.GEMINI_FALLBACK_MODELS, ["gemini-3.5-flash", "gemini-3.1-flash-lite"]),
+        ...list(env.GEMINI_FALLBACK_MODELS, ["gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]),
       ]),
     ],
     // Free on Groq, each with its own daily quota (console.groq.com →
@@ -84,13 +102,15 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     // for hours (fallback.ts), so a stale name costs one request.
     groqModels: [
       ...new Set([
-        ...list(env.GROQ_MODEL, ["openai/gpt-oss-20b"]),
-        ...list(env.GROQ_FALLBACK_MODELS, ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "meta-llama/llama-4-scout-17b-16e-instruct"]),
+        ...list(env.GROQ_MODEL, ["openai/gpt-oss-120b"]),
+        ...list(env.GROQ_FALLBACK_MODELS, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]),
       ]),
     ],
+    // Free on OpenRouter; both take long prompts and JSON mode.
+    openrouterModels: list(env.OPENROUTER_MODELS, ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"]),
     geminiThinkingLevel: env.GEMINI_THINKING_LEVEL || "minimal",
-    geminiGeorgianModel: list(env.GEMINI_GEORGIAN_MODEL, ["gemini-3.5-flash"])[0],
-    defaultProvider: provider === "gemini" || provider === "groq" || provider === "claude" ? provider : "auto",
+    geminiGeorgianModel: list(env.GEMINI_GEORGIAN_MODEL, ["gemini-3.6-flash"])[0],
+    defaultProvider: provider === "gemini" || provider === "groq" || provider === "openrouter" || provider === "claude" ? provider : "auto",
     fallbackEnabled: env.AI_FALLBACK_ENABLED !== "0" && env.AI_FALLBACK_ENABLED !== "false",
     timeoutMs: int(env.AI_TIMEOUT, 15000, 2000, 30000),
     maxTokens: int(env.AI_MAX_TOKENS, 700, 100, 4000),

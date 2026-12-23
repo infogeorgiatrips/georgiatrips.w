@@ -16,6 +16,7 @@ import { asKeys, withKeys } from "../keys.ts";
 // this size.
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+const THINKING_TOKENS = 1500;
 
 export function createGeminiProvider({
   apiKey,
@@ -40,6 +41,9 @@ export function createGeminiProvider({
 
   async function generateWith(apiKey: string, model: string, req: GenerateRequest): Promise<ProviderResult> {
       const started = Date.now();
+      // Flash-Lite answers well with minimal thinking; the full models write
+      // better with a little ("low"; gemini-4-hydrogen refuses "minimal").
+      const level = thinkingLevel === "minimal" && !/lite/i.test(model) ? "low" : thinkingLevel;
       const contents = req.turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] }));
       // Gemini wants the conversation to start with the user.
       while (contents[0]?.role === "model") contents.shift();
@@ -53,11 +57,11 @@ export function createGeminiProvider({
             systemInstruction: { parts: [{ text: req.system }] },
             contents,
             generationConfig: {
-              maxOutputTokens: req.maxTokens,
+              // Thinking counts against the limit: room for it, so the
+              // JSON is not cut in the middle.
+              maxOutputTokens: req.maxTokens + (level === "minimal" ? 0 : THINKING_TOKENS),
               temperature: 0.4,
-              // Flash-Lite answers well with minimal thinking; the full
-              // Flash models write better with a little ("low").
-              thinkingConfig: { thinkingLevel: thinkingLevel === "minimal" && !/lite/i.test(model) ? "low" : thinkingLevel },
+              thinkingConfig: { thinkingLevel: level },
               responseMimeType: "application/json",
               responseJsonSchema: req.schema || REPLY_JSON_SCHEMA,
             },

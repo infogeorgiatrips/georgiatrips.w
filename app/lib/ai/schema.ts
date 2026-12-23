@@ -22,7 +22,9 @@ export const REPLY_JSON_SCHEMA = {
 export function parseJson(text: string): Record<string, unknown> | null {
   try {
     // Some models wrap JSON in a ```json fence despite JSON mode.
-    const data = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    // or put a sentence before it: from the first brace to the last.
+    const bare = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+    const data = JSON.parse(/^[^[{]*\{/.test(bare) ? bare.slice(bare.indexOf("{"), bare.lastIndexOf("}") + 1) : bare);
     return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
   } catch {
     return null;

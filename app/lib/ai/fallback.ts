@@ -4,10 +4,16 @@ import { ProviderError, type FailureKind, type GenerateRequest, type Provider, t
 
 // Automatic fallback between providers, with a bounded number of attempts.
 //
-// Each model is tried at most once per reply: no retry loop on the same
-// model, so a failing provider never multiplies requests. A model that
-// failed for a technical reason rests for a while (per server instance), so
-// the next visitors go straight to the one that works.
+// Each model is tried once per reply. The one exception is an overloaded
+// provider (503): with `retryPauseMs` set, up to RETRY_MODELS of its models
+// are asked a second time after a short pause, because such spikes often last
+// only seconds. There is no other retry loop, so a failing provider never
+// multiplies requests. A model that failed for a technical reason rests for a
+// while (per server instance), so the next visitors go straight to the one
+// that works.
+//
+// A model the full prompt is too large for gets the short one instead
+// (GenerateRequest.compact), when the caller wrote one.
 
 export interface Attempt {
   provider: ProviderName;
@@ -17,6 +23,10 @@ export interface Attempt {
   status?: number | null;
   latencyMs: number;
   message?: string;
+  // Asked with the short prompt.
+  compact?: boolean;
+  // The second try of an overloaded model.
+  retry?: boolean;
   // Which API keys were tried (keys.ts), for the per-account usage panel.
   keys?: KeyEvent[];
 }
@@ -26,6 +36,8 @@ export interface FallbackResult {
   attempts: Attempt[];
   // Answered by a provider other than the router's first choice.
   fellBack: boolean;
+  // Written from the short prompt, with less company data.
+  compact: boolean;
 }
 
 export class AllProvidersFailed extends Error {
@@ -51,7 +63,14 @@ const REST_MS: Partial<Record<FailureKind, number>> = {
 };
 const MAX_REST_MS = 6 * 60 * 60_000;
 
+// Models of one overloaded provider asked a second time.
+const RETRY_MODELS = 2;
+// A model call with less time than this is not worth starting.
+const MIN_CALL_MS = 2000;
+
 const resting = new Map<string, number>();
+// Those of them that rest only because they were overloaded.
+const overloaded = new Set<string>();
 const restKey = (provider: string, model: string) => `${provider}/${model}`;
 
 export function isResting(provider: string, model: string, now = Date.now()) {
@@ -63,11 +82,25 @@ function rest(err: ProviderError, now = Date.now()) {
   const base = REST_MS[err.kind];
   if (!base) return;
   const ms = err.retryAfterSec ? Math.min(MAX_REST_MS, err.retryAfterSec * 1000) : base;
-  resting.set(restKey(err.provider, err.model), now + ms);
+  const key = restKey(err.provider, err.model);
+  resting.set(key, now + ms);
+  if (err.kind === "unavailable") overloaded.add(key);
+  else overloaded.delete(key);
 }
 
 export function resetResting() {
   resting.clear();
+  overloaded.clear();
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// The request as this model can take it: in full, short, or not at all.
+function requestFor(name: ProviderName, model: string, req: GenerateRequest): GenerateRequest | null {
+  if (fits(name, model, req)) return req;
+  if (!req.compact) return null;
+  const short = { ...req, ...req.compact, compact: undefined };
+  return fits(name, model, short) ? short : null;
 }
 
 export async function generateWithFallback(
@@ -78,44 +111,97 @@ export async function generateWithFallback(
     maxAttempts,
     budgetMs,
     reserve = [],
+    retryPauseMs = 0,
+    keepForNextMs = 0,
     now = Date.now,
-  }: { maxAttempts: number; budgetMs: number; reserve?: ProviderName[]; now?: () => number }
+    wait = sleep,
+  }: {
+    maxAttempts: number;
+    budgetMs: number;
+    reserve?: ProviderName[];
+    // Pause before overloaded models are asked again; 0: never asked again.
+    retryPauseMs?: number;
+    // Time a provider leaves for the ones after it, so slow timeouts of the
+    // first never use up the whole budget.
+    keepForNextMs?: number;
+    now?: () => number;
+    wait?: (ms: number) => Promise<void>;
+  }
 ): Promise<FallbackResult> {
   const started = now();
   const attempts: Attempt[] = [];
   const byName = new Map(providers.filter((p) => p.configured).map((p) => [p.name, p]));
 
+  // Time left for a call, after what is kept for the providers behind it.
+  const timeLeft = (keep = 0) => budgetMs - (now() - started) - keep;
+  // Does any provider after this one have a model that could answer now?
+  const keepAfter = (name: ProviderName) =>
+    keepForNextMs &&
+    order.slice(order.indexOf(name) + 1).some((n) => byName.get(n)?.models.some((m) => !isResting(n, m, now()) && requestFor(n, m, req)))
+      ? keepForNextMs
+      : 0;
+
   // One model call; null when it failed (the attempt is recorded).
-  const tryModel = async (name: ProviderName, provider: Provider, model: string): Promise<FallbackResult | "auth" | null> => {
-    const left = budgetMs - (now() - started);
+  const tryModel = async (name: ProviderName, provider: Provider, model: string, sent: GenerateRequest, { keep = 0, retry = false } = {}): Promise<FallbackResult | "auth" | null> => {
+    const compact = sent !== req;
+    const marks = { ...(compact ? { compact } : {}), ...(retry ? { retry } : {}) };
     const t0 = now();
     try {
-      const result = await provider.generate(model, { ...req, timeoutMs: Math.min(req.timeoutMs, left) });
-      attempts.push({ provider: name, model, ok: true, latencyMs: now() - t0, keys: (result as { keyLog?: KeyEvent[] }).keyLog });
-      return { result, attempts, fellBack: name !== order[0] };
+      const result = await provider.generate(model, { ...sent, timeoutMs: Math.min(req.timeoutMs, timeLeft(keep)) });
+      attempts.push({ provider: name, model, ok: true, latencyMs: now() - t0, ...marks, keys: (result as { keyLog?: KeyEvent[] }).keyLog });
+      return { result, attempts, fellBack: name !== order[0], compact };
     } catch (err) {
       const e = err instanceof ProviderError ? err : new ProviderError(name, model, "unavailable", (err as Error)?.message || String(err));
       // Too large for this model: its limit is learned, so the next request
       // of that size skips it without a call (limits.ts). No rest: a
       // smaller request still fits.
-      if (e.kind === "too_large") learnLimit(name, model, e.message, req);
+      if (e.kind === "too_large") learnLimit(name, model, e.message, sent);
       rest(e, now());
-      attempts.push({ provider: name, model, ok: false, kind: e.kind, status: e.status, latencyMs: now() - t0, message: e.message.slice(0, 300), keys: (err as { keyLog?: KeyEvent[] })?.keyLog });
+      attempts.push({ provider: name, model, ok: false, kind: e.kind, status: e.status, latencyMs: now() - t0, message: e.message.slice(0, 300), ...marks, keys: (err as { keyLog?: KeyEvent[] })?.keyLog });
       // A key the provider refuses fails for its other models too.
       return e.kind === "auth" ? "auth" : null;
     }
   };
 
-  main: for (const name of order) {
+  let tried = 0;
+  for (const name of order) {
     if (reserve.includes(name)) continue;
     const provider = byName.get(name);
     if (!provider) continue;
+    const keep = keepAfter(name);
+    // Overloaded models: just now, or a moment ago for another customer.
+    const again: string[] = [];
+    let failedNow = false;
+    let refused = false;
     for (const model of provider.models) {
-      if (attempts.length >= maxAttempts) break main;
-      if (isResting(name, model, now())) continue;
-      if (!fits(name, model, req)) continue;
-      if (budgetMs - (now() - started) < 2000) throw new AllProvidersFailed(attempts);
-      const r = await tryModel(name, provider, model);
+      if (tried >= maxAttempts) break;
+      const sent = requestFor(name, model, req);
+      if (!sent) continue;
+      if (isResting(name, model, now())) {
+        if (overloaded.has(restKey(name, model))) again.push(model);
+        continue;
+      }
+      if (timeLeft(keep) < MIN_CALL_MS) break;
+      tried++;
+      const r = await tryModel(name, provider, model, sent, { keep });
+      if (r === "auth") {
+        refused = true;
+        break;
+      }
+      if (r) return r;
+      if (attempts.at(-1)?.kind === "unavailable") {
+        again.push(model);
+        failedNow = true;
+      }
+    }
+    if (!retryPauseMs || refused || !again.length) continue;
+    const pause = failedNow ? retryPauseMs : 0;
+    if (timeLeft(keep) < pause + MIN_CALL_MS) continue;
+    if (pause) await wait(pause);
+    for (const model of again.slice(0, RETRY_MODELS)) {
+      const sent = requestFor(name, model, req);
+      if (!sent || timeLeft(keep) < MIN_CALL_MS) break;
+      const r = await tryModel(name, provider, model, sent, { keep, retry: true });
       if (r === "auth") break;
       if (r) return r;
     }
@@ -126,8 +212,8 @@ export async function generateWithFallback(
     if (!reserve.includes(name)) continue;
     const provider = byName.get(name);
     const model = provider?.models.find((m) => !isResting(name, m, now()) && fits(name, m, req));
-    if (!provider || !model || budgetMs - (now() - started) < 2000) continue;
-    const r = await tryModel(name, provider, model);
+    if (!provider || !model || timeLeft() < MIN_CALL_MS) continue;
+    const r = await tryModel(name, provider, model, req);
     if (r && r !== "auth") return r;
   }
   throw new AllProvidersFailed(attempts);

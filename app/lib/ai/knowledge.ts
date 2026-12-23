@@ -206,12 +206,25 @@ export async function getKnowledgeIndex(): Promise<Index> {
   return index;
 }
 
+function queriesOf(turns: ChatTurn[]) {
+  const userTexts = turns.filter((t) => t.role === "user").map((t) => t.text).reverse();
+  return { userTexts, queries: userTexts.slice(0, 3).map((text, i) => ({ text, weight: i === 0 ? 1 : i === 1 ? 0.5 : 0.25 })) };
+}
+
+// The same for the inbox assistant's short prompt (compact.ts), which asks
+// for less and less until it fits: a function of the room for the matches.
+export async function compactKnowledge(turns: ChatTurn[]): Promise<(matchChars: number) => string> {
+  const index = await getKnowledgeIndex();
+  const { userTexts, queries } = queriesOf(turns);
+  const trips = tripPricesText(userTexts.slice(0, 3).reverse());
+  return (matchChars) => [retrieve(index, queries, { matchChars }).text, trips].filter(Boolean).join("\n\n");
+}
+
 // The knowledge for one reply: matched against the customer's latest
 // message, and more weakly against the two before it.
 export async function knowledgeFor(turns: ChatTurn[]): Promise<RetrievalResult> {
   const index = await getKnowledgeIndex();
-  const userTexts = turns.filter((t) => t.role === "user").map((t) => t.text).reverse();
-  const queries = userTexts.slice(0, 3).map((text, i) => ({ text, weight: i === 0 ? 1 : i === 1 ? 0.5 : 0.25 }));
+  const { userTexts, queries } = queriesOf(turns);
   const result = retrieve(index, queries);
   // A trip between places the customer named: its price from the owner's
   // list, or an estimate drawn from it when the route is not listed.

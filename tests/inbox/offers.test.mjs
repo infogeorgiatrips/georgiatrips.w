@@ -62,7 +62,7 @@ mock.module(at("server/messenger.js"), { exports: { sendText: async () => {} } }
 mock.module(at("server/gmailApi.js"), { exports: { sendEmail: async () => {} } });
 mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () => {} } });
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
-mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "" } });
+mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "- Tour \"Gonio Tour\": group ₾60 per person" } });
 mock.module(at("server/siteBrief.js"), {
   exports: { buildSiteBrief: async () => "- [Gonio Tour](https://x/en/tours/gonio): group ₾60 per person; private, price per vehicle: sedan ₾250, Sprinter minibus ₾600. Stops: Gonio" },
 });
@@ -211,4 +211,17 @@ test("one chat cannot use up the AI quota: after 60 answers a day a person takes
   assert.equal(modelCalls.length, 1);
   assert.equal(sent.length, 1);
   __resetLocalGuards();
+});
+
+test("the short prompt goes along with the full one, with the chat's own data", async () => {
+  config.ai.instructions = "Always mention free water.";
+  answers = [transfer({ requestReady: false, reply: "Group tour to Gonio is ₾60 per person. How many people are you?", offerItems: [], offerText: "" })];
+  await customer("How much is the Gonio tour?");
+  const { system, compact } = modelCalls[0];
+  assert.match(compact.system, /Gonio Tour": group ₾60/);
+  assert.match(compact.system, /free water/);
+  assert.match(compact.system, /this customer writes in English/);
+  assert.ok(compact.system.length < system.length);
+  assert.equal(compact.turns.at(-1).text, "How much is the Gonio tour?");
+  assert.equal(sent.length, 1);
 });

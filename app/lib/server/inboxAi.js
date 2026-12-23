@@ -1,8 +1,10 @@
 // Inbox assistant: answers customers in WhatsApp, Messenger, Instagram and
 // e-mail (customers' mails from Gmail, picked out by mailReader.js)
 // with the same free models as the website assistant (app/lib/ai/json.ts):
-// Gemini (GEMINI_API_KEY) and Groq (GROQ_API_KEY), with fallback between
-// them, so each model's free quota counts.
+// Gemini (GEMINI_API_KEY), Groq (GROQ_API_KEY) and OpenRouter
+// (OPENROUTER_API_KEY), with fallback between them, so each model's free quota
+// counts. Groq's models cannot take the full prompt: they get a short one with
+// the data that matches the chat (ai/compact.ts).
 //
 // The admin picks a mode in the inbox settings (inbox_config "ai"):
 //   off      nothing happens
@@ -38,7 +40,8 @@ import { createHash } from "node:crypto";
 import { buildSiteBrief } from "./siteBrief";
 import { countAndCheck } from "./distributedRateLimit";
 import { tripPricesText } from "../transfers/tripEstimate";
-import { publishedKnowledgeText } from "../ai/knowledge.ts";
+import { compactKnowledge, publishedKnowledgeText } from "../ai/knowledge.ts";
+import { compactPrompt } from "../ai/compact.ts";
 import { sendTelegram } from "./notifyBooking";
 import { SITE_URL } from "../siteConfig";
 import {
@@ -84,6 +87,7 @@ import { approvedExamples } from "./aiExamples";
 import { isTooLateToBook, tooLateMessage } from "../bookingLeadTime";
 import { aiReady, allModels, generateJson, keyEndings } from "../ai/json.ts";
 import { toJsonSchema } from "../ai/schema.ts";
+import { DAILY } from "../ai/keys.ts";
 
 // Learning from the team's replies is paused until the transfer pricing
 // questionnaire is done; AI_LEARNING=1 in Vercel turns it back on.
@@ -208,7 +212,7 @@ function usageView(usage) {
       limit: usage?.limits?.[name] || null,
       exhausted: today && usage.exhausted?.[name] === true,
     })),
-    // Every Gemini and Groq account (API key) with today's requests.
+    // Every Gemini, Groq and OpenRouter account (API key) with today's requests.
     keys: Object.entries(keyEndings()).flatMap(([provider, ends]) =>
       ends.map((end, index) => {
         const k = (today && usage.keys?.[`${provider}#${index}`]) || {};
@@ -273,7 +277,7 @@ async function recordUsage(attempts) {
         const limit = Number(m?.[1] || m?.[2]);
         if (limit) patch.limits = { ...patch.limits, [model]: limit };
         // A per-day quota (not a per-minute one) is spent until the reset.
-        if (/per ?day|PerDay|\bRPD\b|\bTPD\b/i.test(message || "")) exhausted[model] = true;
+        if (DAILY.test(message || "")) exhausted[model] = true;
       }
     }
     await setConfig(USAGE_KEY, patch);
@@ -437,8 +441,35 @@ function withTripPrices(brief, messages) {
   return trips ? `${brief}\n${trips}\n` : brief;
 }
 
+const batumiNow = () =>
+  new Date().toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+// The same question for the models that cannot take the full prompt
+// (ai/compact.ts); undefined when the data for it cannot be loaded.
+async function shortVersion(channel, contents, { instructions = "", language = "", chat = "" } = {}) {
+  const turns = toTurns(contents);
+  try {
+    const knowledge = await compactKnowledge(turns);
+    return compactPrompt(
+      {
+        channel: CHANNEL_LABELS[channel],
+        today: batumiNow(),
+        knowledge: (chars) => `${companyFactsText()}\n${knowledge(chars)}`,
+        language: languageName(language) || "",
+        instructions,
+        chat,
+        email: channel === "email",
+      },
+      turns
+    );
+  } catch (err) {
+    console.error("[inbox ai] short prompt not built:", err?.message || err);
+    return undefined;
+  }
+}
+
 function systemPrompt(channel, brief, { instructions = "", learned = "", learnedActive = false, examples = [], language = "" } = {}) {
-  const today = new Date().toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  const today = batumiNow();
   let prompt = RULES.replace("{CHANNEL}", CHANNEL_LABELS[channel]).replace("{TODAY}", today).replace("{BRIEF}", brief);
   if (learnedActive && learned.trim()) prompt += LEARNED.replace("{LEARNED}", learned.trim());
   if (examples.length) {
@@ -597,7 +628,7 @@ function applyChanges(current, changes, allowDelete) {
 // (api/cron/manager-window). Stops starting new batches after `budgetMs`.
 export async function learnPending({ budgetMs = 30000, maxBatches = 20 } = {}) {
   if (!LEARNING) throw new Error("სწავლა დროებით გამორთულია (ჩასართავად Vercel-ში AI_LEARNING=1).");
-  if (!aiReady()) throw new Error("Vercel-ში არც GEMINI_API_KEY არის და არც GROQ_API_KEY.");
+  if (!aiReady()) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   const run = { read: 0, added: 0, changed: 0, pending: 0, busy: false };
   if (!(await claimLock(LEARN_LOCK, 90 * 1000))) return { ...(await getAiSettings()), run: { ...run, busy: true } };
@@ -725,18 +756,24 @@ const REPLY_SCHEMA = {
   propertyOrdering: ["language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "people", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
 };
 
-// One JSON answer in the given shape (Gemini's schema dialect is fine);
-// { out, model, provider }. Gemini and Groq models are tried in turn
-// (app/lib/ai/json.ts); `prefer` picks the provider tried first.
-export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer = "auto", budgetMs } = {}) {
-  const turns = contents.map((c) => ({
+// Gemini's turns → the shape app/lib/ai uses.
+function toTurns(contents) {
+  return contents.map((c) => ({
     role: c.role === "model" ? "assistant" : "user",
     text: (c.parts || []).map((p) => p.text || "").join(""),
   }));
+}
+
+// One JSON answer in the given shape (Gemini's schema dialect is fine);
+// { out, model, provider, compact }. The free models are tried in turn
+// (app/lib/ai/json.ts); `prefer` picks the provider tried first, `compact` is
+// the short version for the models the prompt is too large for.
+export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer = "auto", budgetMs, compact } = {}) {
+  const turns = toTurns(contents);
   try {
-    const result = await generateJson({ system, turns, schema: toJsonSchema(schema), prefer, budgetMs });
+    const result = await generateJson({ system, turns, schema: toJsonSchema(schema), prefer, budgetMs, compact });
     await recordUsage(result.attempts);
-    return { out: result.json, model: result.model, provider: result.provider };
+    return { out: result.json, model: result.model, provider: result.provider, compact: result.compact === true };
   } catch (err) {
     const attempts = err?.attempts || [];
     await recordUsage(attempts);
@@ -780,7 +817,7 @@ function readOffer(out, brief, language) {
 // makes (full company brief), so the panel shows at once whether replies
 // work, how long they take, and the error if not.
 export async function testAi(question) {
-  if (!aiReady()) throw new Error("Vercel-ში არც GEMINI_API_KEY არის და არც GROQ_API_KEY.");
+  if (!aiReady()) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   try {
     const [baseBrief, settings, pairs] = await Promise.all([
@@ -799,10 +836,11 @@ export async function testAi(question) {
     const brief = withTripPrices(baseBrief, messages);
     const examples = pickExamples(pairs, customerText, "");
     const language = chatLanguage(messages.filter((m) => m.direction === "in").map((m) => m.text));
-    const { out: answer, model } = await generate(
-      systemPrompt("whatsapp", brief, { ...settings, examples, language }) + chatSoFar(messages),
-      toContents(messages)
-    );
+    const contents = toContents(messages);
+    const chat = chatSoFar(messages);
+    const { out: answer, model, compact } = await generate(systemPrompt("whatsapp", brief, { ...settings, examples, language }) + chat, contents, REPLY_SCHEMA, {
+      compact: await shortVersion("whatsapp", contents, { instructions: settings.instructions, language, chat }),
+    });
     const out = withLeadTime(answer);
     return {
       reply: polish(String(out.reply || "").trim()),
@@ -813,6 +851,7 @@ export async function testAi(question) {
       tripDate: out.tripDate || "",
       offer: out.requestReady ? readOffer(out, brief, language).offer : null,
       model,
+      compact,
       briefMs,
       examples: examples.length,
       ms: Date.now() - started,
@@ -1220,10 +1259,13 @@ async function answerChat(channel, id) {
   // The customer's language, from their own messages (language.ts), so the
   // model is told it and its reply is checked against it.
   const language = chatLanguage(messages.filter((m) => m.direction === "in").map(customerWords));
-  const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chatSoFar(messages, conversation, request);
+  const contents = toContents(messages);
+  const chat = chatSoFar(messages, conversation, request);
+  const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chat;
+  const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat });
   let out;
   try {
-    ({ out } = await generate(system, toContents(messages)));
+    ({ out } = await generate(system, contents, REPLY_SCHEMA, { compact }));
   } catch (err) {
     // Every model and every key failed: the customer still gets a short
     // answer in their language, and the team is told to take over.
@@ -1266,7 +1308,8 @@ async function answerChat(channel, id) {
       "It repeats an earlier message: write a different, shorter answer to the customer's latest message only, without greeting or introducing yourself.",
   ].filter(Boolean);
   if (problems.length) {
-    const again = await generate(`${system}\n\nYour first draft was: "${clip(out.reply, 400)}". ${problems.join(" ")}`, toContents(messages)).catch(() => null);
+    const fix = `\n\nYour first draft was: "${clip(out.reply, 400)}". ${problems.join(" ")}`;
+    const again = await generate(system + fix, contents, REPLY_SCHEMA, { compact: compact && { ...compact, system: compact.system + fix } }).catch(() => null);
     const second = again?.out?.reply ? fillKnown(again.out) : null;
     if (second && !mixedScript(second.reply) && !wrongLanguage(second.reply) && !unfilled(second)) out = second;
   }

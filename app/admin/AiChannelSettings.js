@@ -92,7 +92,7 @@ function AiBar({ ai, onChange }) {
           📧 მეილზე AI პასუხს თვითონ აგზავნის (სატესტო რეჟიმშიც; მზა შეკვეთას მენეჯერსაც თვითონ უგზავნის)
         </label>
       )}
-      {!ai.ready && <small className="wa-warn">ჩასართავად Vercel-ში საჭიროა GEMINI_API_KEY ან GROQ_API_KEY.</small>}
+      {!ai.ready && <small className="wa-warn">ჩასართავად Vercel-ში საჭიროა GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY.</small>}
       {ai.pilot && (
         <small className="wa-warn">
           🧪 სატესტო (პილოტ) რეჟიმი: AI კლიენტს არაფერს უგზავნის. ყველა პასუხი და მენეჯერისთვის მზა მოთხოვნა
@@ -123,10 +123,10 @@ function AiUsage({ usage }) {
   const runTest = async () => {
     setTest({ busy: true });
     try {
-      const { reply, ms, model, briefMs, examples, requestReady, requestSummary, offer } = await inboxAction({ action: "ai-test", question });
+      const { reply, ms, model, compact, briefMs, examples, requestReady, requestSummary, offer } = await inboxAction({ action: "ai-test", question });
       setTest({
         ok:
-          `✓ მუშაობს (${(ms / 1000).toFixed(1)} წმ, ${model.replace("gemini-", "")}, ინფორმაცია ${(briefMs / 1000).toFixed(1)} წმ, თქვენი ${examples} მაგალითი): „${reply}“` +
+          `✓ მუშაობს (${(ms / 1000).toFixed(1)} წმ, ${model.replace("gemini-", "")}${compact ? ", მოკლე ინსტრუქციით" : ""}, ინფორმაცია ${(briefMs / 1000).toFixed(1)} წმ, თქვენი ${examples} მაგალითი): „${reply}“` +
           (requestReady ? ` 📨 მზა მოთხოვნაა — გადაეგზავნებოდა მენეჯერს: ${requestSummary}` : "") +
           (offer ? ` 💰 ფასის შეთავაზება საიტიდან: ${offer.total} ₾ — „${offer.text.replace("{PRICE}", `${offer.total} ₾`)}“` : ""),
       });
@@ -221,7 +221,7 @@ function AiChatLearn({ learn, onChange }) {
   );
 }
 
-// Every Gemini / Groq account (API key in Vercel: GEMINI_API_KEY,
+// Every Gemini / Groq / OpenRouter account (API key in Vercel: GEMINI_API_KEY,
 // GEMINI_API_KEY_2 ...) with today's requests. When one account's quota is
 // spent, the next one answers by itself (lib/ai/keys.ts).
 function AiKeys({ keys, resetAt }) {
@@ -236,7 +236,7 @@ function AiKeys({ keys, resetAt }) {
   };
   const checked = (k) => check?.list?.find((c) => c.provider === k.provider && c.index === k.index);
   const count = (p) => keys.filter((k) => k.provider === p).length;
-  const label = { gemini: "Gemini", groq: "Groq" };
+  const label = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter" };
   const status = (k) => {
     if (k.exhausted) return [`დღის ლიმიტი ამოიწურა, ჩაირთვება ${formatClock(resetAt)}-ზე`, "wa-warn"];
     if (k.lastStatus === 429) return ["წუთის ლიმიტი, 1 წუთში ისევ ჩაირთვება", "wa-warn"];
@@ -247,7 +247,7 @@ function AiKeys({ keys, resetAt }) {
   };
   return (
     <span>
-      ანგარიშები: Gemini <strong>{count("gemini")}</strong> · Groq <strong>{count("groq")}</strong>
+      ანგარიშები: Gemini <strong>{count("gemini")}</strong> · Groq <strong>{count("groq")}</strong> · OpenRouter <strong>{count("openrouter")}</strong>
       {keys.map((k) => {
         const [text, cls] = status(k);
         return (

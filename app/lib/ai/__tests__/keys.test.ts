@@ -65,20 +65,20 @@ test("limits: the 11 000-token inbox prompt skips Groq's 8 000-TPM models withou
   const req = { system: big, turns: [{ role: "user" as const, text: "We are 3 persons" }], schema, maxTokens: 1200, timeoutMs: 5000 };
   assert.ok(requestTokens(req) > 8000);
   assert.equal(fits("groq", "openai/gpt-oss-20b", req), false);
-  assert.equal(fits("groq", "meta-llama/llama-4-scout-17b-16e-instruct", req), true);
+  assert.equal(fits("groq", "big/model", req), true);
   const called: string[] = [];
   const groqFetch: FetchLike = async (_url, init) => {
     called.push(JSON.parse(String(init?.body)).model);
     return json({ choices: [{ message: { content: '{"reply":"Hi"}' } }], usage: {} });
   };
   const { result } = await generateWithFallback(
-    [createGroqProvider({ apiKey: "k", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "meta-llama/llama-4-scout-17b-16e-instruct"], fetchImpl: groqFetch })],
+    [createGroqProvider({ apiKey: "k", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "big/model"], fetchImpl: groqFetch })],
     ["groq"],
     req,
     { maxAttempts: 3, budgetMs: 10000 }
   );
-  assert.deepEqual(called, ["meta-llama/llama-4-scout-17b-16e-instruct"]);
-  assert.equal(result.model, "meta-llama/llama-4-scout-17b-16e-instruct");
+  assert.deepEqual(called, ["big/model"]);
+  assert.equal(result.model, "big/model");
 });
 
 test("limits: a 413 from an unknown model teaches its limit; the next request skips it", async () => {

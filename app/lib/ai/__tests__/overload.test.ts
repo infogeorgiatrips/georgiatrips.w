@@ -1,0 +1,169 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+
+import { generateWithFallback, resetResting, AllProvidersFailed } from "../fallback.ts";
+import { fits, requestTokens, resetLimits } from "../limits.ts";
+import { compactPrompt } from "../compact.ts";
+import { readConfig } from "../config.ts";
+import { parseJson } from "../schema.ts";
+import { route } from "../router.ts";
+import { createGroqProvider } from "../providers/groq.ts";
+import { createOpenRouterProvider } from "../providers/openrouter.ts";
+import { NO_REPLY } from "../schema.ts";
+import { ProviderError, type FailureKind, type FetchLike, type GenerateRequest, type Provider, type ProviderName } from "../types.ts";
+
+// 23 December 2026, 15:40: two Gemini models answered 503, the third timed
+// out, Groq's only model for the full prompt had been shut down, and the
+// customer got no answer.
+
+beforeEach(() => {
+  resetResting();
+  resetLimits();
+});
+
+const schema = { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] };
+const FULL = "Company brief. ".repeat(3000); // ~12 500 tokens
+const turns = [{ role: "user" as const, text: "How much is Gonio?" }];
+const big: GenerateRequest = { system: FULL, turns, schema, maxTokens: 1200, timeoutMs: 15000 };
+const withShort: GenerateRequest = { ...big, compact: { system: "SHORT", turns } };
+
+// A provider whose nth call of a model fails with the nth kind; "ok" answers.
+function fake(name: ProviderName, script: Record<string, (FailureKind | "ok")[]>, tick: (ms: number) => void = () => {}, ms = 0) {
+  const calls: { model: string; system: string; timeoutMs: number }[] = [];
+  const provider: Provider = {
+    name,
+    models: Object.keys(script),
+    configured: true,
+    async generate(model, req) {
+      const n = calls.filter((c) => c.model === model).length;
+      calls.push({ model, system: req.system, timeoutMs: req.timeoutMs });
+      const step = script[model][n] || script[model].at(-1)!;
+      tick(step === "timeout" ? req.timeoutMs : ms);
+      if (step !== "ok") throw new ProviderError(name, model, step, "x", { status: step === "unavailable" ? 503 : null });
+      return { out: NO_REPLY, json: { reply: "Hi" }, provider: name, model, usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: 1 };
+    },
+  };
+  return { provider, calls };
+}
+
+const clocked = () => {
+  let t = 1_000_000;
+  const waits: number[] = [];
+  return { now: () => t, tick: (ms: number) => void (t += ms), waits, wait: async (ms: number) => void (waits.push(ms), (t += ms)) };
+};
+
+test("overload: a 503 is asked once more after a pause, and then answers", async () => {
+  const c = clocked();
+  const g = fake("gemini", { lite: ["unavailable", "ok"], flash: ["unavailable"] }, c.tick);
+  const r = await generateWithFallback([g.provider], ["gemini"], big, { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 2500, now: c.now, wait: c.wait });
+  assert.deepEqual(g.calls.map((x) => x.model), ["lite", "flash", "lite"]);
+  assert.deepEqual(c.waits, [2500]);
+  assert.equal(r.attempts.at(-1)?.retry, true);
+  assert.equal(r.compact, false);
+});
+
+test("overload: only 503 is repeated, two models at most, never endlessly", async () => {
+  const c = clocked();
+  const g = fake("gemini", { a: ["unavailable"], b: ["unavailable"], c: ["unavailable"], d: ["rate_limit"], e: ["not_found"] }, c.tick);
+  await assert.rejects(
+    generateWithFallback([g.provider], ["gemini"], big, { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 2500, now: c.now, wait: c.wait }),
+    AllProvidersFailed
+  );
+  assert.deepEqual(g.calls.map((x) => x.model), ["a", "b", "c", "d", "e", "a", "b"]);
+});
+
+test("overload: without a pause set (website chat) nothing is repeated", async () => {
+  const g = fake("gemini", { a: ["unavailable", "ok"] });
+  await assert.rejects(generateWithFallback([g.provider], ["gemini"], big, { maxAttempts: 3, budgetMs: 25000 }), AllProvidersFailed);
+  assert.equal(g.calls.length, 1);
+});
+
+test("overload: the next customer, seconds later, still gets Gemini tried", async () => {
+  const c = clocked();
+  const g = fake("gemini", { a: ["unavailable", "unavailable", "ok"] }, c.tick);
+  const opts = { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 2500, now: c.now, wait: c.wait };
+  await assert.rejects(generateWithFallback([g.provider], ["gemini"], big, opts), AllProvidersFailed);
+  const r = await generateWithFallback([g.provider], ["gemini"], big, opts);
+  assert.equal(r.result.model, "a");
+  assert.deepEqual(c.waits, [2500]); // the second customer does not wait
+});
+
+test("the real failure: Gemini down and slow, Groq answers from the short prompt in time", async () => {
+  const c = clocked();
+  const gemini = fake("gemini", { lite: ["unavailable"], flash: ["timeout"], old: ["timeout"] }, c.tick);
+  const groq = fake("groq", { "openai/gpt-oss-120b": ["ok"] }, c.tick);
+  const r = await generateWithFallback([gemini.provider, groq.provider], ["gemini", "groq"], withShort, {
+    maxAttempts: 9,
+    budgetMs: 40000,
+    retryPauseMs: 2500,
+    keepForNextMs: 10000,
+    now: c.now,
+    wait: c.wait,
+  });
+  assert.equal(r.result.provider, "groq");
+  assert.equal(r.compact, true);
+  assert.equal(groq.calls[0].system, "SHORT");
+  assert.ok(gemini.calls.every((x) => x.system === FULL));
+  assert.ok(groq.calls[0].timeoutMs >= 9000, `only ${groq.calls[0].timeoutMs} ms left for Groq`);
+});
+
+test("short prompt: not used where the full one fits; Groq is skipped without one", async () => {
+  const router = fake("openrouter", { "google/gemma-4-31b-it:free": ["ok"] });
+  const r = await generateWithFallback([router.provider], ["openrouter"], withShort, { maxAttempts: 9, budgetMs: 40000 });
+  assert.equal(r.compact, false);
+  assert.equal(router.calls[0].system, FULL);
+  const groq = fake("groq", { "openai/gpt-oss-120b": ["ok"] });
+  await assert.rejects(generateWithFallback([groq.provider], ["groq"], big, { maxAttempts: 9, budgetMs: 40000 }), AllProvidersFailed);
+  assert.equal(groq.calls.length, 0);
+});
+
+test("short prompt: fits every Groq model even with long rules, notes and Georgian text", () => {
+  const georgian = "ბათუმიდან გონიოს ტური, ფასი მანქანაზე. ".repeat(200);
+  const short = compactPrompt(
+    {
+      channel: "WhatsApp",
+      today: "Wednesday, 23 December 2026",
+      language: "Georgian",
+      // ~6 000 characters are always there: company facts, tour names, transfer rules.
+      knowledge: (chars) => "Fixed price per vehicle. ".repeat(240) + "- Tour Gonio: ₾250 per vehicle. ".repeat(200).slice(0, chars),
+      instructions: Array.from({ length: 60 }, (_, i) => `წესი ${i}: ${georgian.slice(0, 100)}`).join("\n"),
+      chat: georgian.slice(0, 1200),
+    },
+    Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? ("assistant" as const) : ("user" as const), text: `${i} ${georgian.slice(0, 300)}` }))
+  );
+  assert.ok(short.turns.length <= 8);
+  assert.equal(short.turns[0].role, "user");
+  assert.match(short.turns.at(-2)!.text, /^28 /);
+  const req = { ...short, schema, maxTokens: 1200 };
+  for (const m of readConfig({}).groqModels) assert.ok(fits("groq", m, req), `${m}: ${requestTokens(req, "groq")}`);
+});
+
+test("router: OpenRouter comes after Gemini and Groq, before paid Claude", () => {
+  const d = route([{ role: "user", text: "Tour to Gonio?" }], { defaultProvider: "auto", fallbackEnabled: true, available: ["gemini", "groq", "openrouter", "claude"] });
+  assert.deepEqual(d.order, ["groq", "gemini", "openrouter", "claude"]);
+  assert.deepEqual(d.reserve, ["claude"]);
+});
+
+test("providers: OpenRouter's request, its errors inside a 200, Qwen without reasoning", async () => {
+  let sent: any;
+  const reply = (body: unknown): FetchLike => async (url, init) => {
+    sent = { url, auth: (init?.headers as Record<string, string>).Authorization, ...JSON.parse(String(init?.body)) };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const ok = { choices: [{ message: { content: 'Here it is: {"reply":"Hi"}' } }] };
+  const small = { system: "s", turns, schema, maxTokens: 100, timeoutMs: 5000 };
+  const r = await createOpenRouterProvider({ apiKey: "sk-or", models: ["m:free"], fetchImpl: reply(ok) }).generate("m:free", small);
+  assert.deepEqual(r.json, { reply: "Hi" });
+  assert.equal(r.provider, "openrouter");
+  assert.match(sent.url, /openrouter\.ai/);
+  assert.equal(sent.auth, "Bearer sk-or");
+  assert.deepEqual(sent.reasoning, { effort: "low" });
+
+  const down = createOpenRouterProvider({ apiKey: "k", models: ["m:free"], fetchImpl: reply({ error: { code: 503, message: "overloaded" } }) });
+  await assert.rejects(down.generate("m:free", small), (e: ProviderError) => e.kind === "unavailable" && e.status === 503);
+
+  await createGroqProvider({ apiKey: "k", models: ["qwen/qwen3.8-27b"], fetchImpl: reply(ok) }).generate("qwen/qwen3.8-27b", small);
+  assert.equal(sent.reasoning_effort, "none");
+  assert.equal(sent.response_format.type, "json_object");
+  assert.equal(parseJson("[1]"), null);
+});

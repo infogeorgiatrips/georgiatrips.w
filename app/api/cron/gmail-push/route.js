@@ -10,7 +10,8 @@ import { keyForAddress } from "../../../lib/server/gmailApi";
 // make the site spend Vercel time or AI requests. Under /api/cron/, which
 // proxy.js leaves alone (Pub/Sub's user agent is not a browser's).
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// Up to 24 s until the customer stops typing, then up to 40 s for the models.
+export const maxDuration = 120;
 
 const PUSH_ACCOUNT = process.env.GMAIL_PUSH_ACCOUNT || "gmail-push@georgiatripsge.iam.gserviceaccount.com";
 const CERTS = "https://www.googleapis.com/oauth2/v3/certs";

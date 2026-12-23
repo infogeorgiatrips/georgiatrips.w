@@ -468,7 +468,7 @@ async function summarize(mails) {
 export async function syncMail({ budgetMs = 45000, key } = {}) {
   const ready = await mailReady();
   if (!ready.gmail) throw new Error("Gmail არ არის დაკავშირებული.");
-  if (!ready.gemini) throw new Error("Vercel-ში არც GEMINI_API_KEY არის და არც GROQ_API_KEY.");
+  if (!ready.gemini) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   const keys = [];
   const ourAddresses = new Set();

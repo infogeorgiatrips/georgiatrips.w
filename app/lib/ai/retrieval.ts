@@ -120,7 +120,8 @@ export function buildIndex(chunks: Chunk[]): Index {
 export function retrieve(
   index: Index,
   queries: { text: string; weight: number }[],
-  { budgetChars = 7000, maxChunks = 14 }: { budgetChars?: number; maxChunks?: number } = {}
+  // `matchChars`: a budget for the matches alone, on top of the always chunks.
+  { budgetChars = 7000, maxChunks = 14, matchChars }: { budgetChars?: number; maxChunks?: number; matchChars?: number } = {}
 ): RetrievalResult {
   const weights = queryWeights(index, queries);
 
@@ -147,9 +148,10 @@ export function retrieve(
     picked.push(s);
     used += s.chunk.text.length + 1;
   }
+  const limit = matchChars == null ? budgetChars : used + matchChars;
   for (const s of relevant) {
     if (picked.length >= maxChunks + always.length) break;
-    if (used + s.chunk.text.length > budgetChars) continue;
+    if (used + s.chunk.text.length > limit) continue;
     picked.push(s);
     used += s.chunk.text.length + 1;
   }

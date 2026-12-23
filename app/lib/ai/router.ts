@@ -77,11 +77,12 @@ export function route(
   const latest = turns.filter((t) => t.role === "user").at(-1)?.text || "";
   const georgian = GEORGIAN.test(latest) || detectLanguage(latest).code === "ka";
   const free: ProviderName = complexity === "complex" || georgian ? "gemini" : "groq";
-  const freeOrder: ProviderName[] = [free, free === "gemini" ? "groq" : "gemini"];
+  // OpenRouter last: the fewest free requests a day (50).
+  const freeOrder: ProviderName[] = [free, free === "gemini" ? "groq" : "gemini", "openrouter"];
   const claudeFirst = claudeRole === "complex" && complexity === "complex";
 
   let order: ProviderName[];
-  if (defaultProvider !== "auto") order = [defaultProvider, ...(["gemini", "groq", "claude"] as ProviderName[]).filter((p) => p !== defaultProvider)];
+  if (defaultProvider !== "auto") order = [defaultProvider, ...(["gemini", "groq", "openrouter", "claude"] as ProviderName[]).filter((p) => p !== defaultProvider)];
   else if (claudeFirst) order = ["claude", ...freeOrder];
   else order = [...freeOrder, "claude"];
   order = order.filter((p) => available.includes(p) && (p !== "claude" || claudeRole !== "off"));

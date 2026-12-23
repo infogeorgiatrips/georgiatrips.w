@@ -159,13 +159,16 @@ test("config: model lists, bounds and defaults from env", () => {
   assert.equal(c.defaultProvider, "groq");
   assert.equal(c.enabled, false);
   assert.deepEqual(readConfig({}).groqModels, [
-    "openai/gpt-oss-20b",
-    "llama-3.3-70b-versatile",
     "openai/gpt-oss-120b",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
   ]);
+  // Retired names left in Vercel are dropped or replaced.
+  assert.deepEqual(readConfig({ GROQ_FALLBACK_MODELS: "meta-llama/llama-4-scout-17b-16e-instruct,x" }).groqModels, ["openai/gpt-oss-120b", "x"]);
+  assert.deepEqual(readConfig({ GEMINI_FALLBACK_MODELS: "gemini-3.5-flash,gemini-3.6-flash" }).geminiModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash"]);
+  assert.deepEqual(readConfig({ OPENROUTER_API_KEY: "sk-or-12345", OPENROUTER_API_KEY_2: "sk-or-67890" }).openrouterKeys, ["sk-or-12345", "sk-or-67890"]);
   assert.deepEqual(readConfig({ GROQ_MODEL: "a", GROQ_FALLBACK_MODELS: "b,a" }).groqModels, ["a", "b"]);
-  assert.deepEqual(readConfig({ GEMINI_MODEL: "KEY=VALUE" }).geminiModels, ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"]);
+  assert.deepEqual(readConfig({ GEMINI_MODEL: "KEY=VALUE" }).geminiModels, ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]);
 });
 
 // ── Providers (HTTP mocked) ──────────────────────────────────────────
@@ -187,6 +190,9 @@ test("gemini provider: request shape and usage", async () => {
   const r = await p.generate("gm", { ...req, turns: [{ role: "assistant", text: "x" }, { role: "user", text: "hi" }] });
   assert.match(sent.url, /models\/gm:generateContent$/);
   assert.equal(sent.body.contents[0].role, "user");
+  // 100 for the answer, the rest for thinking; Flash-Lite hardly thinks.
+  assert.equal(sent.body.generationConfig.maxOutputTokens, 1600);
+  await p.generate("gm-lite", req);
   assert.equal(sent.body.generationConfig.maxOutputTokens, 100);
   assert.equal(r.out.reply, "Hello");
   assert.deepEqual(r.usage, { inputTokens: 10, outputTokens: 5 });
