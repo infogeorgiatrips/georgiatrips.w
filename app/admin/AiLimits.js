@@ -11,9 +11,9 @@ import { inboxAction } from "./useInbox";
 export const formatClock = (ms) => new Date(ms).toLocaleString("ka-GE", { hour: "2-digit", minute: "2-digit" });
 
 const PROVIDERS = {
-  gemini: { name: "Gemini", role: "მთავარი: კლიენტებს პირველი პასუხობს" },
-  openrouter: { name: "OpenRouter", role: "სათადარიგო: სრული ინფორმაციით" },
-  groq: { name: "Groq", role: "სათადარიგო: მოკლე ინსტრუქციით" },
+  gemini: { name: "Gemini", role: "მთავარი (Google): კლიენტებს პირველი პასუხობს" },
+  openrouter: { name: "OpenRouter", role: "სათადარიგო: სხვადასხვა კომპანიის უფასო მოდელები" },
+  groq: { name: "Groq", role: "სათადარიგო (groq.com): მოკლე ინსტრუქციით" },
   claude: { name: "Claude", role: "ფასიანი: მხოლოდ თუ უფასოები ვერ პასუხობენ" },
 };
 
@@ -55,6 +55,26 @@ const HEADLINE = {
   spent: ["დღევანდელი ლიმიტი ამოიწურა", "კლიენტს ეგზავნება, რომ გუნდი მალე უპასუხებს. გთხოვთ, ნახოთ ჩატები."],
 };
 
+const SOURCE_STATUS = {
+  ok: (s) => `გამოიყენება (…${s.end})`,
+  empty: () => "ცარიელია",
+  invalid: () => "გასაღებს არ ჰგავს, ხელახლა ჩააკოპირეთ",
+  duplicate: (s) => (s.sameAs === s.name ? "ერთი და იგივე გასაღები ორჯერ წერია" : `იგივე გასაღებია, რაც ${s.sameAs}`),
+};
+const sourceText = (s) => `${s.name}: ${SOURCE_STATUS[s.status](s)}`;
+
+// Who answers the next customer: the best model on the first account that
+// still has it, then the next model (lib/ai/keys.ts).
+function nextUp({ providers }) {
+  for (const p of providers) {
+    for (const m of p.models) {
+      const k = p.accounts.find((a) => !refused(a) && a.models.some((x) => x.name === m.name && !x.spent));
+      if (k) return `${PROVIDERS[p.id].name}, ანგარიში ${k.index + 1}, ${shortName(m.name)}`;
+    }
+  }
+  return "";
+}
+
 function accountNote(k) {
   if (refused(k)) return "გასაღები არასწორია ან გაუქმებულია";
   if (k.lastStatus === 429 && k.models.some((m) => !m.spent)) return "წუთიერი ლიმიტი, მალე ისევ ჩაირთვება";
@@ -85,7 +105,7 @@ function Account({ account: k, check }) {
   );
 }
 
-function Provider({ provider: p, checks }) {
+function Provider({ provider: p, checks, problems }) {
   const info = PROVIDERS[p.id];
   const status = p.id === "claude" ? ["ჩართულია", "ok"] : !p.free ? [p.accounts.every(refused) ? "არ მუშაობს" : "ამოიწურა", "spent"] : p.free < p.total ? ["მუშაობს", "partial"] : ["თავისუფალია", "ok"];
   return (
@@ -102,6 +122,9 @@ function Provider({ provider: p, checks }) {
           ))}
         </ul>
       )}
+      {problems.map((s, i) => (
+        <span key={s.name + i} className="ail-note">{sourceText(s)}</span>
+      ))}
     </section>
   );
 }
@@ -114,7 +137,10 @@ export default function AiLimits({ usage, onRefresh }) {
     return () => clearInterval(timer);
   }, []);
 
-  const { providers, total, free, state } = summarize(usage);
+  const summary = summarize(usage);
+  const { providers, total, free, state } = summary;
+  const next = nextUp(summary);
+  const sources = usage.keySources || [];
   const [title, text] = HEADLINE[state];
   const runCheck = async () => {
     setCheck({ busy: true });
@@ -132,6 +158,7 @@ export default function AiLimits({ usage, onRefresh }) {
         <div>
           <strong>{title}</strong>
           <p>{text}</p>
+          {next && <p>შემდეგ პასუხს დაწერს: {next}</p>}
         </div>
       </div>
 
@@ -159,13 +186,13 @@ export default function AiLimits({ usage, onRefresh }) {
 
       <div className="ail-providers">
         {providers.map((p) => (
-          <Provider key={p.id} provider={p} checks={check?.list} />
+          <Provider key={p.id} provider={p} checks={check?.list} problems={sources.filter((s) => s.provider === p.id && s.status !== "ok")} />
         ))}
       </div>
       <p className="ail-legend">
         <span className="ail-slot" aria-hidden="true" /> თავისუფალია
         <span className="ail-slot is-spent" aria-hidden="true" /> ამოიწურა ან არ მუშაობს
-        <span>თითო ნიშანი ერთი მოდელია.</span>
+        <span>თითო ნიშანი ერთი მოდელია, პირველი საუკეთესოა.</span>
       </p>
 
       <div className="ail-actions">
@@ -196,6 +223,13 @@ export default function AiLimits({ usage, onRefresh }) {
             </tbody>
           </table>
         </div>
+        {sources.length > 0 && (
+          <ul className="ail-sources" aria-label="გასაღებები Vercel-ში">
+            {sources.map((s, i) => (
+              <li key={s.name + i}>{sourceText(s)}</li>
+            ))}
+          </ul>
+        )}
         {usage.lastError && (
           <p className="ail-error">
             ბოლო შეცდომა ({formatClock(usage.lastError.at)}, {usage.lastError.model}, {usage.lastError.status}): {usage.lastError.message}

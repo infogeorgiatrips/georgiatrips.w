@@ -165,10 +165,15 @@ test("config: model lists, bounds and defaults from env", () => {
   ]);
   // Retired names left in Vercel are dropped or replaced.
   assert.deepEqual(readConfig({ GROQ_FALLBACK_MODELS: "meta-llama/llama-4-scout-17b-16e-instruct,x" }).groqModels, ["openai/gpt-oss-120b", "x"]);
-  assert.deepEqual(readConfig({ GEMINI_FALLBACK_MODELS: "gemini-3.5-flash,gemini-3.6-flash" }).geminiModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash"]);
+  assert.deepEqual(readConfig({ GEMINI_FALLBACK_MODELS: "gemini-3.5-flash,gemini-3.6-flash" }).geminiModels, ["gemini-3.6-flash"]);
   assert.deepEqual(readConfig({ OPENROUTER_API_KEY: "sk-or-12345", OPENROUTER_API_KEY_2: "sk-or-67890" }).openrouterKeys, ["sk-or-12345", "sk-or-67890"]);
   assert.deepEqual(readConfig({ GROQ_MODEL: "a", GROQ_FALLBACK_MODELS: "b,a" }).groqModels, ["a", "b"]);
-  assert.deepEqual(readConfig({ GEMINI_MODEL: "KEY=VALUE" }).geminiModels, ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]);
+  const best = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  assert.deepEqual(readConfig({ GEMINI_MODEL: "KEY=VALUE" }).geminiModels, best);
+  // The best first, whatever the old Vercel variable names; Georgian too.
+  assert.deepEqual(readConfig({ GEMINI_MODEL: "gemini-3.5-flash-lite" }).geminiModels, best);
+  assert.deepEqual(readConfig({ GEMINI_MODEL: "gemini-5-new" }).geminiModels, ["gemini-5-new", ...best]);
+  assert.equal(readConfig({}).geminiGeorgianModel, "gemini-helium");
 });
 
 // ── Providers (HTTP mocked) ──────────────────────────────────────────

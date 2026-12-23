@@ -10,7 +10,8 @@ import { route } from "../router.ts";
 import { createGroqProvider } from "../providers/groq.ts";
 import { createOpenRouterProvider } from "../providers/openrouter.ts";
 import { NO_REPLY } from "../schema.ts";
-import { resetKeyRest, restSpent, withKeys } from "../keys.ts";
+import { keysFrom, keySources, resetKeyRest, restSpent, withKeys } from "../keys.ts";
+import { createGeminiProvider } from "../providers/gemini.ts";
 import { ProviderError, type FailureKind, type FetchLike, type GenerateRequest, type Provider, type ProviderName } from "../types.ts";
 
 // 23 December 2026, 15:40: two Gemini models answered 503, the third timed
@@ -178,4 +179,52 @@ test("keys: accounts known to be spent are passed over from the first request", 
   await withKeys("gemini", ["k0", "k1", "k2"], "b", ask);
   assert.deepEqual(used, ["k2", "k0"]);
   resetKeyRest();
+});
+
+test("keys: the best model on every account first, then the next model from account 1", async () => {
+  resetKeyRest();
+  const asked: string[] = [];
+  // Every daily quota is spent except the second model on account 2.
+  const fetchImpl: FetchLike = async (url, init) => {
+    const model = /models\/([^:]+):/.exec(url)![1];
+    const key = (init?.headers as Record<string, string>)["x-goog-api-key"];
+    asked.push(`${key}/${model}`);
+    if (key === "acc2" && model === "second") return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"reply":"Hi"}' }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "Quota exceeded: requests per day, limit: 20" } }), { status: 429 });
+  };
+  const gemini = createGeminiProvider({ apiKey: ["acc1", "acc2", "acc3"], models: ["best", "second", "third"], fetchImpl });
+  const ask = () => generateWithFallback([gemini], ["gemini"], { ...big, system: "s" }, { maxAttempts: 9, budgetMs: 40000 });
+  const r = await ask();
+  assert.deepEqual(asked, ["acc1/best", "acc2/best", "acc3/best", "acc1/second", "acc2/second"]);
+  assert.equal(r.result.model, "second");
+  // The next customer goes straight to the account that answered.
+  asked.length = 0;
+  await ask();
+  assert.deepEqual(asked, ["acc2/second"]);
+  resetKeyRest();
+});
+
+test("keys: found under any sensible name, and every unused one is explained", () => {
+  const env = {
+    GEMINI_API_KEY: "AQ.first-key-1111",
+    GEMINI_API_KEY2: "AIzaSecond2222",
+    GEMINI_KEY_3: ' "AIzaThird3333" ',
+    gemini_api_key_10: "AIzaTenth0000",
+    GEMINI_API_KEY_4: "AIzaSecond2222",
+    GEMINI_API_KEY_5: "",
+    GEMINI_API_KEY_6: "GEMINI_API_KEY_6=AIzaSixth6666",
+    GEMINI_API_KEYS: "AIzaList7777, AIzaList8888\nAIzaList9999",
+    GEMINI_MODEL: "gemini-3.5-flash-lite",
+    GEMINI_API_KEY_7: "https://aistudio.google.com/api-keys",
+    GROQ_API_KEY: "gsk_groq5555",
+  };
+  assert.deepEqual(keysFrom(env, "GEMINI").map((k) => k.slice(-4)), ["1111", "2222", "3333", "6666", "0000", "7777", "8888", "9999"]);
+  const bad = keySources(env, "GEMINI").filter((s) => s.status !== "ok");
+  assert.deepEqual(bad, [
+    { name: "GEMINI_API_KEY_4", status: "duplicate", sameAs: "GEMINI_API_KEY2" },
+    { name: "GEMINI_API_KEY_5", status: "empty" },
+    { name: "GEMINI_API_KEY_7", status: "invalid" },
+  ]);
+  assert.ok(!JSON.stringify(keySources(env, "GEMINI")).includes("AIzaSecond2222"));
+  assert.deepEqual(keysFrom(env, "GROQ"), ["gsk_groq5555"]);
 });

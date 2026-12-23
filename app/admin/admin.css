@@ -1489,6 +1489,8 @@
 .ail-test textarea { flex: 1; min-width: 0; resize: vertical; }
 .ail-result, .ail-error { padding: 0.7rem 0.9rem !important; border-radius: 10px; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; background: #eaf5f1; }
 .ail-error { background: #fbefd5; color: var(--ail-warn); }
+.ail-provider > .ail-note { display: block; margin-top: 0.35rem; }
+.ail-sources { list-style: none; margin: 0.5rem 0 !important; font-size: 0.8rem; color: var(--gt-muted); overflow-wrap: anywhere; }
 .ail-details summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
 .ail-table { overflow-x: auto; margin: 0.5rem 0; }
 .ail-table table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }

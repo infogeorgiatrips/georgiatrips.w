@@ -24,7 +24,7 @@ const ok = json.bind(null, { candidates: [{ content: { parts: [{ text: '{"reply"
 
 test("keys: every GEMINI_API_KEY* is read, broken placeholders are not", () => {
   const env = { GEMINI_API_KEY: "AIzaFirstKey12345", GEMINI_API_KEY_2: "AIzaSecondKey1234", GEMINI_API_KEYS: "AIzaThirdKey12345, KEY=VALUE", GROQ_API_KEY: "" };
-  assert.deepEqual(keysFrom(env, "GEMINI"), ["AIzaFirstKey12345", "AIzaThirdKey12345", "AIzaSecondKey1234"]);
+  assert.deepEqual(keysFrom(env, "GEMINI"), ["AIzaFirstKey12345", "AIzaSecondKey1234", "AIzaThirdKey12345"]);
   const c = readConfig(env);
   assert.equal(c.geminiKeys.length, 3);
   assert.equal(c.geminiKey, "AIzaFirstKey12345");

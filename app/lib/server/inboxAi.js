@@ -88,7 +88,7 @@ import { approvedExamples } from "./aiExamples";
 import { isTooLateToBook, tooLateMessage } from "../bookingLeadTime";
 import { aiReady, allModels, generateJson, keyEndings } from "../ai/json.ts";
 import { toJsonSchema } from "../ai/schema.ts";
-import { DAILY, restSpent } from "../ai/keys.ts";
+import { DAILY, keySources, restSpent } from "../ai/keys.ts";
 
 // Learning from the team's replies is paused until the transfer pricing
 // questionnaire is done; AI_LEARNING=1 in Vercel turns it back on.
@@ -217,6 +217,11 @@ function usageView(usage) {
       limit: usage?.limits?.[name] || null,
       exhausted: today && usage.exhausted?.[name] === true,
     })),
+    // The variables in Vercel the keys came from (names only), with the ones
+    // that could not be used.
+    keySources: ["gemini", "openrouter", "groq"].flatMap((provider) =>
+      keySources(process.env, provider.toUpperCase()).map((s) => ({ provider, ...s }))
+    ),
     // Every Gemini, Groq and OpenRouter account (API key) with today's requests.
     keys: Object.entries(keyEndings()).flatMap(([provider, ends]) =>
       ends.map((end, index) => {

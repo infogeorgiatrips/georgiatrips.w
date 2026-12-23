@@ -31,8 +31,8 @@ export interface AiConfig {
   groqModels: string[];
   openrouterModels: string[];
   geminiThinkingLevel: string;
-  // Tried first for messages in Georgian: the Flash model writes Georgian
-  // more correctly than Flash-Lite (its daily quota is smaller, so only then).
+  // Tried first for messages in Georgian (GEMINI_GEORGIAN_MODEL); normally the
+  // best model, which is first for every language.
   geminiGeorgianModel: string;
   // "auto": the router decides; "gemini" / "groq": that one always first.
   defaultProvider: "auto" | ProviderName;
@@ -58,6 +58,16 @@ const RETIRED: Record<string, string> = {
   "qwen/qwen3-32b": "",
   "gemini-3.5-flash": "gemini-3.6-flash",
 };
+
+// Google's free models, the most capable first (Google's own upgrade path,
+// December 2026: Hydrogen and 3.6 Flash → Helium; 3.1 Flash-Lite → 3.5). Each
+// is asked on every account before the next one gets a turn (keys.ts).
+const GEMINI_BEST_FIRST = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+
+// The order holds whatever the Vercel variables list first; a model it does
+// not know was added by the owner on purpose and goes before them.
+const bestFirst = (models: string[]) =>
+  [...new Set(models)].sort((a, b) => GEMINI_BEST_FIRST.indexOf(a) - GEMINI_BEST_FIRST.indexOf(b));
 
 const list = (value: string | undefined, fallback: string[]) => {
   const items = String(value || "")
@@ -91,12 +101,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     // On the free tier each one has a quota of its own, and one is often
     // overloaded (503) while another answers. gemini-3.8-flash is left out:
     // it is free only until 31 December 2026.
-    geminiModels: [
-      ...new Set([
-        ...list(env.GEMINI_MODEL, ["gemini-3.5-flash-lite"]),
-        ...list(env.GEMINI_FALLBACK_MODELS, ["gemini-helium", "gemini-3.6-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]),
-      ]),
-    ],
+    geminiModels: bestFirst([...list(env.GEMINI_MODEL, []), ...list(env.GEMINI_FALLBACK_MODELS, GEMINI_BEST_FIRST)]),
     // Free on Groq, each with its own daily quota (console.groq.com →
     // Settings → Limits). A model Groq has retired answers 404 and rests
     // for hours (fallback.ts), so a stale name costs one request.
@@ -109,7 +114,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     // Free on OpenRouter; both take long prompts and JSON mode.
     openrouterModels: list(env.OPENROUTER_MODELS, ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"]),
     geminiThinkingLevel: env.GEMINI_THINKING_LEVEL || "minimal",
-    geminiGeorgianModel: list(env.GEMINI_GEORGIAN_MODEL, ["gemini-3.6-flash"])[0],
+    geminiGeorgianModel: list(env.GEMINI_GEORGIAN_MODEL, GEMINI_BEST_FIRST)[0],
     defaultProvider: provider === "gemini" || provider === "groq" || provider === "openrouter" || provider === "claude" ? provider : "auto",
     fallbackEnabled: env.AI_FALLBACK_ENABLED !== "0" && env.AI_FALLBACK_ENABLED !== "false",
     timeoutMs: int(env.AI_TIMEOUT, 15000, 2000, 30000),

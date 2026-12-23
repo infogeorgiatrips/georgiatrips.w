@@ -5,16 +5,63 @@ import { ProviderError, type ProviderName } from "./types.ts";
 // one key hits its limit (429) or is refused (401/403), the same model is
 // asked again with the next key before the fallback moves to another model.
 //
+// So the best model is used on every account before any account goes on to
+// its next model: account 1 best, account 2 best ..., then account 1 second.
+//
 // Keys come from the environment: GEMINI_API_KEY, GEMINI_API_KEY_2,
-// GEMINI_API_KEY_3 ... or a comma-separated GEMINI_API_KEYS (the same for
+// GEMINI_API_KEY_3 ... or several in one variable, separated by commas or
+// spaces. The name is read generously (GEMINI_API_KEY2, GEMINI_KEY_3,
+// gemini_api_key_4), and the admin panel names every variable that was found
+// but not used, because a key ignored in silence looks like a bug (the same for
 // GROQ_ and OPENROUTER_). A key that failed rests for a while (per server instance).
 
-export function keysFrom(env: Record<string, string | undefined>, prefix: string): string[] {
-  const values = [env[`${prefix}_API_KEY`], ...String(env[`${prefix}_API_KEYS`] || "").split(",")];
-  for (let i = 2; i <= 9; i++) values.push(env[`${prefix}_API_KEY_${i}`]);
-  // A broken env import once left values like "KEY=VALUE": not a key.
-  return [...new Set(values.map((v) => String(v || "").trim()).filter((v) => v.length >= 8 && !/[=\s]/.test(v)))];
+export interface KeySource {
+  // The variable's name in Vercel; never its value.
+  name: string;
+  status: "ok" | "empty" | "invalid" | "duplicate";
+  // Last 4 characters of a key in use.
+  end?: string;
+  // The variable that already holds the same key.
+  sameAs?: string;
 }
+
+// Is this variable meant to hold a key of this provider?
+const isKeyName = (name: string, prefix: string) => {
+  const n = name.toUpperCase();
+  return n.startsWith(prefix) && /KEY|API/.test(n.slice(prefix.length)) && !/MODEL|URL/.test(n);
+};
+
+function readKeys(env: Record<string, string | undefined>, prefix: string): { keys: string[]; sources: KeySource[] } {
+  const main = `${prefix}_API_KEY`;
+  // GEMINI_API_KEY is account 1, then by number; names without one are last.
+  const place = (n: string) => (n === main ? 0 : Number(/\d+/.exec(n)?.[0] ?? Infinity));
+  const names = Object.keys(env)
+    .filter((n) => isKeyName(n, prefix))
+    .sort((a, b) => (place(a) === place(b) ? a.localeCompare(b) : place(a) - place(b)));
+  const owner = new Map<string, string>();
+  const sources: KeySource[] = [];
+  for (const name of names) {
+    const parts = String(env[name] || "").split(/[\s,;]+/).map((v) => v.replace(/^["']+|["']+$/g, "")).filter(Boolean);
+    if (!parts.length) sources.push({ name, status: "empty" });
+    for (const part of parts) {
+      // "GEMINI_API_KEY_2=AIza..." pasted whole into the value field.
+      const eq = part.indexOf("=");
+      const key = eq > 0 && isKeyName(part.slice(0, eq), prefix) ? part.slice(eq + 1) : part;
+      if (key.length < 8 || !/^[\w.-]+$/.test(key)) sources.push({ name, status: "invalid" });
+      else if (owner.has(key)) sources.push({ name, status: "duplicate", sameAs: owner.get(key) });
+      else {
+        owner.set(key, name);
+        sources.push({ name, status: "ok", end: key.slice(-4) });
+      }
+    }
+  }
+  return { keys: [...owner.keys()], sources };
+}
+
+export const keysFrom = (env: Record<string, string | undefined>, prefix: string): string[] => readKeys(env, prefix).keys;
+
+// Where the keys came from, for the admin panel.
+export const keySources = (env: Record<string, string | undefined>, prefix: string): KeySource[] => readKeys(env, prefix).sources;
 
 export const asKeys = (apiKey: string | string[] | undefined): string[] =>
   (Array.isArray(apiKey) ? apiKey : [apiKey]).map((k) => String(k || "").trim()).filter(Boolean);
