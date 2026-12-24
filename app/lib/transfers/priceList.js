@@ -12,8 +12,6 @@
  * No imports: the tests and both assistants load this file.
  */
 
-export const PRICE_LIST_VERSION = "seasonal-questionnaire-2026-12-21";
-
 // Places the assistant never prices itself (questionnaire B11, C06, A41).
 export const OPERATOR_ONLY_AREAS = ["Tusheti", "Omalo", "Pshavi", "Khevsureti", "Shatili"];
 export const NOT_SERVED_AREAS = ["Abkhazia", "Sokhumi", "Tskhinvali (South Ossetia)"];

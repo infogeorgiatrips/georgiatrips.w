@@ -75,7 +75,6 @@
 /* ---------- Sections: every second one is tinted ---------- */
 
 .landing-section { padding: var(--gt-section) max(var(--gt-gutter), calc((100% - var(--gt-container)) / 2 + var(--gt-gutter))); }
-.landing-section--mist,
 .landing-container > .landing-section:nth-of-type(odd) { background: var(--gt-mist); }
 .landing-section[id] { scroll-margin-top: var(--gt-header-h); }
 

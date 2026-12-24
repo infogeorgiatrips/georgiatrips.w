@@ -74,11 +74,29 @@ export function localizeArticle(article, lang) {
   };
 }
 
+// The big article in the middle of the list on /posts.
+export const BLOG_LIST_LEAD = "vardzia-day-trip-from-batumi";
+
+// Cards show the article's first photo, except where two articles would share it.
+const CARD_COVERS = {
+  "how-to-get-to-batumi": { src: "/adjara.jpg", width: 3840, height: 1795 },
+};
+
+// Which part of the photo stays in view when a card crops it (default: centre).
+const COVER_POSITIONS = {
+  "how-to-get-to-batumi": "93% 50%",
+  "best-time-to-visit-batumi": "72% 50%",
+  "batumi-first-time-guide": "70% 50%",
+  "gonio-kvariati-sarpi-coast": "30% 50%",
+  "vardzia-day-trip-from-batumi": "75% 50%",
+};
+
 /** Lightweight, serializable card data for every article, newest first. */
 export function articleCards(lang) {
   const ui = blogUi(lang);
   return ARTICLES.map((article) => {
     const a = localizeArticle(article, lang);
+    const cover = CARD_COVERS[a.slug] || a.cover;
     return {
       slug: a.slug,
       href: getLocalizedHref(articlePath(a.slug), lang),
@@ -87,7 +105,7 @@ export function articleCards(lang) {
       title: a.title,
       excerpt: a.excerpt,
       readLabel: ui.minRead(a.readMinutes),
-      cover: a.cover ? { src: a.cover.src, width: a.cover.width, height: a.cover.height, caption: a.cover.caption } : null,
+      cover: cover ? { src: cover.src, width: cover.width, height: cover.height, position: COVER_POSITIONS[a.slug] || "50% 50%" } : null,
     };
   });
 }

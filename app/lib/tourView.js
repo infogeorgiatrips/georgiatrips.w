@@ -104,6 +104,7 @@ export function toTourView(raw, lang = "en", places = [], badges = null) {
     region: regions[0] || "",
     regions,
     duration: translateDuration(tour.duration, lang),
+    startTime: typeof raw.startTime === "string" ? raw.startTime.trim() : "",
     isMultiDay: tour.type === "multiday",
     hasGroup: Boolean(groupPrice),
     hasPrivate: Boolean(privatePrice),
@@ -123,13 +124,4 @@ export function toTourView(raw, lang = "en", places = [], badges = null) {
 
 export function toTourViews(list, lang = "en", places = [], badges = null) {
   return (Array.isArray(list) ? list : []).map((raw) => toTourView(raw, lang, places, badges)).filter(Boolean);
-}
-
-/** Word-boundary excerpt, so cards don't repeat the full tour description. */
-export function excerpt(text, max = 150) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:—–-]+$/, "")}…`;
 }

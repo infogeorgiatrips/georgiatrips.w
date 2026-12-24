@@ -4,6 +4,7 @@ import { asLocalizedText } from "../../lib/toursFirestore";
 import { getCachedTours, serializeForClient } from "../../lib/server/cachedData";
 import { tourCardPayload } from "../../lib/server/clientPayload";
 import ToursCatalogClient from "../../components/tours/ToursCatalogClient";
+import { headerPhoto, routePhotos } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import { tourPath } from "../../lib/slugs";
 import "./tours.css";
@@ -89,7 +90,7 @@ export default async function ToursPage({ params }) {
         dangerouslySetInnerHTML={jsonLdHtml(jsonLd)}
       />
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>
-        <ToursCatalogClient initialTours={tours} />
+        <ToursCatalogClient heroImage={headerPhoto("tours")} routePhotos={routePhotos()} initialTours={tours} />
       </Suspense>
     </>
   );

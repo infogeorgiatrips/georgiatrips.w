@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import LandingShell from "../../components/site/LandingShell";
 import { HeroStage } from "../../components/PageHero";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import ReviewsSection, { visibleReviews } from "../../components/site/ReviewsSection";
 import { getCachedTours, getCachedPlaces, getCachedReviews } from "../../lib/server/cachedData";
 import { getTranslator } from "../../lib/i18n/translate";
@@ -263,7 +264,7 @@ export default async function AboutPage({ params }) {
   return (
     <LandingShell active="home" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/mestia.webp" />
+        <HeroStage image={headerPhoto("about")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

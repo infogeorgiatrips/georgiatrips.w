@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import LandingShell from "../../../components/site/LandingShell";
 import { HeroStage } from "../../../components/PageHero";
+import { headerPhoto } from "../../../lib/seasonPhotos";
 import RouteLinks from "../../../components/transfers/RouteLinks";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata, getLocalizedHref } from "../../../lib/siteConfig";
 import { whatsappHref } from "../../../lib/shared";
@@ -121,7 +122,7 @@ export default async function TransferRoutePage({ params }) {
   return (
     <LandingShell active="transfers" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/hero.webp" />
+        <HeroStage image={headerPhoto("transfers")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

@@ -18,8 +18,8 @@ const MANIFEST = path.join(__dirname, "../app/lib/localImageVariants.json");
 // Must match LOCAL_WIDTHS in app/lib/imageLoader.js.
 const WIDTHS = [256, 640, 1080, 1920];
 const SKIP = /^(favicon|apple-touch-icon|icon-|logo\.png)/;
-// Subfolders of /public whose photos also get variants (blog article photos).
-const NESTED = ["blog"];
+// Subfolders of /public whose photos also get variants (blog articles, winter headers).
+const NESTED = ["blog", "season"];
 const IMAGE = /\.(jpe?g|png|webp|avif)$/i;
 
 // Paths relative to /public, e.g. "hero.webp" or "blog/batumi-guide/1.webp".

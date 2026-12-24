@@ -77,7 +77,7 @@ export async function listPosts(userId = "", maxPosts = 50) {
       id: postDoc.id,
       category: data.category || "article",
       author: asText(data.authorName, "მომხმარებელი"),
-      avatar: data.authorPhoto || "/logo.webp",
+      avatar: data.authorPhoto || "",
       timeTag: data.createdAt?.toDate?.()?.toLocaleDateString("ka-GE") || "ახლახან",
       location: data.location ? "📍 " + asText(data.location) : "📍 საქართველო",
       title: asText(data.title, asText(data.text).slice(0, 80) || "ახალი პოსტი"),

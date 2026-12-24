@@ -1,0 +1,119 @@
+/* Trip planner on the homepage: the explanation on white, and a white chat
+   card standing on a gold band at the end side. */
+
+.gt-talk { position: relative; overflow: hidden; background: #fff; }
+.gt-talk::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 38%; background: var(--gt-gold); opacity: 0.84; }
+.gt-talk-grid { position: relative; display: grid; gap: clamp(1.75rem, 4vw, 2.5rem) clamp(2.25rem, 6vw, 5.6rem); }
+.gt-talk-grid > * { min-width: 0; }
+:is(:lang(ka), :lang(en), :lang(tr)) .gt-talk .gt-h2 { font-family: var(--font-noto-serif-georgian), serif; }
+main .gt-section.gt-talk .gt-talk-intro .gt-h2 { max-width: none; font-size: clamp(1.85rem, 3.2vw, 2.9rem); line-height: 1.25; text-wrap: balance; overflow-wrap: break-word; }
+.gt-talk-intro .gt-lead { max-width: 32rem; margin: 0.9rem 0 0; text-wrap: pretty; }
+
+.gt-talk-steps { margin: 0; padding: 0; list-style: none; counter-reset: talk; }
+.gt-talk-steps li { position: relative; padding-block-end: 1.6rem; padding-inline-start: 3.9rem; counter-increment: talk; }
+.gt-talk-steps li::before { content: counter(talk); position: absolute; inset-block-start: -0.25rem; inset-inline-start: 0; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--gt-gold); color: var(--gt-ink); font-weight: 750; }
+.gt-talk-steps li:not(:last-child)::after { content: ""; position: absolute; inset-block: 2.75rem 0.5rem; inset-inline-start: 1.2rem; width: 2px; background: var(--gt-line-strong); }
+.gt-talk-steps strong { display: block; font-size: 1.12rem; line-height: 1.4; }
+.gt-talk-steps p { margin: 0.15rem 0 0; line-height: 1.55; color: var(--gt-muted); text-wrap: pretty; }
+.gt-talk-call { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.55rem; margin: 0; padding-block-start: 0.9rem; border-block-start: 1px solid var(--gt-line-strong); }
+.gt-talk-call svg { color: var(--gt-primary); }
+.gt-talk-call a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1.1rem; font-weight: 750; color: inherit; white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- The chat card ---------- */
+
+.gt-chat { display: flex; flex-direction: column; border-radius: 24px; background: #fff; box-shadow: 0 40px 70px -34px rgba(8, 34, 62, 0.5), 0 2px 10px rgba(8, 34, 62, 0.09); }
+.gt-chat-head { display: flex; align-items: center; gap: 0.85rem; padding: 1.1rem 1.6rem; }
+.gt-chat-head strong { font-size: 1.12rem; }
+.gt-chat-logo { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--gt-primary-soft); }
+.gt-chat-logo img { width: 32px; height: 32px; object-fit: contain; }
+.gt-chat-count { margin-inline-start: auto; font-size: 0.95rem; color: var(--gt-muted); }
+.gt-chat-progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding-inline: 1.6rem; }
+.gt-chat-progress span { height: 4px; border-radius: 2px; background: var(--gt-line); transition: background-color 0.35s ease; }
+.gt-chat-progress span.is-done { background: var(--gt-primary); }
+
+.gt-chat-log { display: flex; flex: 1; flex-direction: column; gap: 1.05rem; padding: 1.5rem 1.6rem 1.4rem; }
+.gt-chat-turn { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.gt-chat-question { align-self: flex-start; max-width: 86%; margin: 0; padding: 0.7rem 1.1rem; border-start-start-radius: 6px; border-start-end-radius: 20px; border-end-end-radius: 20px; border-end-start-radius: 20px; background: var(--gt-mist, #edf3f7); line-height: 1.5; outline: none; }
+.gt-chat-question[data-current] { font-weight: 700; }
+.gt-chat-reply { display: flex; align-self: flex-end; align-items: center; justify-content: flex-end; gap: 0.75rem; max-width: 94%; }
+.gt-chat-reply p { margin: 0; padding: 0.7rem 1.1rem; border-start-start-radius: 20px; border-start-end-radius: 6px; border-end-end-radius: 20px; border-end-start-radius: 20px; background: #ffd27a; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.gt-chat-reply button { flex: none; min-height: 2.75rem; padding: 0 0.25rem; border: 0; background: none; color: var(--gt-muted); font: inherit; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gt-chat-reply button:hover { color: var(--gt-ink); }
+
+.gt-chat-choices,
+.gt-chat-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.gt-chat-choices button,
+.gt-chat-tags button { min-height: 2.75rem; padding: 0.5rem 1.1rem; border: 1.5px solid var(--gt-line-strong); border-radius: 22px; background: #fff; color: var(--gt-ink); font: inherit; font-size: 0.96rem; font-weight: 600; line-height: 1.35; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: border-color 0.18s ease, background-color 0.18s ease; }
+.gt-chat-choices strong { font-weight: 650; }
+.gt-chat-choices button:hover,
+.gt-chat-tags button:hover { border-color: var(--gt-gold); background: #fff6e2; }
+.gt-chat button[aria-pressed="true"] { border-color: #ffd27a; background: #ffd27a; }
+.gt-chat-choices--text { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.gt-chat-choices--text button { padding: 0.95rem 1.1rem; border-radius: 16px; }
+.gt-chat-choices--text strong { display: block; font-size: 1rem; font-weight: 700; line-height: 1.4; }
+.gt-chat-choices--text small { display: block; margin-block-start: 0.2rem; font-size: 0.9rem; font-weight: 400; line-height: 1.45; color: var(--gt-muted); }
+.gt-chat button[aria-pressed="true"] small { color: var(--gt-ink); }
+
+.gt-chat-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1.5px solid var(--gt-line); border-radius: 18px; }
+.gt-chat-date { min-width: 0; padding: 0.7rem 1.1rem 0.45rem; }
+.gt-chat-date + .gt-chat-date { border-inline-start: 1.5px solid var(--gt-line); }
+.gt-chat-date label { display: block; font-size: 0.92rem; color: var(--gt-muted); }
+.gt-chat-date .dp-trigger { min-height: 2.75rem; padding: 0; border: 0; border-radius: 6px; background: none; font-weight: 700; }
+.gt-chat-date .dp-trigger-value--placeholder { color: var(--gt-ink); font-size: 0.95rem; font-weight: 700; }
+.gt-chat-people { display: flex; grid-column: 1 / -1; align-items: center; gap: 0.35rem; padding: 0.6rem 1.1rem; border-block-start: 1.5px solid var(--gt-line); font-weight: 650; }
+.gt-chat-people > span { margin-inline-end: auto; }
+.gt-chat-people button { width: 2.75rem; height: 2.75rem; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--gt-primary-soft); color: var(--gt-ink); font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.gt-chat-people button:disabled { opacity: 0.45; cursor: not-allowed; }
+.gt-chat-people output { min-width: 2.2rem; font-size: 1.15rem; font-weight: 750; text-align: center; }
+
+.gt-chat .gt-field { margin-block-start: 0.35rem; }
+.gt-chat .gt-field textarea { min-height: 4.6rem; }
+
+.gt-chat-foot { display: flex; align-items: center; gap: 0.9rem 1.25rem; padding: 1rem 1.6rem 1.25rem; border-block-start: 1.5px solid var(--gt-line); }
+.gt-chat-foot p { flex: 1; margin: 0; font-size: 0.92rem; line-height: 1.5; color: var(--gt-muted); text-wrap: pretty; }
+.gt-chat-foot .gt-btn { min-height: 3.25rem; border-radius: 26px; }
+/* The long WhatsApp button takes its own row. */
+.gt-chat-foot:has(.gt-btn--wa) { flex-direction: column-reverse; align-items: stretch; }
+.gt-chat-foot:has(.gt-btn--wa) p { text-align: center; }
+.gt-chat-next { flex: none; background: var(--gt-ink); color: #fff; }
+.gt-chat-next:hover { background: var(--gt-primary); color: #fff; }
+
+.gt-chat button:focus-visible { outline: 3px solid var(--gt-primary); outline-offset: 2px; }
+
+@media (min-width: 60rem) {
+  .gt-talk-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 38rem); grid-template-rows: auto 1fr; align-items: start; }
+  .gt-talk-chat { grid-area: 1 / 2 / 3; }
+  .gt-talk-intro { padding-block-start: 1.5rem; }
+  /* The card keeps its height while the first questions come in. */
+  .gt-chat { min-height: 41rem; }
+}
+
+@media (max-width: 59.99rem) {
+  /* The gold band belongs to the card: it grows with it and ends before the steps. */
+  .gt-talk::before { content: none; }
+  .gt-talk-chat { position: relative; isolation: isolate; padding-block-end: 2.5rem; }
+  .gt-talk-chat::before { content: ""; position: absolute; z-index: -1; inset-block: 6rem 0; inset-inline: -100vw; background: var(--gt-gold); opacity: 0.84; }
+}
+
+@media (max-width: 40rem) {
+  .gt-talk-chat { margin-inline: -0.4rem; }
+  .gt-chat { border-radius: 20px; }
+  .gt-chat-head { padding: 0.9rem 1.1rem; }
+  .gt-chat-progress { padding-inline: 1.1rem; }
+  .gt-chat-log { padding: 1.25rem 1rem 1.1rem; }
+  .gt-chat-foot { flex-direction: column-reverse; align-items: stretch; padding: 1rem; }
+  .gt-chat-foot p { text-align: center; }
+  .gt-chat-foot .gt-btn { width: 100%; padding-inline: 0.75rem; }
+}
+
+@media (max-width: 26rem) {
+  .gt-chat-choices--text { grid-template-columns: minmax(0, 1fr); }
+  .gt-chat-choices--text button { padding-block: 0.7rem; }
+  .gt-chat-when { grid-template-columns: minmax(0, 1fr); }
+  .gt-chat-date + .gt-chat-date { border-block-start: 1.5px solid var(--gt-line); border-inline-start: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gt-chat-turn:last-child { animation: gt-chat-in 0.3s var(--gt-ease-out) both; }
+  @keyframes gt-chat-in { from { opacity: 0; transform: translateY(8px); } }
+}

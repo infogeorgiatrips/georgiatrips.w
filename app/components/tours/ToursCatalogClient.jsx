@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Navbar from "../Navbar";
 import Footer from "../Footer";
-import PageHero from "../PageHero";
 import DatePicker from "../DatePicker";
-import TourGrid, { HelpCard } from "../site/TourGrid";
+import TourRows from "./TourRows";
+import CustomRoute from "./CustomRoute";
 import { GEORGIA_REGIONS, formatRegionName } from "../../lib/placesMeta";
 import { getTourRegions, isMultiDayTour, matchesMultiLang } from "../../lib/toursShared";
 import { toTourView, formatTourDate } from "../../lib/tourView";
@@ -14,9 +15,8 @@ import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { getLocalizedHref } from "../../lib/siteConfig";
 import { whatsappHref } from "../../lib/shared";
 import {
-  ChevronDownIcon, ClockIcon, CloseIcon, FilterIcon, LocationIcon, RouteIcon, SearchIcon, UsersIcon, WhatsAppIcon,
+  ArrowRightIcon, ChevronDownIcon, CloseIcon, RouteIcon, SearchIcon, WhatsAppIcon,
 } from "../Icons";
-import "../../styles/tour-card.css";
 
 const PAGE_SIZE = 12;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,7 +41,7 @@ function readParams() {
   };
 }
 
-export default function ToursCatalogClient({ initialTours = [] }) {
+export default function ToursCatalogClient({ initialTours = [], heroImage, routePhotos = [] }) {
   const { t, lang } = useLanguage();
   const [initial] = useState(readParams);
 
@@ -51,17 +51,6 @@ export default function ToursCatalogClient({ initialTours = [] }) {
   const [type, setType] = useState(initial.type);
   const [query, setQuery] = useState(initial.query);
   const [page, setPage] = useState(1);
-  const [sheetOpen, setSheetOpen] = useState(false);
-
-  const helpCard = {
-    id: "catalog-help-title",
-    headingLevel: 2,
-    title: t("homepage.customTitle"),
-    text: t("homepage.customText"),
-    ctaLabel: t("homepage.customCta"),
-    planHref: getLocalizedHref("/#plan", lang),
-    waHref: whatsappHref(t("site.generalWa")),
-  };
 
   const entries = useMemo(
     () =>
@@ -169,23 +158,6 @@ export default function ToursCatalogClient({ initialTours = [] }) {
     setPage(1);
   }, [region, date, format, type, query]);
 
-  const closeSheet = useCallback(() => setSheetOpen(false), []);
-
-  useEffect(() => {
-    if (!sheetOpen) return undefined;
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    const onKey = (event) => {
-      if (event.key === "Escape" && !document.querySelector(".dp-popover")) closeSheet();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      root.style.overflow = previous;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [sheetOpen, closeSheet]);
-
   const resetFilters = () => {
     setRegion("all");
     setDate("");
@@ -194,8 +166,6 @@ export default function ToursCatalogClient({ initialTours = [] }) {
     setQuery("");
   };
 
-  const activeCount = [region !== "all", Boolean(date), format !== "all", type !== "all"].filter(Boolean).length;
-  const hasFilters = activeCount > 0 || Boolean(query.trim());
   const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const visible = results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const regionWithoutTours = region !== "all" && !regionCounts.has(region);
@@ -208,16 +178,16 @@ export default function ToursCatalogClient({ initialTours = [] }) {
     type !== "all" && { key: "type", label: t(type === "oneday" ? "toursPage.oneDay" : "toursPage.multiDay"), clear: () => setType("all") },
   ].filter(Boolean);
 
-  const selectField = (id, label, value, onChange, icon, children) => (
+  const showResults = () =>
+    document.getElementById("catalog-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const selectField = (id, label, value, onChange, children) => (
     <div className="gt-filter">
-      <label htmlFor={id} className="gt-filter-label">{label}</label>
-      <div className="gt-filter-control">
-        {icon}
-        <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-          {children}
-        </select>
-        <ChevronDownIcon size={14} className="gt-filter-caret" />
-      </div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+      <ChevronDownIcon size={16} />
     </div>
   );
 
@@ -225,117 +195,102 @@ export default function ToursCatalogClient({ initialTours = [] }) {
     <>
       <Navbar active="tours" />
       <main>
-        <PageHero compact title={t("toursPage.title")} subtitle={t("toursPage.subtitle")} image="/gudauri.webp" />
+        {/* 1. The horizon: one wide photo, the title on it, the search across its lower edge */}
+        <header className="gt-horizon">
+          <div className="gt-horizon-photo">
+            <Image src={heroImage} alt="" fill sizes="(max-width: 767px) 48rem, 100vw" quality={75} loading="eager" fetchPriority="high" />
+          </div>
+          <div className="gt-container gt-horizon-copy">
+            <h1>{t("toursPage.title")}</h1>
+            <p>{t("toursPage.subtitle")}</p>
+          </div>
+        </header>
 
         <section className="gt-catalog" aria-labelledby="catalog-results">
           <div className="gt-container">
-            <div className={`gt-filterbar${showTypeFilter ? " has-type" : ""}`} role="search" aria-label={t("toursPage.filterTitle")}>
+            <form
+              className={`gt-filterbar${showTypeFilter ? " has-type" : ""}`}
+              role="search"
+              aria-label={t("toursPage.filterTitle")}
+              onSubmit={(e) => { e.preventDefault(); showResults(); }}
+            >
               <div className="gt-filter gt-filter--search">
-                <label htmlFor="tf-search" className="gt-filter-label">{t("toursPage.searchLabel")}</label>
-                <div className="gt-filter-control">
-                  <SearchIcon size={17} />
-                  <input
-                    id="tf-search"
-                    type="search"
-                    value={query}
-                    placeholder={t("toursPage.searchPlaceholder")}
-                    onChange={(e) => setQuery(e.target.value)}
-                    enterKeyHint="search"
-                  />
-                </div>
+                <label htmlFor="tf-search">{t("toursPage.searchLabel")}</label>
+                <input
+                  id="tf-search"
+                  type="search"
+                  value={query}
+                  placeholder={t("toursPage.searchPlaceholder")}
+                  onChange={(e) => setQuery(e.target.value)}
+                  enterKeyHint="search"
+                />
+                <SearchIcon size={20} />
               </div>
 
-              <button
-                type="button"
-                className="gt-filter-toggle"
-                aria-expanded={sheetOpen}
-                aria-controls="tf-sheet"
-                onClick={() => setSheetOpen(true)}
-              >
-                <FilterIcon size={17} />
-                <span>{t("toursPage.filters")}</span>
-                {activeCount > 0 && <span className="gt-filter-count">{activeCount}</span>}
-              </button>
-
-              {sheetOpen && <div className="gt-filter-backdrop" aria-hidden="true" onClick={closeSheet} />}
-
-              <div
-                id="tf-sheet"
-                className={`gt-filter-sheet${sheetOpen ? " is-open" : ""}`}
-                role={sheetOpen ? "dialog" : undefined}
-                aria-modal={sheetOpen ? "true" : undefined}
-                aria-label={sheetOpen ? t("toursPage.filterTitle") : undefined}
-              >
-                <div className="gt-filter-sheet-head">
-                  <strong>{t("toursPage.filterTitle")}</strong>
-                  <button type="button" className="gt-icon-btn" onClick={closeSheet} aria-label={t("common.close")}>
-                    <CloseIcon size={22} />
-                  </button>
-                </div>
-
-                {selectField("tf-region", t("toursPage.regionLabel"), region, setRegion, <LocationIcon size={17} />, (
-                  <>
-                    <option value="all">{t("hero.allRegions")}</option>
-                    {regionsWithTours.length > 0 && (
-                      <optgroup label={t("toursPage.regionsWithTours")}>
-                        {regionsWithTours.map((r) => (
-                          <option key={r} value={r}>{`${formatRegionName(r, lang)} (${regionCounts.get(r)})`}</option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label={t("toursPage.otherRegions")}>
-                      {otherRegions.map((r) => (
-                        <option key={r} value={r}>{formatRegionName(r, lang)}</option>
+              {selectField("tf-region", t("toursPage.regionLabel"), region, setRegion, (
+                <>
+                  <option value="all">{t("hero.allRegions")}</option>
+                  {regionsWithTours.length > 0 && (
+                    <optgroup label={t("toursPage.regionsWithTours")}>
+                      {regionsWithTours.map((r) => (
+                        <option key={r} value={r}>{`${formatRegionName(r, lang)} (${regionCounts.get(r)})`}</option>
                       ))}
                     </optgroup>
-                  </>
-                ))}
+                  )}
+                  <optgroup label={t("toursPage.otherRegions")}>
+                    {otherRegions.map((r) => (
+                      <option key={r} value={r}>{formatRegionName(r, lang)}</option>
+                    ))}
+                  </optgroup>
+                </>
+              ))}
 
-                <div className="gt-filter">
-                  <label htmlFor="tf-date" className="gt-filter-label">{t("toursPage.dateLabel")}</label>
-                  <DatePicker
-                    id="tf-date"
-                    value={date}
-                    onChange={setDate}
-                    placeholder={t("datePicker.selectDate")}
-                    highlightDates={calendarGroupDates}
-                    highlightLabel={t("datePicker.groupDeparture")}
-                    anyDayLabel={t("datePicker.anyDay")}
-                    variant="filter"
-                  />
-                </div>
-
-                {selectField("tf-format", t("toursPage.formatLabel"), format, setFormat, <UsersIcon size={17} />, (
-                  <>
-                    <option value="all">{t("toursPage.allFormats")}</option>
-                    <option value="group">{t("toursPage.group")}</option>
-                    <option value="individual">{t("toursPage.individual")}</option>
-                  </>
-                ))}
-
-                {showTypeFilter && selectField("tf-type", t("toursPage.typeLabel"), type, setType, <ClockIcon size={17} />, (
-                  <>
-                    <option value="all">{t("toursPage.allTypes")}</option>
-                    <option value="oneday">{t("toursPage.oneDay")}</option>
-                    <option value="multiday">{t("toursPage.multiDay")}</option>
-                  </>
-                ))}
-
-                <div className="gt-filter-sheet-foot">
-                  <button type="button" className="gt-btn gt-btn--outline" onClick={resetFilters} disabled={!hasFilters}>
-                    {t("toursPage.reset")}
-                  </button>
-                  <button type="button" className="gt-btn gt-btn--navy" onClick={closeSheet}>
-                    {interpolate(t("toursPage.showResults"), { count: results.length })}
-                  </button>
-                </div>
+              <div className="gt-filter gt-filter--date">
+                <label htmlFor="tf-date">{t("toursPage.dateLabel")}</label>
+                <DatePicker
+                  id="tf-date"
+                  value={date}
+                  onChange={setDate}
+                  placeholder={t("datePicker.selectDate")}
+                  highlightDates={calendarGroupDates}
+                  highlightLabel={t("datePicker.groupDeparture")}
+                  anyDayLabel={t("datePicker.anyDay")}
+                  variant="filter"
+                />
               </div>
-            </div>
+
+              {selectField("tf-format", t("toursPage.formatLabel"), format, setFormat, (
+                <>
+                  <option value="all">{t("toursPage.allFormats")}</option>
+                  <option value="group">{t("toursPage.group")}</option>
+                  <option value="individual">{t("toursPage.individual")}</option>
+                </>
+              ))}
+
+              {showTypeFilter && selectField("tf-type", t("toursPage.typeLabel"), type, setType, (
+                <>
+                  <option value="all">{t("toursPage.allTypes")}</option>
+                  <option value="oneday">{t("toursPage.oneDay")}</option>
+                  <option value="multiday">{t("toursPage.multiDay")}</option>
+                </>
+              ))}
+
+              <button type="submit" className="gt-filter-go">
+                {interpolate(t("toursPage.seeTours"), { count: results.length })}
+                <ArrowRightIcon size={20} />
+              </button>
+            </form>
 
             <div className="gt-results-head">
               <h2 id="catalog-results" className="gt-results-count" aria-live="polite">
                 {interpolate(t("toursPage.resultsCount"), { count: results.length })}
               </h2>
+              {activeChips.length === 0 && !query.trim() && (
+                <ul className="gt-results-perks">
+                  <li>{t("trust.t4Title")}</li>
+                  <li>{t("tourDetail.trustCancel")}</li>
+                </ul>
+              )}
               {(activeChips.length > 0 || query.trim()) && (
                 <ul className="gt-active-chips">
                   {activeChips.map((chip) => (
@@ -354,11 +309,11 @@ export default function ToursCatalogClient({ initialTours = [] }) {
             </div>
 
             {visible.length > 0 ? (
-              <TourGrid
+              <TourRows
                 items={visible.map((entry, index) => ({ tour: entry.view, eager: page === 1 && index < 3, dateMatch: entry.dateMatch }))}
+                lead={page === 1}
                 lang={lang}
                 t={t}
-                help={helpCard}
               />
             ) : (
               <div className="gt-empty">
@@ -391,7 +346,7 @@ export default function ToursCatalogClient({ initialTours = [] }) {
                     aria-current={n === page ? "page" : undefined}
                     onClick={() => {
                       setPage(n);
-                      document.getElementById("catalog-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      showResults();
                     }}
                   >
                     {n}
@@ -399,11 +354,16 @@ export default function ToursCatalogClient({ initialTours = [] }) {
                 ))}
               </nav>
             )}
-
-            {/* With results the plan card sits inside the grid; with none it follows the empty state. */}
-            {visible.length === 0 && <HelpCard {...helpCard} className="gt-help-card--standalone" />}
           </div>
         </section>
+
+        <CustomRoute
+          photos={routePhotos}
+          lang={lang}
+          t={t}
+          planHref={getLocalizedHref("/#plan", lang)}
+          waHref={whatsappHref(t("site.generalWa"))}
+        />
       </main>
       <Footer />
     </>

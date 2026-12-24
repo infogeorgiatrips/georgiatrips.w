@@ -4,6 +4,7 @@ import LandingShell from "../../components/site/LandingShell";
 import { LocationIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "../../components/Icons";
 import { TelegramGlyph } from "../../components/SocialIcons";
 import { HeroStage } from "../../components/PageHero";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import { getTranslator } from "../../lib/i18n/translate";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata, getLocalizedHref } from "../../lib/siteConfig";
 import {
@@ -194,7 +195,7 @@ export default async function ContactPage({ params }) {
   return (
     <LandingShell active="home" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/adjara.jpg" />
+        <HeroStage image={headerPhoto("batumi")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

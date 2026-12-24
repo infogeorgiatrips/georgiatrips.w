@@ -14,7 +14,6 @@ export function whatsappHref(message = "") {
 // Single public mailbox. The dictionaries' footer.email and the site JSON-LD
 // used to disagree; both now read from here.
 export const EMAIL = "infogeorgiatrips@gmail.com";
-export const ADDRESS_KA = "ბათუმი, ქუთაისის 27";
 export const TELEGRAM_HANDLE = "+995504220020";
 export const TELEGRAM_LINK = `https://t.me/${TELEGRAM_HANDLE}`;
 export const INSTAGRAM_HANDLE = "batumi_vip_travel";

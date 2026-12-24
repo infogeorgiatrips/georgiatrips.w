@@ -334,5 +334,51 @@
     256,
     640,
     1080
+  ],
+  "/season/winter-batumi.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/season/winter-svaneti.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/season/winter-ushguli.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/season/winter-kazbegi.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/season/winter-adjara.webp": [
+    256,
+    640,
+    1080
+  ],
+  "/season/winter-gudauri.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/season/winter-house.webp": [
+    256,
+    640,
+    1080,
+    1920
+  ],
+  "/season/winter-tbilisi.webp": [
+    256,
+    640,
+    1080,
+    1920
   ]
 }

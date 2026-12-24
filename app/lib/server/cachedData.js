@@ -71,7 +71,9 @@ export function serializeForClient(data) {
 
 // New deployment, new cache entries: a deploy re-reads Firestore once instead
 // of reusing data an earlier deployment cached without a time limit.
-const DEPLOY_KEY = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "local";
+const DEPLOY_KEY = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID ||
+  // Sample content must not stay cached once the credentials are added.
+  (process.env.FIREBASE_ADMIN_PRIVATE_KEY ? "local" : "local-samples-5");
 
 // Errors are thrown, never cached: with no timed refresh, an empty list stored
 // after one failed Firestore read would stay on the site until the next save.

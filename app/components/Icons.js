@@ -49,14 +49,6 @@ export function UsersIcon({ size = 16, className = "", strokeWidth = 2, color = 
   );
 }
 
-export function FilterIcon({ size = 16, className = "", strokeWidth = 2, color = "currentColor", style }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden="true">
-      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-    </svg>
-  );
-}
-
 export function StarIcon({ size = 16, className = "", color = "#f59e0b", fill = "#f59e0b", style }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden="true">

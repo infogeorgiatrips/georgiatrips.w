@@ -1,13 +1,11 @@
 import React from "react";
 import { jsonLdHtml } from "../../lib/jsonLd";
 import Navbar from "../../components/Navbar";
-import PageHero from "../../components/PageHero";
 import Footer from "../../components/Footer";
-import BlogCard from "../../components/blog/BlogCard";
 import BlogFilter from "../../components/blog/BlogFilter";
 import PostsCatalogClient from "../../components/posts/PostsCatalogClient";
 import { getCachedPosts } from "../../lib/server/cachedData";
-import { BLOG_CATEGORIES, articleCards, blogCardLabels } from "../../lib/blog";
+import { BLOG_CATEGORIES, BLOG_LIST_LEAD, articleCards, blogCardLabels } from "../../lib/blog";
 import { blogUi } from "../../lib/blog/ui";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import "./posts.css";
@@ -27,7 +25,6 @@ export default async function PostsPage({ params }) {
   const ui = blogUi(lang);
   const labels = blogCardLabels(lang);
   const cards = articleCards(lang);
-  const [featured, ...rest] = cards;
   const posts = await getCachedPosts();
 
   const pageUrl = `${SITE_URL}/${lang}/posts`;
@@ -67,20 +64,15 @@ export default async function PostsPage({ params }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <Navbar active="posts" />
       <main className="blog-page">
-        <PageHero title={ui.hubTitle} subtitle={ui.hubSubtitle} image="/mestia.webp" alt="" />
-
-        {featured && (
-          <section className="blog-wrap blog-featured" aria-label={ui.featured}>
-            <BlogCard card={featured} labels={labels} featured eager headingLevel={2} />
-          </section>
-        )}
-
-        {rest.length > 0 && (
+        {cards.length > 0 && (
           <section className="blog-wrap blog-list" aria-labelledby="blog-list-title">
-            <header className="blog-section-head">
-              <h2 id="blog-list-title">{ui.latest}</h2>
-            </header>
-            <BlogFilter cards={rest} categories={BLOG_CATEGORIES} labels={labels} />
+            <BlogFilter
+              title={ui.latest}
+              cards={cards}
+              leadSlug={BLOG_LIST_LEAD}
+              categories={BLOG_CATEGORIES}
+              labels={labels}
+            />
           </section>
         )}
 

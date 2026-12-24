@@ -269,17 +269,6 @@
   overflow: visible !important;
 }
 
-/* ─── Navbar coupon pill ─────────────────────────────────── */
-.nav-coupon-pill {
-  background: #ffae14;
-  color: #0c2740;
-  font-size: 0.68rem;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 10px;
-  letter-spacing: 0.4px;
-}
-
 /* ─── Shared keyframes ───────────────────────────────────── */
 @keyframes gtSlideInUp {
   from { opacity: 0; transform: translateY(40px) scale(0.95); }
@@ -403,12 +392,7 @@
 }
 
 /* Light cards, sidebars & dark tags */
-.tb-price-tag .gt-price-old,
-.tb-card .gt-price-old,
-.tdp-sidebar-box .gt-price-old,
 .tour-card .gt-price-old,
-.tier-card .gt-price-old,
-.pop-fc-price-item .gt-price-old,
 .gt-price-box.variant-hero .gt-price-old {
   color: #94a3b8 !important;
   text-decoration-color: #d88a00;
@@ -459,7 +443,6 @@
 .gt-price-box.variant-hero .gt-price-current {
   color: var(--gt-primary, #1767ae);
 }
-
 
 /* ---------- /coupons page ---------- */
 

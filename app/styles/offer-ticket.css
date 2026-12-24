@@ -1,0 +1,159 @@
+/* Hot offers on the homepage: travel tickets (HotOffers.jsx, OfferTicket.jsx). */
+
+:is(:lang(ka), :lang(en), :lang(tr)) .gt-hot-section .gt-h2,
+:is(:lang(ka), :lang(en), :lang(tr)) .gt-offer-title { font-family: var(--font-noto-serif-georgian), serif; }
+
+.gt-hot-section .gt-section-head { margin-block-end: clamp(1.6rem, 2.8vw, 2.4rem); }
+.gt-hot-section .gt-lead { margin: 0.7rem 0 0; }
+
+/* Never leaves an empty cell beside a lone ticket: 1 = full width, 2 = halves,
+   4 = 2 x 2, 5 = 2 on top + 3 below, 3 / 6 = thirds. */
+.gt-hot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.25rem, 2.2vw, 1.75rem);
+}
+
+.gt-hot-cell { container: gt-hot-cell / inline-size; min-width: 0; }
+
+@container gt-tours (min-width: 40rem) {
+  .gt-hot-grid:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container gt-tours (min-width: 40rem) and (max-width: 59.99rem) {
+  .gt-hot-grid[data-odd] > .gt-hot-cell:first-child { grid-column: 1 / -1; }
+}
+
+@container gt-tours (min-width: 60rem) {
+  .gt-hot-grid:not([data-count="1"]) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .gt-hot-grid:not([data-count="1"]) > .gt-hot-cell { grid-column: span 2; }
+  .gt-hot-grid[data-count="2"] > .gt-hot-cell,
+  .gt-hot-grid[data-count="4"] > .gt-hot-cell,
+  .gt-hot-grid[data-count="5"] > .gt-hot-cell:nth-child(-n + 2) { grid-column: span 3; }
+}
+
+/* ---------- Ticket: narrow (phones, several offers in a row) ---------- */
+
+.gt-offer {
+  --notch: 12px;
+  --r: 18px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: var(--gt-ink);
+  filter: drop-shadow(0 16px 18px rgba(6, 44, 82, 0.16));
+}
+
+/* Two half-circles are cut out where the white part meets the stub. */
+.gt-offer-main,
+.gt-offer-stub {
+  -webkit-mask: radial-gradient(circle var(--notch) at 0 var(--edge), #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% var(--edge), #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle var(--notch) at 0 var(--edge), #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% var(--edge), #0000 98%, #000) 100% 0 / 51% 100% no-repeat;
+}
+
+.gt-offer-main {
+  --edge: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r) var(--r) 0 0;
+  background: #fff;
+}
+
+.gt-offer-photo { position: relative; flex: none; aspect-ratio: 3 / 2; overflow: hidden; background: var(--gt-stone); }
+.gt-offer-photo img { object-fit: cover; transition: scale 0.7s var(--gt-ease-out); }
+.gt-offer:hover .gt-offer-photo img { scale: 1.03; }
+
+.gt-offer-chips { position: absolute; inset-block-start: 0.9rem; inset-inline: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.gt-offer-body { flex: 1; display: flex; flex-direction: column; padding: 1.5rem 1.25rem 1.6rem; }
+
+.gt-offer-title { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.4; letter-spacing: -0.008em; text-wrap: balance; }
+.gt-offer-title a { color: inherit; text-decoration: none; }
+.gt-offer-title a:focus-visible { outline: none; }
+.gt-offer-title a:focus-visible::after { outline: 3px solid var(--gt-primary); outline-offset: -6px; border-radius: var(--r); }
+
+.gt-offer-details { margin-block-start: auto; padding-block-start: 1.6rem; }
+
+.gt-offer-route { display: grid; grid-template-columns: fit-content(42%) minmax(3.25rem, 1fr) fit-content(42%); align-items: center; gap: 0.75rem; }
+.gt-offer-route p { margin: 0; }
+.gt-offer-route strong { display: block; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.gt-offer-route p > span { font-size: 0.94rem; color: var(--gt-muted); }
+.gt-offer-road { display: flex; align-items: center; gap: 0.35rem; color: var(--gt-primary); }
+.gt-offer-road svg { flex: none; }
+.gt-offer-road::before,
+.gt-offer-road::after { content: ""; flex: 1; border-block-start: 2px dashed #9db8cc; }
+
+.gt-offer-facts { display: flex; flex-wrap: wrap; gap: 0.6rem 1.75rem; margin: 0; }
+.gt-offer-route + .gt-offer-facts { margin-block-start: 1.4rem; padding-block-start: 1.25rem; border-block-start: 1px solid var(--gt-line); }
+.gt-offer-facts dt { font-size: 0.87rem; color: var(--gt-muted); }
+.gt-offer-facts dd { margin: 0; font-weight: 700; line-height: 1.45; }
+
+.gt-offer-stub {
+  --edge: 0%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.6rem 1.25rem 1.4rem;
+  border-radius: 0 0 var(--r) var(--r);
+  background: var(--gt-cta);
+  color: var(--gt-cta-ink);
+}
+
+/* The tear line. */
+.gt-offer-stub::before { content: ""; position: absolute; inset-block-start: -1px; inset-inline: 20px; border-block-start: 3px dotted rgba(12, 39, 64, 0.45); }
+
+.gt-offer-stub p { margin: 0; }
+.gt-offer-stub :is(.gt-price-box, .gt-price-current, .gt-price-old) { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.gt-offer-price { font-size: 3.1rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.gt-offer-price .gt-price-box { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
+.gt-offer-stub .gt-offer-price .gt-price-old { font-size: 1.3rem; font-weight: 600; }
+.gt-offer-price .gt-price-badge { font-size: 1rem; letter-spacing: 0; }
+.gt-offer-stub .gt-price-approx { font-size: 1rem; font-weight: 600; letter-spacing: 0; color: inherit; }
+.gt-offer-stub .gt-offer-price-note { margin-block-start: 0.55rem; font-weight: 600; line-height: 1.45; }
+.gt-offer-price-alt { font-size: 0.94rem; line-height: 1.5; }
+.gt-offer-price-alt .gt-price-current { font-weight: 700; }
+
+.gt-offer-terms { display: grid; gap: 0.55rem; margin: 0; padding: 0; list-style: none; font-weight: 600; line-height: 1.4; }
+.gt-offer-terms li { display: flex; gap: 0.55rem; }
+.gt-offer-terms svg { flex: none; margin-block-start: 0.1rem; }
+
+.gt-offer-cta { z-index: 2; position: relative; width: 100%; min-height: 56px; border-radius: 10px; background: #0d3a68; color: #fff; font-size: 1.08rem; }
+.gt-offer-cta:hover { background: var(--gt-footer-bg); }
+.gt-offer-cta:focus-visible { outline-color: var(--gt-ink); outline-offset: 3px; }
+
+/* ---------- Ticket: wide. The stub moves to the end side. ---------- */
+
+@container gt-hot-cell (min-width: 44rem) {
+  .gt-offer { --notch: 15px; --r: 20px; --x: 100%; flex-direction: row; filter: drop-shadow(0 18px 22px rgba(6, 44, 82, 0.17)); }
+  html[dir="rtl"] .gt-offer { --x: 0%; }
+
+  .gt-offer-main,
+  .gt-offer-stub {
+    -webkit-mask: radial-gradient(circle var(--notch) at var(--edge) 0, #0000 98%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle var(--notch) at var(--edge) 100%, #0000 98%, #000) 0 100% / 100% 51% no-repeat;
+    mask: radial-gradient(circle var(--notch) at var(--edge) 0, #0000 98%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle var(--notch) at var(--edge) 100%, #0000 98%, #000) 0 100% / 100% 51% no-repeat;
+  }
+
+  .gt-offer-main { --edge: var(--x); min-width: 0; border-radius: 0; border-start-start-radius: var(--r); border-end-start-radius: var(--r); }
+  .gt-offer-photo { aspect-ratio: 2 / 1; }
+  .gt-offer-body { padding: 1.75rem 2rem 2rem; }
+  .gt-offer-facts { justify-content: space-between; column-gap: 0.75rem; }
+
+  .gt-offer-stub { --edge: calc(100% - var(--x)); flex: 0 0 16.5rem; padding: 2.4rem 1.75rem 2.1rem; border-radius: 0; border-start-end-radius: var(--r); border-end-end-radius: var(--r); }
+  .gt-offer-stub::before { inset-block: 26px; inset-inline: -1px auto; border-block-start: 0; border-inline-start: 3px dotted rgba(12, 39, 64, 0.45); }
+  .gt-offer-price { font-size: 3.6rem; }
+}
+
+@container gt-hot-cell (min-width: 66rem) {
+  .gt-offer-main { flex-direction: row; min-height: 29.5rem; }
+  .gt-offer-photo { flex: 0 0 45%; aspect-ratio: auto; }
+  .gt-offer-body { min-width: 0; padding: 2.4rem 2.6rem 2.1rem; }
+  .gt-offer-title { font-size: 1.8rem; line-height: 1.38; }
+  .gt-offer-route strong { font-size: 1.18rem; }
+  .gt-offer-stub { flex-basis: 18.75rem; padding-inline: 2rem; }
+  .gt-offer-price { font-size: 4.1rem; }
+}

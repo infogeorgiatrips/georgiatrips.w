@@ -269,16 +269,6 @@ export const TRANSFER_LOCATIONS = [
 
 export const LOCATION_BY_ID = Object.fromEntries(TRANSFER_LOCATIONS.map((l) => [l.id, l]));
 
-// Transfers start only from the three airports and the three main cities.
-export const PICKUP_LOCATION_IDS = [
-  "batumi_airport",
-  "tbilisi_airport",
-  "kutaisi_airport",
-  "tbilisi_city",
-  "batumi_city",
-  "kutaisi_city",
-];
-
 /**
  * Exact Highway / Road Driving Distances (in KM) & Standard Driving Times (in Minutes)
  * Key: "locationA_id:locationB_id" (alphabetical order)

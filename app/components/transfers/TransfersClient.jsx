@@ -5,11 +5,11 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import Navbar from "../Navbar";
 import Footer from "../Footer";
-import PageHero from "../PageHero";
 import DatePicker from "../DatePicker";
 import PlaceSearchField, { usePlaceField } from "./PlaceSearchField";
+import WhyTransfers from "./WhyTransfers";
 import { WA_LINK, WhatsAppIcon } from "../../lib/shared";
-import { CalendarIcon, CarIcon, CheckIcon, ClockIcon, LuggageIcon, RouteIcon, UsersIcon } from "../Icons";
+import { CheckIcon, LuggageIcon, UsersIcon } from "../Icons";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { useCurrency } from "../../lib/currency/CurrencyContext";
 import { isValidPhone } from "../../lib/bookingModel";
@@ -37,6 +37,8 @@ const MAX_PASSENGERS = Math.max(...TRANSFER_VEHICLE_KEYS.map((key) => TRANSFER_V
 const VEHICLES_BY_CAPACITY = [...TRANSFER_VEHICLE_KEYS].sort(
   (a, b) => TRANSFER_VEHICLES[a].capacityPax - TRANSFER_VEHICLES[b].capacityPax
 );
+// Pixel size of /public/fleet/<key>.webp.
+const FLEET_PHOTO_SIZE = { sedan: [1167, 467], jeep: [1161, 603], minivan: [964, 552], sprinter: [1201, 633] };
 
 const INTL_LOCALE = { ka: "ka-GE", en: "en-GB", ru: "ru-RU", tr: "tr-TR", ar: "ar-u-nu-latn" };
 
@@ -52,7 +54,7 @@ function formatTripDate(iso, lang) {
   }
 }
 
-export default function TransfersClient({ children, afterPerks = null, prices = null }) {
+export default function TransfersClient({ children, afterPerks = null, prices = null, heroImage, whyPhoto }) {
   // The admin's seasonal prices (from the server), before any quote below.
   const priceTable = useMemo(() => setTransferPrices(prices), [prices]);
   const { t, lang, isEnglish } = useLanguage();
@@ -65,6 +67,7 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
   const pickupInputRef = useRef(null);
   const dropoffInputRef = useRef(null);
   const phoneInputRef = useRef(null);
+  const panelRef = useRef(null); // the white panel that covers a part of the map
 
   const [selectedVehicleKey, setSelectedVehicleKey] = useState("sedan");
   const [transferDate, setTransferDate] = useState("");
@@ -209,13 +212,6 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
     }
   };
 
-  const perks = [
-    { title: t("transfersPage.p1Title") || "აეროპორტის დახვედრა", desc: t("transfersPage.p1Desc") || "მძღოლი დაგხვდებათ ჩამოსვლის დარბაზში სახელიანი აბრით." },
-    { title: t("transfersPage.p2Title") || "ფრენის მონიტორინგი", desc: t("transfersPage.p2Desc") || "თვალს ვადევნებთ თქვენს ფრენას. დაგვიანებაზე ლოდინი უფასოა." },
-    { title: t("transfersPage.p3Title") || "ფიქსირებული ტარიფები", desc: t("transfersPage.p3Desc") || "ფასი ფიქსირებულია და არ იცვლება საცობების ან ამინდის გამო." },
-    { title: t("transfersPage.p4Title") || "24/7 მხარდაჭერა", desc: t("transfersPage.p4Desc") || "მყისიერი კომუნიკაცია და დახმარება WhatsApp-ის საშუალებით." },
-  ];
-
   const TRANSFER_TRUST_LABELS = {
     ka: {
       cancellation: "უფასო გაუქმება 24 სთ-ით ადრე",
@@ -223,13 +219,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       confirmed: "გიდასტურებთ WhatsApp-ით ან ტელეფონით",
       privateCar: "ცალკე ავტომობილი პირადი მძღოლით",
       calcTitle: "გამოთვალეთ მარშრუტი და ზუსტი ფასი",
-      calcSub: "აირჩიეთ აყვანისა და ჩასვლის ადგილი. მანძილი, დრო და ფასი დაითვლება ავტომატურად.",
       airportsTab: "აეროპორტები",
-      citiesTab: "ქალაქები",
       popularTab: "პოპულარული მიმართულებები",
       distance: "მანძილი",
       estTime: "სავარაუდო დრო",
       totalPrice: "სრული ღირებულება",
+      fleetPrice: "ფასი მთელ მანქანაზეა, თქვენს მარშრუტზე:",
+      fleetPax: "{n} მგზავრამდე",
+      fleetBags: "{n} ჩემოდანი",
+      fleetNames: { sedan: "სედანი", jeep: "ჯიპი 4×4", minivan: "მინივენი", sprinter: "VIP სპრინტერი" },
       estimateNote: "ფასი მიახლოებითია, საბოლოო ფასს გუნდი დაგიდასტურებთ.",
       operatorNote: "ამ მიმართულებაზე ფასს გუნდი გეტყვით — მოგვწერეთ WhatsApp-ზე.",
       notServedNote: "ამ მიმართულებით ტრანსფერს არ ვახორციელებთ.",
@@ -243,23 +241,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       calculating: "მარშრუტი ითვლება რუკიდან...",
       pickDropoff: "აირჩიეთ აყვანისა და დანიშნულების ადგილი სიიდან, რომ ნახოთ ფასი",
       mapHint: "ვერ იპოვეთ? გადაათრიეთ A ან B ნიშნული ზუსტ ადგილზე რუკაზე.",
-      viaMap: "მანძილი დათვლილია რუკის მიხედვით",
       clear: "გასუფთავება",
       km: "კმ",
       pax: "მგზავრი",
       bags: "ჩემოდანი",
-      stepRoute: "მარშრუტი",
       stepVehicle: "აირჩიეთ ავტომობილი",
-      stepDetails: "მგზავრობის დეტალები",
-      tripSummary: "თქვენი მგზავრობა",
       from: "საიდან",
       to: "სად",
-      vehicle: "ავტომობილი",
-      viaMapShort: "რუკით",
       passengers: "მგზავრები",
       maxPax: "მაქს. {n} მგზავრი",
-      date: "თარიღი",
-      time: "დრო",
     },
     en: {
       cancellation: "Free cancellation up to 24h before",
@@ -267,13 +257,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       confirmed: "We confirm by WhatsApp or phone",
       privateCar: "Private car with your own driver",
       calcTitle: "Estimate Route, Distance & Instant Price",
-      calcSub: "Select pickup and dropoff locations. Distance, time and price are calculated automatically.",
       airportsTab: "Airports",
-      citiesTab: "Cities",
       popularTab: "Popular Destinations",
       distance: "Distance",
       estTime: "Estimated Time",
       totalPrice: "Total Fare",
+      fleetPrice: "Price for the whole car on your route:",
+      fleetPax: "Up to {n} passengers",
+      fleetBags: "{n} suitcases",
+      fleetNames: { sedan: "Sedan", jeep: "4×4 jeep", minivan: "Minivan", sprinter: "VIP Sprinter" },
       estimateNote: "Approximate price; the team confirms the final price.",
       operatorNote: "The team gives the price for this destination — message us on WhatsApp.",
       notServedNote: "We do not run transfers to this area.",
@@ -287,23 +279,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       calculating: "Calculating route from the map...",
       pickDropoff: "Choose pickup and destination from the list to see the price",
       mapHint: "Can't find it? Drag pin A or B to the exact spot on the map.",
-      viaMap: "Road distance calculated from the map",
       clear: "Clear",
       km: "km",
       pax: "pax",
       bags: "bags",
-      stepRoute: "Your route",
       stepVehicle: "Choose a vehicle",
-      stepDetails: "Trip details",
-      tripSummary: "Your trip",
       from: "From",
       to: "To",
-      vehicle: "Vehicle",
-      viaMapShort: "Map route",
       passengers: "Passengers",
       maxPax: "Max {n} passengers",
-      date: "Date",
-      time: "Time",
     },
     ru: {
       cancellation: "Бесплатная отмена за 24ч",
@@ -311,13 +295,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       confirmed: "Подтверждаем в WhatsApp или по телефону",
       privateCar: "Отдельный автомобиль с личным водителем",
       calcTitle: "Рассчитайте маршрут, километраж и цену",
-      calcSub: "Выберите место подачи и пункт назначения. Расстояние, время и стоимость рассчитаются мгновенно.",
       airportsTab: "Аэропорты",
-      citiesTab: "Города",
       popularTab: "Популярные направления",
       distance: "Расстояние",
       estTime: "Время в пути",
       totalPrice: "Итоговая стоимость",
+      fleetPrice: "Цена за всю машину по вашему маршруту:",
+      fleetPax: "До {n} пассажиров",
+      fleetBags: "До {n} чемоданов",
+      fleetNames: { sedan: "Седан", jeep: "Джип 4×4", minivan: "Минивэн", sprinter: "VIP Sprinter" },
       estimateNote: "Цена примерная, окончательную цену подтвердит команда.",
       operatorNote: "Цену для этого направления сообщит команда — напишите нам в WhatsApp.",
       notServedNote: "В этот район трансферы не выполняются.",
@@ -331,23 +317,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       calculating: "Считаем маршрут по карте...",
       pickDropoff: "Выберите место подачи и пункт назначения из списка, чтобы увидеть цену",
       mapHint: "Не нашли? Перетащите метку A или B в нужное место на карте.",
-      viaMap: "Расстояние рассчитано по карте",
       clear: "Очистить",
       km: "км",
       pax: "пасс.",
       bags: "багаж",
-      stepRoute: "Маршрут",
       stepVehicle: "Выберите автомобиль",
-      stepDetails: "Детали поездки",
-      tripSummary: "Ваша поездка",
       from: "Откуда",
       to: "Куда",
-      vehicle: "Автомобиль",
-      viaMapShort: "По карте",
       passengers: "Пассажиры",
       maxPax: "Макс. {n} пасс.",
-      date: "Дата",
-      time: "Время",
     },
     tr: {
       cancellation: "24 saat öncesine kadar ücretsiz iptal",
@@ -355,13 +333,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       confirmed: "WhatsApp veya telefonla onaylıyoruz",
       privateCar: "Size özel araç ve sürücü",
       calcTitle: "Mesafe, Süre ve Fiyatı Anında Hesaplayın",
-      calcSub: "Alış ve varış noktanızı seçin. Kilometre, süre ve ücret otomatik hesaplanır.",
       airportsTab: "Havalimanları",
-      citiesTab: "Şehirler",
       popularTab: "Popüler Noktalar",
       distance: "Mesafe",
       estTime: "Tahmini Süre",
       totalPrice: "Toplam Ücret",
+      fleetPrice: "Rotanız için araç başı fiyat:",
+      fleetPax: "{n} yolcuya kadar",
+      fleetBags: "{n} bavul",
+      fleetNames: { sedan: "Sedan", jeep: "4×4 jip", minivan: "Minivan", sprinter: "VIP Sprinter" },
       estimateNote: "Fiyat yaklaşıktır; kesin fiyatı ekibimiz onaylar.",
       operatorNote: "Bu yön için fiyatı ekibimiz bildirir — bize WhatsApp'tan yazın.",
       notServedNote: "Bu bölgeye transfer yapmıyoruz.",
@@ -375,23 +355,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       calculating: "Rota haritadan hesaplanıyor...",
       pickDropoff: "Fiyatı görmek için listeden alış ve varış noktası seçin",
       mapHint: "Bulamadınız mı? A veya B işaretini haritada tam yere sürükleyin.",
-      viaMap: "Mesafe haritaya göre hesaplandı",
       clear: "Temizle",
       km: "km",
       pax: "yolcu",
       bags: "bavul",
-      stepRoute: "Rota",
       stepVehicle: "Araç seçin",
-      stepDetails: "Yolculuk detayları",
-      tripSummary: "Yolculuğunuz",
       from: "Nereden",
       to: "Nereye",
-      vehicle: "Araç",
-      viaMapShort: "Harita",
       passengers: "Yolcu",
       maxPax: "En fazla {n} yolcu",
-      date: "Tarih",
-      time: "Saat",
     },
     ar: {
       cancellation: "إلغاء مجاني حتى 24 ساعة قبل الموعد",
@@ -399,13 +371,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       confirmed: "نؤكد الحجز عبر واتساب أو الهاتف",
       privateCar: "سيارة خاصة مع سائق",
       calcTitle: "احسب المسافة والوقت والسعر فوراً",
-      calcSub: "اختر نقطة الانطلاق والوجهة لحساب المسافة والوقت والتكلفة تلقائياً.",
       airportsTab: "المطارات",
-      citiesTab: "المدن",
       popularTab: "الوجهات الشهيرة",
       distance: "المسافة",
       estTime: "الوقت المقدر",
       totalPrice: "السعر الإجمالي",
+      fleetPrice: "السعر للسيارة كاملة على مسارك:",
+      fleetPax: "الركاب: حتى {n}",
+      fleetBags: "الحقائب: {n}",
+      fleetNames: { sedan: "سيدان", jeep: "جيب دفع رباعي", minivan: "ميني فان", sprinter: "سبرينتر VIP" },
       estimateNote: "السعر تقريبي، ويؤكد فريقنا السعر النهائي.",
       operatorNote: "يحدد فريقنا السعر لهذه الوجهة — راسلنا عبر واتساب.",
       notServedNote: "لا نقدم خدمة النقل إلى هذه المنطقة.",
@@ -419,23 +393,15 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       calculating: "جارٍ حساب المسار من الخريطة...",
       pickDropoff: "اختر نقطة الانطلاق والوجهة من القائمة لرؤية السعر",
       mapHint: "لم تجده؟ اسحب العلامة A أو B إلى المكان الدقيق على الخريطة.",
-      viaMap: "تم حساب المسافة من الخريطة",
       clear: "مسح",
       km: "كم",
       pax: "ركاب",
       bags: "حقائب",
-      stepRoute: "المسار",
       stepVehicle: "اختر السيارة",
-      stepDetails: "تفاصيل الرحلة",
-      tripSummary: "رحلتك",
       from: "من",
       to: "إلى",
-      vehicle: "السيارة",
-      viaMapShort: "عبر الخريطة",
       passengers: "الركاب",
       maxPax: "حتى {n} ركاب",
-      date: "التاريخ",
-      time: "الوقت",
     },
   };
 
@@ -623,30 +589,40 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       <Navbar active="transfers" />
 
       {/* HERO SECTION */}
-      <PageHero
-        title={t("transfersPage.heroTitle") || "კომფორტული და უსაფრთხო მგზავრობა საქართველოში"}
-        subtitle={t("transfersPage.heroSubtitle") || "აეროპორტის დახვედრა სახელიანი აბრით, საქალაქთაშორისო ტრანსფერები და პირადი ავტომობილები გამოცდილ მძღოლებთან ერთად."}
-        image="/hero.webp"
-        alt={t("transfersPage.heroTitle")}
-      />
+      {/* 1. The sky: the title and the text on the blue above the mountains */}
+      <header className="gt-sky">
+        <div className="gt-sky-photo">
+          <Image src={heroImage} alt="" fill sizes="(max-width: 767px) 56rem, 100vw" quality={75} loading="eager" fetchPriority="high" />
+        </div>
+        <div className="gt-sky-copy">
+          <h1>
+            {/* The part after the colon goes on a smaller line of its own. */}
+            {t("transfersPage.heroTitle").split(/(?<=:)\s+/).map((part) => <span key={part}>{part} </span>)}
+          </h1>
+          <p>{t("transfersPage.heroSubtitle")}</p>
+        </div>
+      </header>
 
-      {/* Route, vehicle and price */}
-      <section className="section tf-calculator-section" id="transfer-calculator">
-        <div className="gt-container">
-          <header className="tf-calc-head">
-            <h2 className="tf-calc-title">{ui.calcTitle}</h2>
-            <p className="tf-calc-subtitle">{ui.calcSub}</p>
-          </header>
+      {/* 2. The big map: route panel on the map, vehicles, details and booking */}
+      <section className="gt-route" id="transfer-calculator" aria-labelledby="transfer-calculator-title">
+        <form onSubmit={handleTransferSubmit}>
+          <div className="gt-route-stage">
+            <TransferMap
+              from={pickupPoint}
+              to={dropoffPoint}
+              path={mapRoute && mapRoute !== "error" ? mapRoute.path : null}
+              onPick={(which, lat, lng) => (which === "from" ? from : to).setPin(lat, lng)}
+              hint={ui.mapHint}
+              lang={lang}
+              coverRef={panelRef}
+            />
 
-          <form onSubmit={handleTransferSubmit} className="tf-calc-form">
-            <div className="tf-calc-main">
-              <section className="tf-step tf-step--route">
-                <div className="tf-step-head">
-                  <span className="tf-step-num">1</span>
-                  <h3 className="tf-step-title">{ui.stepRoute}</h3>
-                </div>
-                {/* ROUTE BAR: FROM ⇄ TO, both accept any place in Georgia */}
-                <div className="tf-route-bar">
+            <div className="gt-container gt-route-over">
+              <div className="gt-route-panel" ref={panelRef}>
+                <h2 id="transfer-calculator-title">{ui.calcTitle}</h2>
+
+                {/* From and to: both accept any place in Georgia */}
+                <div className="gt-route-ends">
                   <PlaceSearchField
                     field={from}
                     id="tf-pickup"
@@ -664,14 +640,14 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
 
                   <button
                     type="button"
-                    className="tf-btn-swap"
+                    className="gt-route-swap"
                     onClick={handleSwapLocations}
                     disabled={!canSwap}
                     title={ui.swap}
                     aria-label={ui.swap}
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M7 16V4M7 4L3 8M7 4L11 8M17 8V20M17 20L21 16M17 20L13 16" />
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M7 17V4M3 8l4-4 4 4M17 7v13M13 16l4 4 4-4" />
                     </svg>
                   </button>
 
@@ -691,377 +667,267 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
                   />
                 </div>
 
-                {(from.error || to.error) && <p className="tf-route-error" role="alert">{ui.pickDropoff}</p>}
+                {(from.error || to.error) && <p className="tf-input-error" role="alert">{ui.pickDropoff}</p>}
 
-                <TransferMap
-                  from={pickupPoint}
-                  to={dropoffPoint}
-                  path={mapRoute && mapRoute !== "error" ? mapRoute.path : null}
-                  onPick={(which, lat, lng) => (which === "from" ? from : to).setPin(lat, lng)}
-                  hint={ui.mapHint}
-                  lang={lang}
-                />
-              </section>
-
-              <section className="tf-step">
-                <div className="tf-step-head">
-                  <span className="tf-step-num">2</span>
-                  <h3 className="tf-step-title">{ui.stepVehicle}</h3>
-
-                  {/* Passengers sit with the vehicles: the group size decides which ones fit. */}
-                  <div className="tf-pax">
-                    <label className="tf-pax-label" htmlFor="tf-passengers">
-                      <UsersIcon size={15} />
-                      {ui.passengers}
-                    </label>
-                    <div className="tf-stepper-wrap">
-                      <button
-                        type="button"
-                        className="tf-stepper-btn"
-                        onClick={() => setPassengers(passengers - 1)}
-                        disabled={passengers <= 1}
-                        aria-label={`${ui.passengers} −1`}
-                      >
-                        −
-                      </button>
-                      <input
-                        id="tf-passengers"
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        max={MAX_PASSENGERS}
-                        value={passengerCount}
-                        onChange={(e) => (e.target.value === "" ? setPassengerCount("") : setPassengers(parseInt(e.target.value, 10)))}
-                        onBlur={() => setPassengerCount(String(passengers))}
-                        required
-                        className="tf-stepper-input"
-                      />
-                      <button
-                        type="button"
-                        className="tf-stepper-btn"
-                        onClick={() => setPassengers(passengers + 1)}
-                        disabled={passengers >= MAX_PASSENGERS}
-                        aria-label={`${ui.passengers} +1`}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="tf-vehicles-grid" role="radiogroup" aria-label={t("transfersPage.vehicleLabel") || "Vehicle"}>
-                  {fleetKeys.map((key) => {
-                    const data = TRANSFER_VEHICLES[key];
-                    const vMeta = t(`transfersPage.vehicles.${key}`) || {};
-                    const isSelected = selectedVehicleKey === key;
-                    const fits = data.capacityPax >= passengers;
-                    const calculatedPrice = quote?.allVehiclePrices[key];
-
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        aria-disabled={!fits}
-                        onClick={() => fits && handleSelectVehicle(key)}
-                        className={`tf-vehicle-tile${isSelected ? " is-selected" : ""}${fits ? "" : " is-unfit"}`}
-                      >
-                        <span className="tf-v-radio" aria-hidden="true">
-                          {isSelected && <CheckIcon size={12} />}
-                        </span>
-                        <span className="tf-v-img-wrap">
-                          <Image
-                            src={data.img}
-                            alt=""
-                            width={130}
-                            height={80}
-                            style={{ objectFit: "contain" }}
-                          />
-                        </span>
-
-                        <span className="tf-v-tile-body">
-                          <span className="tf-v-name">{vMeta.name || data.nameKa}</span>
-                          {fits ? (
-                            <span className="tf-v-specs">
-                              <span><UsersIcon size={13} /> {data.capacityPax} {ui.pax}</span>
-                              <span><LuggageIcon size={13} /> {data.capacityBags} {ui.bags}</span>
-                            </span>
-                          ) : (
-                            <span className="tf-v-unfit">{ui.maxPax.replace("{n}", data.capacityPax)}</span>
-                          )}
-                        </span>
-
-                        <span className="tf-v-price">
-                          {routeLoading ? (
-                            <span className="tf-skel tf-skel--tile-price" aria-hidden="true" />
-                          ) : (
-                            priceText(calculatedPrice)
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section className="tf-step">
-                <div className="tf-step-head">
-                  <span className="tf-step-num">3</span>
-                  <h3 className="tf-step-title">{ui.stepDetails}</h3>
-                </div>
-
-                <div className="tf-details-grid">
-                  <div>
-                    <label className="tf-label" htmlFor="tf-date">{t("transfersPage.dateLabel") || "მგზავრობის თარიღი"}</label>
-                    <DatePicker
-                      id="tf-date"
-                      value={transferDate}
-                      onChange={(dStr) => setTransferDate(dStr)}
-                      placeholder={t("transfersPage.datePlaceholder") || "აირჩიეთ თარიღი"}
-                      direction="down"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="tf-label" htmlFor="tf-time">{t("transfersPage.timeLabel") || "მგზავრობის / ფრენის დრო"}</label>
-                    <input
-                      id="tf-time"
-                      type="time"
-                      value={transferTime}
-                      onChange={(e) => setTransferTime(e.target.value)}
-                      className="tf-input-styled"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="tf-label" htmlFor="tf-name">{t("tourDetail.yourName") || "თქვენი სახელი"}</label>
-                    <input
-                      id="tf-name"
-                      type="text"
-                      autoComplete="name"
-                      placeholder={t("tourDetail.namePlaceholder") || "მაგ: გიორგი"}
-                      value={contactName}
-                      onChange={(e) => setContactName(e.target.value)}
-                      className="tf-input-styled"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="tf-label" htmlFor="tf-phone">{t("transfersPage.phoneLabel") || "ტელეფონის ნომერი / WhatsApp"}</label>
-                    <input
-                      id="tf-phone"
-                      ref={phoneInputRef}
-                      type="tel"
-                      autoComplete="tel"
-                      placeholder={t("transfersPage.phonePlaceholder") || "+995 5XX XX XX XX"}
-                      value={contactPhone}
-                      onChange={(e) => {
-                        setContactPhone(e.target.value);
-                        if (phoneError) setPhoneError("");
-                      }}
-                      required
-                      aria-invalid={!!phoneError}
-                      aria-describedby={phoneError ? "tf-phone-error" : undefined}
-                      className={`tf-input-styled${phoneError ? " has-error" : ""}`}
-                    />
-                    {phoneError && (
-                      <p id="tf-phone-error" className="tf-input-error" role="alert">
-                        {phoneError}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="tf-field-full">
-                    <label className="tf-label" htmlFor="tf-notes">{t("transfersPage.flightLabel") || "ფრენის ნომერი / შენიშვნა"}</label>
-                    <textarea
-                      id="tf-notes"
-                      rows={2}
-                      placeholder={t("transfersPage.flightPlaceholder") || "მაგ: ფრენის ნომერი TK382, 3 ჩემოდანი..."}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      className="tf-input-styled"
-                    />
-                  </div>
-                </div>
-              </section>
-            </div>
-
-            <aside className="tf-calc-aside">
-              <div className={`tf-summary${routeLoading ? " is-loading" : ""}`} aria-busy={routeLoading}>
-                <div className="tf-summary-top">
-                  <div className="tf-summary-head">
-                    <span className="tf-summary-kicker">{ui.tripSummary}</span>
-                    {route?.source === "map" && !routeLoading && <span className="tf-summary-chip">{ui.viaMapShort}</span>}
-                  </div>
-
-                  <ol className="tf-summary-route">
-                    <li className="tf-summary-stop tf-summary-stop--start">
-                      <span className="tf-summary-dot" aria-hidden="true" />
-                      <div className="tf-summary-stop-text">
-                        <span className="tf-summary-stop-label">{ui.from}</span>
-                        <strong className="tf-summary-stop-name">{from.name || "—"}</strong>
-                        {from.detail && <span className="tf-summary-stop-detail">{from.detail}</span>}
-                      </div>
-                    </li>
-
-                    <li className="tf-summary-leg">
-                      {routeLoading ? (
-                        <span className="tf-summary-leg-info">
-                          <span className="tf-mini-radar" aria-hidden="true"><span /></span>
-                          {ui.calculating}
-                        </span>
-                      ) : quote ? (
-                        <span className="tf-summary-leg-info">
-                          <span title={ui.distance}><RouteIcon size={14} /> {quote.distanceKm} {ui.km}</span>
-                          <span title={ui.estTime}><ClockIcon size={14} /> {quote.formattedDuration}</span>
-                        </span>
-                      ) : (
-                        <span className="tf-summary-leg-empty">{ui.pickDropoff}</span>
-                      )}
-                    </li>
-
-                    <li className="tf-summary-stop tf-summary-stop--end">
-                      <span className="tf-summary-dot" aria-hidden="true" />
-                      <div className="tf-summary-stop-text">
-                        <span className="tf-summary-stop-label">{ui.to}</span>
-                        <strong className="tf-summary-stop-name">{to.name || "—"}</strong>
-                        {to.detail && <span className="tf-summary-stop-detail">{to.detail}</span>}
-                      </div>
-                    </li>
-                  </ol>
-                </div>
-
-                <dl className="tf-summary-rows">
-                  <div className="tf-summary-row">
-                    <dt><CarIcon size={16} /> {ui.vehicle}</dt>
-                    <dd>{selectedVehicleName}</dd>
-                  </div>
-                  <div className="tf-summary-row">
-                    <dt><UsersIcon size={16} /> {ui.passengers}</dt>
-                    <dd>{passengers}</dd>
-                  </div>
-                  <div className="tf-summary-row">
-                    <dt><CalendarIcon size={16} /> {ui.date}</dt>
-                    <dd className={transferDate ? "" : "is-empty"}>{formatTripDate(transferDate, lang) || "—"}</dd>
-                  </div>
-                  <div className="tf-summary-row">
-                    <dt><ClockIcon size={16} /> {ui.time}</dt>
-                    <dd className={transferTime ? "" : "is-empty"}>{transferTime || "—"}</dd>
-                  </div>
-                </dl>
-
-                <div className="tf-summary-total" aria-live="polite">
-                  <span className="tf-price-label">{ui.totalPrice}</span>
+                <div className="gt-route-facts" aria-busy={routeLoading}>
                   {routeLoading ? (
-                    <span className="tf-skel tf-skel--price" aria-hidden="true" />
+                    <p className="gt-route-wait"><span className="tf-mini-radar" aria-hidden="true"><span /></span> {ui.calculating}</p>
+                  ) : quote ? (
+                    <dl>
+                      <div><dt>{ui.distance}</dt><dd>{quote.distanceKm} {ui.km}</dd></div>
+                      <div><dt>{ui.estTime}</dt><dd>{quote.formattedDuration}</dd></div>
+                    </dl>
                   ) : (
-                    <span key={`${quote?.priceGEL}-${selectedVehicleKey}`} className="tf-price">
-                      <span className="tf-price-val">{priceText(quote?.priceGEL)}</span>
-                      {quote?.priceGEL != null && currency !== "GEL" && (
-                        <span className="tf-price-alt">≈ {formatCurrency(quote.priceGEL, lang)}</span>
-                      )}
-                    </span>
+                    <p>{ui.pickDropoff}</p>
                   )}
                 </div>
-                {!routeLoading && quote?.kind && quote.kind !== "fixed" ? (
-                  <p className="tf-price-note">
-                    {quote.kind === "estimate" ? ui.estimateNote : quote.kind === "operator" ? ui.operatorNote : ui.notServedNote}
-                  </p>
-                ) : null}
 
-                {/* SUBMIT BUTTON */}
-                <div className="tf-submit-wrap">
-                  <button type="submit" className="btn-tf-whatsapp" disabled={isSubmitting}>
-                    <WhatsAppIcon />
-                    <span>{t("transfersPage.submitBtn") || "დაჯავშნა WhatsApp-ზე"}</span>
-                  </button>
-
-                  {/* TRUST BADGES */}
-                  <ul className="tf-trust-badges-grid">
-                    {[ui.cancellation, ui.payOnArrival, ui.confirmed, ui.privateCar].map((text) => (
-                      <li key={text} className="tf-trust-badge-item">
-                        <span className="tf-trust-badge-icon"><CheckIcon size={14} /></span>
-                        <span className="tf-trust-badge-text">{text}</span>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="gt-route-pax">
+                  <label htmlFor="tf-passengers">{ui.passengers}</label>
+                  <div className="tf-stepper-wrap">
+                    <button
+                      type="button"
+                      className="tf-stepper-btn"
+                      onClick={() => setPassengers(passengers - 1)}
+                      disabled={passengers <= 1}
+                      aria-label={`${ui.passengers} −1`}
+                    >
+                      −
+                    </button>
+                    <input
+                      id="tf-passengers"
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max={MAX_PASSENGERS}
+                      value={passengerCount}
+                      onChange={(e) => (e.target.value === "" ? setPassengerCount("") : setPassengers(parseInt(e.target.value, 10)))}
+                      onBlur={() => setPassengerCount(String(passengers))}
+                      required
+                      className="tf-stepper-input"
+                    />
+                    <button
+                      type="button"
+                      className="tf-stepper-btn"
+                      onClick={() => setPassengers(passengers + 1)}
+                      disabled={passengers >= MAX_PASSENGERS}
+                      aria-label={`${ui.passengers} +1`}
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
               </div>
-            </aside>
-          </form>
-        </div>
+            </div>
+          </div>
+
+          <div className="gt-container">
+            <div className="gt-route-cars" role="radiogroup" aria-label={ui.stepVehicle}>
+              {fleetKeys.map((key) => {
+                const data = TRANSFER_VEHICLES[key];
+                const vMeta = t(`transfersPage.vehicles.${key}`) || {};
+                const isSelected = selectedVehicleKey === key;
+                const fits = data.capacityPax >= passengers;
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    aria-disabled={!fits}
+                    onClick={() => fits && handleSelectVehicle(key)}
+                    className={`gt-route-car${isSelected ? " is-selected" : ""}${fits ? "" : " is-unfit"}`}
+                  >
+                    <Image src={`/fleet/${key}.webp`} alt="" width={360} height={180} sizes="(max-width: 999px) 45vw, 300px" />
+                    <b>{vMeta.name || data.nameKa}</b>
+                    <small>
+                      {fits
+                        ? `${data.capacityPax}\u00a0${ui.pax}, ${data.capacityBags}\u00a0${ui.bags}`
+                        : ui.maxPax.replace("{n}", data.capacityPax)}
+                    </small>
+                    {routeLoading ? (
+                      <span className="tf-skel tf-skel--tile-price" aria-hidden="true" />
+                    ) : (
+                      <strong>{priceText(quote?.allVehiclePrices[key])}</strong>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="gt-route-details">
+              <div>
+                <label className="tf-label" htmlFor="tf-date">{t("transfersPage.dateLabel") || "მგზავრობის თარიღი"}</label>
+                <DatePicker
+                  id="tf-date"
+                  value={transferDate}
+                  onChange={(dStr) => setTransferDate(dStr)}
+                  placeholder={t("transfersPage.datePlaceholder") || "აირჩიეთ თარიღი"}
+                  direction="down"
+                />
+              </div>
+
+              <div>
+                <label className="tf-label" htmlFor="tf-time">{t("transfersPage.timeLabel") || "მგზავრობის / ფრენის დრო"}</label>
+                <input
+                  id="tf-time"
+                  type="time"
+                  value={transferTime}
+                  onChange={(e) => setTransferTime(e.target.value)}
+                  className="tf-input-styled"
+                />
+              </div>
+
+              <div>
+                <label className="tf-label" htmlFor="tf-name">{t("tourDetail.yourName") || "თქვენი სახელი"}</label>
+                <input
+                  id="tf-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder={t("tourDetail.namePlaceholder") || "მაგ: გიორგი"}
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  className="tf-input-styled"
+                />
+              </div>
+
+              <div>
+                <label className="tf-label" htmlFor="tf-phone">{t("transfersPage.phoneLabel") || "ტელეფონის ნომერი / WhatsApp"}</label>
+                <input
+                  id="tf-phone"
+                  ref={phoneInputRef}
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder={t("transfersPage.phonePlaceholder") || "+995 5XX XX XX XX"}
+                  value={contactPhone}
+                  onChange={(e) => {
+                    setContactPhone(e.target.value);
+                    if (phoneError) setPhoneError("");
+                  }}
+                  required
+                  aria-invalid={!!phoneError}
+                  aria-describedby={phoneError ? "tf-phone-error" : undefined}
+                  className={`tf-input-styled${phoneError ? " has-error" : ""}`}
+                />
+                {phoneError && (
+                  <p id="tf-phone-error" className="tf-input-error" role="alert">
+                    {phoneError}
+                  </p>
+                )}
+              </div>
+
+              <div className="tf-field-full">
+                <label className="tf-label" htmlFor="tf-notes">{t("transfersPage.flightLabel") || "ფრენის ნომერი / შენიშვნა"}</label>
+                <input
+                  id="tf-notes"
+                  type="text"
+                  placeholder={t("transfersPage.flightPlaceholder") || "მაგ: ფრენის ნომერი TK382, 3 ჩემოდანი..."}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="tf-input-styled"
+                />
+              </div>
+            </div>
+
+            <div className="gt-route-book">
+              <div className="gt-route-trip">
+                <b>{from.name || "—"} – {to.name || "—"}</b>
+                <span>
+                  {[selectedVehicleName, `${passengers}\u00a0${ui.pax}`, formatTripDate(transferDate, lang), transferTime].filter(Boolean).join(", ")}
+                </span>
+              </div>
+              <div className="gt-route-total" aria-live="polite">
+                <span className="gt-sr-only">{ui.totalPrice}</span>
+                {routeLoading ? (
+                  <span className="tf-skel tf-skel--price" aria-hidden="true" />
+                ) : (
+                  <span key={`${quote?.priceGEL}-${selectedVehicleKey}`} className="gt-route-price">
+                    <strong>{priceText(quote?.priceGEL)}</strong>
+                    {quote?.priceGEL != null && currency !== "GEL" && (
+                      <small>≈ {formatCurrency(quote.priceGEL, lang)}</small>
+                    )}
+                  </span>
+                )}
+              </div>
+              <button type="submit" className="gt-route-submit" disabled={isSubmitting}>
+                <WhatsAppIcon />
+                <span>{t("transfersPage.submitBtn") || "დაჯავშნა WhatsApp-ზე"}</span>
+              </button>
+              {!routeLoading && quote?.kind && quote.kind !== "fixed" ? (
+                <p className="gt-route-note">
+                  {quote.kind === "estimate" ? ui.estimateNote : quote.kind === "operator" ? ui.operatorNote : ui.notServedNote}
+                </p>
+              ) : null}
+            </div>
+
+            <ul className="gt-route-promises">
+              {[ui.cancellation, ui.payOnArrival, ui.confirmed, ui.privateCar].map((text) => (
+                <li key={text}><CheckIcon size={18} /> <span>{text}</span></li>
+              ))}
+            </ul>
+          </div>
+        </form>
       </section>
 
       {/* Server-rendered routes and prices from the page. */}
       {children}
 
-      {/* Fleet */}
-      <section className="gt-section gt-section--mist" aria-labelledby="fleet-title">
+      {/* Fleet: the four vehicles on one line, at their real relative sizes */}
+      <section className="gt-lineup" aria-labelledby="fleet-title">
         <div className="gt-container">
-          <div className="gt-section-head">
-            <h2 id="fleet-title" className="gt-h2">{t("transfersPage.fleetTitle")}</h2>
-            <p className="gt-lead">{t("transfersPage.fleetDesc")}</p>
+          <div className="gt-lineup-head">
+            <div>
+              <h2 id="fleet-title">{t("transfersPage.fleetTitle")}</h2>
+              <p>{t("transfersPage.fleetDesc")}</p>
+            </div>
+            {quote ? (
+              <p className="gt-lineup-note">
+                {ui.fleetPrice} <span>{from.name} – {to.name}</span>
+              </p>
+            ) : null}
           </div>
-          <div className="transfers-fleet-grid">
-            {fleetKeys.map((key) => {
+          <ul className="gt-lineup-cars">
+            {VEHICLES_BY_CAPACITY.map((key) => {
               const data = TRANSFER_VEHICLES[key];
-              const vMeta = t(`transfersPage.vehicles.${key}`) || {};
-              const isSelected = selectedVehicleKey === key;
-              const calculatedPrice = quote?.allVehiclePrices[key];
+              const name = ui.fleetNames[key];
+              const [width, height] = FLEET_PHOTO_SIZE[key];
 
               return (
-                <div key={key} className="transfers-fleet-card">
-                  <div className="transfers-fleet-media">
-                    <Image src={data.img} alt={vMeta.name || data.nameKa} fill sizes="(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 25vw" style={{ objectFit: "cover" }} />
+                <li key={key}>
+                  <div className="gt-lineup-photo">
+                    <Image src={`/fleet/${key}.webp`} alt="" width={width} height={height} sizes="360px" />
                   </div>
-                  <h3>{vMeta.name || data.nameKa}</h3>
-                  <p>{vMeta.subtitle}</p>
-                  {/* Air conditioning and Wi-Fi are in every car: the section heading says so. */}
-                  <div className="transfers-fleet-specs">
-                    <span><UsersIcon size={17} /> {t("transfersPage.capacityPax").replace("{count}", data.capacityPax)}</span>
-                    <span><LuggageIcon size={17} /> {t("transfersPage.capacityBags").replace("{count}", data.capacityBags)}</span>
+                  <div className="gt-lineup-info">
+                    <h3>{name}</h3>
+                    <p><UsersIcon size={20} /> {ui.fleetPax.replace("{n}", data.capacityPax)}</p>
+                    <p><LuggageIcon size={20} /> {ui.fleetBags.replace("{n}", data.capacityBags)}</p>
+                    <div className="gt-lineup-foot">
+                      {routeLoading ? (
+                        <span className="tf-skel tf-skel--tile-price" aria-hidden="true" />
+                      ) : (
+                        <strong>{priceText(quote?.allVehiclePrices[key])}</strong>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`${t("transfersPage.selectVehicle")}: ${name}`}
+                        onClick={() => {
+                          handleSelectVehicle(key);
+                          document.getElementById("transfer-calculator")?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                      >
+                        {t("transfersPage.selectVehicle")}
+                      </button>
+                    </div>
                   </div>
-                  <div className="transfers-fleet-foot">
-                    <span>
-                      <small>{ui.totalPrice}</small>
-                      <strong>{priceText(calculatedPrice)}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      className={`gt-btn ${isSelected ? "gt-btn--blue" : "gt-btn--outline"}`}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        handleSelectVehicle(key);
-                        document.getElementById("transfer-calculator")?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                    >
-                      {t("transfersPage.selectVehicle")}
-                    </button>
-                  </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* What every transfer includes */}
-      <section className="gt-section" aria-labelledby="perks-title">
-        <div className="gt-container">
-          <div className="gt-section-head">
-            <h2 id="perks-title" className="gt-h2">{t("transfersPage.perksTitle")}</h2>
-          </div>
-          <div className="transfers-perks-grid">
-            {perks.map((perk) => (
-              <div key={perk.title} className="transfers-perk">
-                <h3>{perk.title}</h3>
-                <p>{perk.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <WhyTransfers photo={whyPhoto} />
 
       {/* Server-rendered questions and answers from the page. */}
       {afterPerks}

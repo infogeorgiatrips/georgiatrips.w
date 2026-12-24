@@ -7,13 +7,13 @@ import Footer from "../components/Footer";
 import TourPrice from "../components/TourPrice";
 import TourGrid from "../components/site/TourGrid";
 import HotOffers from "../components/site/HotOffers";
-import RouteLinks from "../components/transfers/RouteLinks";
-import Blade from "../components/site/Blade";
+import TourWall, { PlanBand } from "../components/site/TourWall";
+import TransferHall from "../components/homepage/TransferHall";
 import ReviewsSection, { visibleReviews } from "../components/site/ReviewsSection";
 import TripPlannerForm from "../components/homepage/TripPlannerForm";
-import HeroSearch from "../components/homepage/HeroSearch";
 import GeorgiaMap from "../components/homepage/GeorgiaMap";
-import HeroSlides from "../components/homepage/HeroSlides";
+import HeroStage from "../components/homepage/HeroStage";
+import { headerPhoto, heroSlides } from "../lib/seasonPhotos";
 import HashScroll from "../components/homepage/HashScroll";
 import { getCachedPlaces, getCachedReviews, getCachedTours } from "../lib/server/cachedData";
 import { compareRecommended, formatTourDate, isLowSeats, toTourViews } from "../lib/tourView";
@@ -23,26 +23,26 @@ import { getLocalizedHref, getRequestLocale, SITE_URL } from "../lib/siteConfig"
 import { asLocalizedText } from "../lib/toursFirestore";
 import { getTourRegions } from "../lib/toursShared";
 import { formatRegionName } from "../lib/placesMeta";
-import { getRoutePage } from "../lib/transfers/routePages";
+import { getRoutePage, quoteRoutePage, routeLabel, routePagePath } from "../lib/transfers/routePages";
+import { seasonLabel } from "../lib/transfers/seasonalPrices";
 import { INSTAGRAM_HANDLE, INSTAGRAM_LINK, PHONE_DISPLAY, PHONE_TEL, whatsappHref } from "../lib/shared";
 import {
-  ArrowRightIcon, BriefcaseIcon, CheckIcon, InstagramIcon, LuggageIcon, PhoneIcon, PlusIcon, UsersIcon, WhatsAppIcon,
+  ArrowRightIcon, BriefcaseIcon, CheckIcon, InstagramIcon, PhoneIcon, PlusIcon, WhatsAppIcon,
 } from "../components/Icons";
 import "../styles/home.css";
+import "../styles/region-map.css";
+import "../styles/places-spread.css";
+import "../styles/plan-chat.css";
+import "../styles/team.css";
+import "../styles/transfer-hall.css";
+import "../styles/final-sunset.css";
 import "../styles/tour-card.css";
 
 // Server-rendered homepage. Everything shown comes from Firestore (tours,
 // departures, places, reviews) or from the dictionaries; nothing is invented.
-// Funnel order: hero with search -> next departures -> bookable tours ->
-// regions map -> local team -> places on our routes -> private trip planner
+// Funnel order: hero with search -> hot offers -> bookable tours -> regions
+// map with the next group dates -> local team -> places on our routes -> private trip planner
 // -> transfers and fleet -> reviews (only if real) -> FAQ -> final CTA.
-
-// Hero photos, in order. Batumi first: it is where the company is based.
-const HERO_SLIDES = [
-  { key: "Adjara", src: "/adjara.jpg", position: "62% 50%" },
-  { key: "Svaneti", src: "/svaneti.jpg", position: "60% 45%" },
-  { key: "Tbilisi", src: "/tbilisi.jpg", position: "50% 45%" },
-];
 
 // Transfer routes on the homepage: one airport arrival per airport, then the
 // most asked-for journeys. Each links to its own page with a live price.
@@ -77,10 +77,10 @@ const FAQ_KEYS = [
 
 // Vehicles, photos and capacities exactly as published on the transfers page.
 const FLEET = [
-  { key: "sedan", img: "/1car.webp", pax: 3, bags: 2 },
-  { key: "minivan", img: "/2car.webp", pax: 6, bags: 5 },
-  { key: "jeep", img: "/3car.webp", pax: 4, bags: 3 },
-  { key: "sprinter", img: "/4car.webp", pax: 19, bags: 14 },
+  { key: "sedan", img: "/fleet/sedan.webp", pax: 3, bags: 2 },
+  { key: "minivan", img: "/fleet/minivan.webp", pax: 6, bags: 5 },
+  { key: "jeep", img: "/fleet/jeep.webp", pax: 4, bags: 3 },
+  { key: "sprinter", img: "/fleet/sprinter.webp", pax: 19, bags: 14 },
 ];
 
 const kaText = (value) => (typeof value === "string" ? value : value?.ka || "");
@@ -137,15 +137,11 @@ export default async function HomePage({ params }) {
       : []
   );
 
+  // The next open date of each group tour, soonest first.
   const nextDepartures = tours
     .flatMap((tour) => (tour.groupPrice ? openDepartures(tour).slice(0, 1).map((departure) => ({ tour, departure })) : []))
     .sort((a, b) => a.departure.date.localeCompare(b.departure.date))
-    .slice(0, 3);
-  // No group dates coming up: the board lists the most popular tours instead,
-  // so it always has something bookable with a price.
-  const heroPicks = nextDepartures.length ? [] : tours.filter((tour) => tour.groupPrice || tour.privatePrice).slice(0, 3);
-  const board = nextDepartures.length ? nextDepartures : heroPicks.map((tour) => ({ tour, departure: null }));
-  const boardKey = nextDepartures.length ? "departures" : "popular";
+    .slice(0, 4);
 
   // Tours with 2+ days (or marked multi-day) get their own homepage section.
   // Hot offers (set per tour in the admin) get their own section near the top
@@ -177,6 +173,8 @@ export default async function HomePage({ params }) {
       img: tour.img || "",
       href: href(tourPath(tour)),
       meta: [tour.duration, next].filter(Boolean).join(" · "),
+      price: tour.groupPrice || tour.privatePrice || null,
+      priceLabel: t(tour.groupPrice ? "tourCard.groupShort" : "tourCard.privateShort"),
     };
     regions.forEach((region) => (toursByRegion[region] ||= []).push(entry));
   }
@@ -222,6 +220,29 @@ export default async function HomePage({ params }) {
     .filter((p) => p.img && routePlaceIds.has(p.id))
     .sort((a, b) => Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular)))
     .slice(0, 5);
+  // Magazine columns: one place under the heading, then two (or one) in each of the others.
+  const middleEnd = routePlaces.length > 3 ? 3 : 2;
+  const spreadColumns = [routePlaces.slice(0, 1), routePlaces.slice(1, middleEnd), routePlaces.slice(middleEnd)];
+
+  // ---- Transfers: vehicles, and each route with its fare per vehicle
+  const hallVehicles = FLEET.map((v) => ({
+    key: v.key,
+    img: v.img,
+    // "Sedan (Comfort)" -> "Sedan": the picture already shows the class.
+    name: t(`transfersPage.vehicles.${v.key}.name`).replace(/\s*\(.*\)$/, ""),
+    pax: interpolate(t("transfersPage.capacityPax"), { count: v.pax }),
+    bags: interpolate(t("transfersPage.capacityBags"), { count: v.bags }),
+  }));
+  const hallQuotes = HOME_ROUTES.map(getRoutePage).filter(Boolean).map((route) => ({ route, quote: quoteRoutePage(route, lang) }));
+  const hallRoutes = hallQuotes.map(({ route, quote }) => ({
+    slug: route.slug,
+    href: href(routePagePath(route)),
+    // Without the airport codes: "(BUS)" only makes the line wrap here.
+    label: routeLabel(route, lang).replace(/\s*\([^)]*\)/g, ""),
+    meta: quote ? interpolate(t("homepage.hallDistance"), { km: quote.km, time: quote.duration }) : "",
+    fares: quote?.fares || {},
+  }));
+  const hallSeason = hallQuotes.find(({ quote }) => quote?.season)?.quote.season || null;
 
   const reviews = visibleReviews(rawReviews);
 
@@ -241,88 +262,33 @@ export default async function HomePage({ params }) {
 
       <main>
         <HashScroll />
-        {/* 1. Hero: the logo's blade as a blue panel, the photo untouched beside it */}
+        {/* 1. Hero: the photo fills the section behind the header; a printed card changes it */}
         <section className="gt-hero" aria-labelledby="hero-title">
-          <div className="gt-hero-stage">
-            <HeroSlides
-              slides={HERO_SLIDES.map((slide) => {
-                const name = t(`homepage.heroSlide${slide.key}`);
-                return { src: slide.src, position: slide.position, name, alt: interpolate(t("homepage.heroSlideAlt"), { place: name }) };
-              })}
-              goLabel={t("homepage.heroSlideGo")}
-            />
-            {/* Drawn twice: a side edge for wide screens, a lower edge for phones. */}
-            <Blade edge="side" />
-            <Blade edge="under" />
-          </div>
-
-          <div className="gt-container gt-hero-inner">
-            <div className="gt-hero-copy">
-              <h1 id="hero-title" className="gt-display gt-hero-title">{heroTitle(t("homepage.heroTitle"))}</h1>
-              <p className="gt-hero-lead">{t("homepage.heroLead")}</p>
-              <ul className="gt-hero-assurances">
-                {[4, 3, 6].map((n) => (
-                  <li key={n}><CheckIcon size={18} />{t(`trust.t${n}Title`)}</li>
-                ))}
-              </ul>
-            </div>
-            <HeroSearch regionCounts={regionCounts} departures={searchDepartures} />
-          </div>
+          <HeroStage
+            slides={heroSlides().map(({ key, ...slide }) => {
+              const name = t(`homepage.heroSlide${key}`);
+              return { ...slide, name, alt: interpolate(t("homepage.heroSlideAlt"), { place: name }) };
+            })}
+            initial={1}
+            regionCounts={regionCounts}
+            departures={searchDepartures}
+          >
+            <h1 id="hero-title" className="gt-display gt-hero-title">{heroTitle(t("homepage.heroTitle"))}</h1>
+            <p className="gt-hero-lead">{t("homepage.heroLead")}</p>
+            <ul className="gt-hero-assurances">
+              {[4, 3, 6].map((n) => (
+                <li key={n}><CheckIcon size={18} />{t(`trust.t${n}Title`)}</li>
+              ))}
+            </ul>
+          </HeroStage>
         </section>
-
-        {/* Departures board: real dates and prices, straight after the first screen */}
-        {board.length > 0 && (
-          <section className="gt-board" aria-labelledby="board-title">
-            <div className="gt-container gt-board-inner">
-              <div className="gt-board-head">
-                <h2 id="board-title" className="gt-h3">{t(`homepage.${boardKey}Title`)}</h2>
-                <p>{t(`homepage.${boardKey}Note`)}</p>
-                <Link href={href(boardKey === "departures" ? "/tours?format=group" : "/tours")} className="gt-link" prefetch={false}>
-                  {t("homepage.departuresAll")}
-                  <ArrowRightIcon size={16} />
-                </Link>
-              </div>
-              <ul className="gt-board-list" data-count={board.length}>
-                {board.map(({ tour, departure }) => (
-                  <li key={tour.id}>
-                    <Link href={href(tourPath(tour))} className="gt-board-item">
-                      {departure && (
-                        <time className="gt-board-date" dateTime={departure.date}>
-                          <b>{formatTourDate(departure.date, lang, { day: "numeric" })}</b>
-                          <span>{formatTourDate(departure.date, lang, { month: "long" })}</span>
-                        </time>
-                      )}
-                      <span className="gt-board-title">{tour.title}</span>
-                      <span className="gt-board-meta">
-                        {[tour.duration, tour.regions.length > 1 ? `${tour.region} +${tour.regions.length - 1}` : tour.region].filter(Boolean).join(" · ")}
-                      </span>
-                      <span className="gt-board-foot">
-                        <span className="gt-board-price">
-                          <TourPrice price={departure ? tour.groupPrice : tour.groupPrice || tour.privatePrice} lang={lang} variant="card" showBadge={false} />
-                          <small>{t(tour.groupPrice ? "tourCard.perPerson" : "tourCard.privateLabel")}</small>
-                        </span>
-                        {departure && isLowSeats(departure.freeSeats, tour.groupMax) && (
-                          <span className="gt-board-seats">{interpolate(t("tourDetail.groupSeatsHint"), { seats: departure.freeSeats, max: tour.groupMax })}</span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-        )}
 
         {hotTours.length > 0 && (
           <section className="gt-section gt-section--mist gt-hot-section" id="hot-offers" aria-labelledby="hot-title">
             <div className="gt-container">
-              <div className="gt-section-head gt-section-head--duo" data-reveal>
-                <div>
-                  <h2 id="hot-title" className="gt-h2">{t(hotTours.length === 1 ? "homepage.hotTitleOne" : "homepage.hotTitle")}</h2>
-                </div>
-                <div className="gt-section-head-aside">
-                  <p className="gt-lead">{t("homepage.hotLead")}</p>
-                </div>
+              <div className="gt-section-head" data-reveal>
+                <h2 id="hot-title" className="gt-h2">{t(hotTours.length === 1 ? "homepage.hotTitleOne" : "homepage.hotTitle")}</h2>
+                <p className="gt-lead">{t("homepage.hotLead")}</p>
               </div>
               <HotOffers tours={hotTours} lang={lang} t={t} />
             </div>
@@ -333,35 +299,31 @@ export default async function HomePage({ params }) {
             section. Shown whenever there are day trips, or when there are no
             tours at all (the empty state invites a private trip instead). */}
         {(dayTours.length > 0 || (multiDayTours.length === 0 && hotTours.length === 0)) && (
-        <section className="gt-section gt-section--paper" id="tours" aria-labelledby="tours-title">
+        <section className="gt-section gt-section--paper gt-wall-section" id="tours" aria-labelledby="tours-title">
           <div className="gt-container">
-            <div className="gt-section-head gt-section-head--duo" data-reveal>
+            <div className="gt-section-head gt-section-head--split" data-reveal>
               <div>
                 <h2 id="tours-title" className="gt-h2">{t(dayTours.length ? "homepage.toursTitle" : "homepage.toursEmptyTitle")}</h2>
-              </div>
-              <div className="gt-section-head-aside">
                 <p className="gt-lead">{t(dayTours.length ? "homepage.toursLead" : "homepage.toursEmptyLead")}</p>
-                {dayTours.length > 0 && (
-                  <Link href={href("/tours")} className="gt-link">
-                    {t("homepage.toursAll")}
-                    <ArrowRightIcon size={16} />
-                  </Link>
-                )}
               </div>
+              {dayTours.length > 0 && (
+                <Link href={href("/tours")} className="gt-link">
+                  {t("homepage.toursAll")}
+                  <ArrowRightIcon size={16} />
+                </Link>
+              )}
             </div>
 
-            {/* The plan-a-trip card fills whatever the last row leaves (0–6 tours);
-                it goes under the multi-day section instead when that one exists.
-                The hero photo is the LCP image; these cards sit below the fold and load lazily. */}
-            <TourGrid
-              items={dayTours.slice(0, 6).map((tour) => ({ tour }))}
-              lang={lang}
-              t={t}
-              reveal
-              lead
-              swipe
-              help={multiDayTours.length ? null : helpCard(dayTours.length)}
-            />
+            {/* The plan-a-trip band goes under the multi-day section instead
+                when that one exists. The photos sit below the fold and load lazily. */}
+            {dayTours.length > 0 ? (
+              <>
+                <TourWall tours={dayTours.slice(0, 6)} lang={lang} t={t} />
+                {multiDayTours.length === 0 && <PlanBand {...helpCard(true)} />}
+              </>
+            ) : (
+              <TourGrid lang={lang} t={t} reveal help={helpCard(false)} />
+            )}
           </div>
         </section>
         )}
@@ -393,38 +355,89 @@ export default async function HomePage({ params }) {
           </section>
         )}
 
-        {/* 3. Regions map */}
-        <section className="gt-section gt-section--mist" id="destinations" aria-labelledby="regions-title">
-          <div className="gt-container">
-            <div className="gt-section-head gt-section-head--duo" data-reveal>
-              <div>
-                <h2 id="regions-title" className="gt-h2">{t("homepage.destTitle")}</h2>
-              </div>
-              <div className="gt-section-head-aside">
-                <p className="gt-lead">{t("homepage.destLead")}</p>
-              </div>
+        {/* 3. Regions map, then the next real group dates and prices */}
+        <section className="gt-land" id="destinations" aria-labelledby="regions-title">
+          <div className="gt-land-stage">
+            <div className="gt-land-head">
+              <h2 id="regions-title" className="gt-h2">{t("homepage.destTitle")}</h2>
+              <p className="gt-lead">{t("homepage.destLead")}</p>
             </div>
             <GeorgiaMap regions={mapRegions} />
+          </div>
+
+          <div className="gt-container">
+            {nextDepartures.length > 0 ? (
+              <div className="gt-dates" id="departures">
+                <div className="gt-dates-head">
+                  <h3 className="gt-h3">{t("homepage.departuresTitle")}</h3>
+                  <Link href={href("/tours?format=group")} className="gt-link" prefetch={false}>
+                    {t("homepage.departuresAll")}
+                    <ArrowRightIcon size={16} />
+                  </Link>
+                </div>
+                <ul>
+                  {nextDepartures.map(({ tour, departure }) => (
+                    <li key={tour.id}>
+                      <Link href={href(tourPath(tour))} className="gt-date" prefetch={false}>
+                        <time dateTime={departure.date}>
+                          <b>{formatTourDate(departure.date, lang, { day: "numeric" })}</b>{" "}
+                          {formatTourDate(departure.date, lang, { month: "short" })}
+                        </time>
+                        <span className="gt-date-text">
+                          <strong>{tour.title}</strong>
+                          <small>
+                            {[tour.duration, tour.regions.length > 1 ? `${tour.region} +${tour.regions.length - 1}` : tour.region].filter(Boolean).join(" · ")}
+                            {isLowSeats(departure.freeSeats, tour.groupMax) && (
+                              <em> · {interpolate(t("tourDetail.groupSeatsHint"), { seats: departure.freeSeats, max: tour.groupMax })}</em>
+                            )}
+                          </small>
+                        </span>
+                        <span className="gt-date-price">
+                          <TourPrice price={tour.groupPrice} lang={lang} variant="card" showBadge={false} />{" "}
+                          {t("tourCard.perPerson")}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : <div className="gt-land-end" />}
           </div>
         </section>
 
         {/* 4. Local team */}
-        <section className="gt-section gt-section--white gt-why-section" id="why" aria-labelledby="why-title">
-          <div className="gt-container gt-why">
-            <div className="gt-why-media" data-reveal="image">
-              <Image src="/profile.png" alt={t("about.altText")} fill sizes="(max-width: 900px) 100vw, 46vw" />
-            </div>
-            <div className="gt-why-copy">
+        <section className="gt-section gt-section--white gt-team" id="why" aria-labelledby="why-title">
+          <div className="gt-container">
+            <div className="gt-team-head">
               <h2 id="why-title" className="gt-h2">{t("homepage.whyTitle")}</h2>
               <p className="gt-lead">{t("homepage.whyLead")}</p>
-              <ul className="gt-why-points">
+            </div>
+            <div className="gt-team-stage">
+              <figure className="gt-team-photo" data-reveal="image">
+                <div className="gt-team-arch">
+                  <div className="gt-team-view">
+                    <Image src="/profile.png" alt={t("about.altText")} fill sizes="(max-width: 575px) 110vw, (max-width: 767px) 640px, 540px" />
+                  </div>
+                </div>
+                {/* The same photo's hands, cut out: on phones they reach out of the arch. */}
+                <div className="gt-team-hands" aria-hidden="true">
+                  <Image src="/profile-hands.webp" alt="" fill sizes="(max-width: 575px) 100vw, 576px" />
+                </div>
+              </figure>
+              <ul className="gt-team-points">
                 {[1, 2, 3, 4].map((n) => (
-                  <li key={n} className="gt-why-point">
+                  <li key={n}>
                     <h3>{t(`homepage.why${n}Title`)}</h3>
                     <p>{t(`homepage.why${n}Text`)}</p>
                   </li>
                 ))}
               </ul>
+            </div>
+            <div className="gt-team-foot">
+              <a href={generalWa} target="_blank" rel="noopener noreferrer" className="gt-btn gt-btn--wa">
+                <WhatsAppIcon size={18} />
+                {t("homepage.finalWa")}
+              </a>
               <Link href={href("/about")} className="gt-link" prefetch={false}>
                 {t("site.about")}
                 <ArrowRightIcon size={16} />
@@ -433,142 +446,120 @@ export default async function HomePage({ params }) {
           </div>
         </section>
 
-        {/* 5. Places on our routes */}
+        {/* 5. Places on our routes: a magazine spread, a photo grid on phones */}
         {routePlaces.length >= 3 && (
-          <section className="gt-section gt-section--navy gt-places-section" aria-labelledby="places-title">
+          <section className="gt-section gt-spread" aria-labelledby="places-title">
             <div className="gt-container">
-              <div className="gt-section-head gt-section-head--duo" data-reveal>
-                <div>
+              <div className="gt-spread-page">
+                <div className="gt-spread-head" data-reveal>
                   <h2 id="places-title" className="gt-h2">{t("homepage.expTitle")}</h2>
-                </div>
-                <div className="gt-section-head-aside">
                   <p className="gt-lead">{t("homepage.expLead")}</p>
                   <Link href={href("/places")} className="gt-link" prefetch={false}>
                     {t("homepage.expAll")}
                     <ArrowRightIcon size={16} />
                   </Link>
                 </div>
+
+                <div className={`gt-spread-places${routePlaces.length % 2 ? "" : " is-even"}`} role="list">
+                  {spreadColumns.map((column, i) => (
+                    <div key={column[0].id} className={`gt-spread-col gt-spread-col--${i + 1}`}>
+                      {column.map((place) => (
+                        <div key={place.id} className="gt-spread-place" role="listitem">
+                          <Link href={href(placePath(place))} prefetch={false}>
+                            <span className="gt-spread-photo">
+                              <Image src={place.img} alt="" fill sizes="(max-width: 767px) 100vw, 62vw" />
+                            </span>
+                            <strong>{asLocalizedText(place.title, lang)}</strong>
+                            <small>{formatRegionName(kaText(place.region), lang)}</small>
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <ul className={`gt-places gt-places--${routePlaces.length}`} data-reveal-group>
-                {routePlaces.map((place) => (
-                  <li key={place.id} className="gt-place">
-                    <Link href={href(placePath(place))} prefetch={false}>
-                      <Image src={place.img} alt={asLocalizedText(place.title, lang)} fill sizes="(max-width: 900px) 70vw, 40vw" />
-                      <span className="gt-place-caption">
-                        <small>{formatRegionName(kaText(place.region), lang)}</small>
-                        {asLocalizedText(place.title, lang)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="gt-places-foot" data-reveal>
+              <div className="gt-spread-foot" data-reveal>
                 <p>{t("homepage.localLead")}</p>
-                <a href={INSTAGRAM_LINK} target="_blank" rel="noopener noreferrer" className="gt-btn gt-btn--ghost-light">
+                <a href={INSTAGRAM_LINK} target="_blank" rel="noopener noreferrer" className="gt-link">
                   <InstagramIcon size={18} />
-                  <span>@{INSTAGRAM_HANDLE}</span>
+                  <span dir="ltr">@{INSTAGRAM_HANDLE}</span>
                 </a>
               </div>
             </div>
           </section>
         )}
 
-        {/* 6. Private / custom trips: how it works + three-step planner */}
-        <section className="gt-section gt-section--mist gt-plan-section" id="plan" aria-labelledby="plan-title">
-          <div className="gt-container gt-plan">
-            <div className="gt-plan-copy" data-reveal="left">
+        {/* 6. Private / custom trips: how it works + the planner as a chat */}
+        <section className="gt-section gt-talk" id="plan" aria-labelledby="plan-title">
+          <div className="gt-container gt-talk-grid">
+            <div className="gt-talk-intro" data-reveal>
               <h2 id="plan-title" className="gt-h2">{t("homepage.planTitle")}</h2>
               <p className="gt-lead">{t("homepage.planLead")}</p>
+            </div>
 
-              <ol className="gt-plan-steps">
+            <div className="gt-talk-chat" data-reveal>
+              <TripPlannerForm />
+            </div>
+
+            <div className="gt-talk-how" data-reveal>
+              <ol className="gt-talk-steps">
                 {[1, 2, 3].map((n) => (
                   <li key={n}>
-                    <span className="gt-plan-step-num" aria-hidden="true">{n}</span>
-                    <div>
-                      <strong>{t(`homepage.planStep${n}Title`)}</strong>
-                      <p>{t(`homepage.planStep${n}Text`)}</p>
-                    </div>
+                    <strong>{t(`homepage.planStep${n}Title`)}</strong>
+                    <p>{t(`homepage.planStep${n}Text`)}</p>
                   </li>
                 ))}
               </ol>
-
-              <ul className="gt-plan-tags">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <li key={n}>
-                    <CheckIcon size={14} />
-                    {t(`homepage.planInc${n}`)}
-                  </li>
-                ))}
-              </ul>
-
-              <p className="gt-plan-call">
-                <PhoneIcon size={17} />
+              <p className="gt-talk-call">
+                <PhoneIcon size={18} />
                 {t("homepage.planCall")}{" "}
                 <a href={`tel:${PHONE_TEL}`} dir="ltr">{PHONE_DISPLAY}</a>
               </p>
             </div>
-            <div className="gt-plan-form" data-reveal="right">
-              <TripPlannerForm />
-            </div>
           </div>
         </section>
 
-        {/* 7. Transfers & fleet */}
-        <section className="gt-section gt-section--white" id="transfers" aria-labelledby="transfers-title">
+        {/* 7. Transfers: one vehicle at a time with its fares */}
+        <section className="gt-section gt-hall" id="transfers" aria-labelledby="transfers-title">
           <div className="gt-container">
-            <div className="gt-section-head gt-section-head--duo" data-reveal>
-              <h2 id="transfers-title" className="gt-h2">{t("homepage.transfersTitle")}</h2>
-              <div className="gt-section-head-aside">
-                <p className="gt-lead">{t("homepage.transfersLead")}</p>
-                <Link href={href("/transfers")} className="gt-btn gt-btn--navy">
-                  {t("homepage.transfersCta")}
-                  <ArrowRightIcon size={17} />
-                </Link>
-              </div>
-            </div>
+            <TransferHall
+              head={
+                <div data-reveal>
+                  <h2 id="transfers-title" className="gt-h2">{t("homepage.transfersTitle")}</h2>
+                  <p className="gt-lead">{t("homepage.transfersLead")}</p>
+                </div>
+              }
+              vehicles={hallVehicles}
+              routes={hallRoutes}
+              labels={{
+                choose: t("homepage.hallChoose"),
+                routes: t("homepage.routesLabel"),
+                note: hallSeason
+                  ? interpolate(t("homepage.hallNote"), { season: seasonLabel(hallSeason, lang) })
+                  : t("homepage.hallNotePlain"),
+                book: t("homepage.transfersCta"),
+              }}
+              bookHref={href("/transfers")}
+            />
 
-            <ul className="gt-fleet" data-reveal>
-              {FLEET.map((vehicle) => (
-                <li key={vehicle.key}>
-                  <Link href={href("/transfers")} className="gt-fleet-item" prefetch={false}>
-                    <span className="gt-fleet-media">
-                      <Image src={vehicle.img} alt="" fill sizes="(max-width: 980px) 50vw, 25vw" />
-                    </span>
-                    <span className="gt-fleet-info">
-                      <strong>{t(`transfersPage.vehicles.${vehicle.key}.name`)}</strong>
-                      <small><UsersIcon size={15} />{interpolate(t("transfersPage.capacityPax"), { count: vehicle.pax })}</small>
-                      <small><LuggageIcon size={15} />{interpolate(t("transfersPage.capacityBags"), { count: vehicle.bags })}</small>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-
-            <div className="gt-transfer">
-              <div>
-                <h3 className="gt-h3 gt-transfer-title">{t("homepage.routesLabel")}</h3>
-                <RouteLinks routes={HOME_ROUTES.map(getRoutePage).filter(Boolean)} lang={lang} />
-              </div>
-              <div className="gt-transfer-side">
-                <ul className="gt-transfer-perks">
-                  {[1, 2, 4].map((n) => (
-                    <li key={n}>
-                      <strong>{t(`transfersPage.p${n}Title`)}</strong>
-                      <p>{t(`transfersPage.p${n}Desc`)}</p>
-                    </li>
-                  ))}
-                </ul>
-                <a href={whatsappHref(t("homepage.vipWa"))} target="_blank" rel="noopener noreferrer" className="gt-vip-link" id="vip">
-                  <BriefcaseIcon size={22} />
-                  <span>
-                    <strong>{t("homepage.vipTitle")}</strong>
-                    <small>{t("homepage.vipLead")}</small>
-                  </span>
-                  <ArrowRightIcon size={18} />
-                </a>
-              </div>
+            <div className="gt-hall-foot" data-reveal>
+              <ul className="gt-hall-perks">
+                {[1, 2, 4].map((n) => (
+                  <li key={n}>
+                    <strong>{t(`transfersPage.p${n}Title`)}</strong>
+                    <p>{t(`homepage.hallPerk${n}`)}</p>
+                  </li>
+                ))}
+              </ul>
+              <a href={whatsappHref(t("homepage.vipWa"))} target="_blank" rel="noopener noreferrer" className="gt-hall-vip" id="vip">
+                <BriefcaseIcon size={24} />
+                <span>
+                  <strong>{t("homepage.vipTitle")}</strong>
+                  <small>{t("homepage.vipLead")}</small>
+                </span>
+                <ArrowRightIcon size={18} />
+              </a>
             </div>
           </div>
         </section>
@@ -605,28 +596,39 @@ export default async function HomePage({ params }) {
           </div>
         </section>
 
-        {/* 10. Final CTA */}
+        {/* 10. Final CTA: last light on Shkhara above Ushguli, three ways to start */}
         <section className="gt-final" aria-labelledby="final-title">
-          <div className="gt-final-stage">
-            <Image src="/mestia.webp" alt="" fill sizes="100vw" />
-            <Blade edge="under" />
+          <div className="gt-final-photo">
+            <Image src={headerPhoto("homeClosing")} alt="" fill sizes="(max-width: 767px) 54rem, 100vw" />
           </div>
-          <div className="gt-container gt-final-copy">
-            <h2 id="final-title" className="gt-h2">{t("homepage.finalTitle")}</h2>
-            <p>{t("homepage.finalText")}</p>
-            <div className="gt-final-actions">
-              {tours.length > 0 && (
-                <Link href={href("/tours")} className="gt-btn gt-btn--gold gt-btn--lg">
-                  {t("homepage.finalTours")}
-                  <ArrowRightIcon size={18} />
-                </Link>
-              )}
+          <div className="gt-container gt-final-body">
+            <div className="gt-final-top">
+              <div>
+                <h2 id="final-title" className="gt-h2">{t("homepage.finalTitle")}</h2>
+                <p>{t("homepage.finalText")}</p>
+              </div>
               <a href={generalWa} target="_blank" rel="noopener noreferrer" className="gt-btn gt-btn--wa gt-btn--lg">
                 <WhatsAppIcon size={18} />
                 {t("homepage.finalWa")}
               </a>
-              <a href="#plan" className="gt-btn gt-btn--ghost-light gt-btn--lg">{t("homepage.finalPlan")}</a>
             </div>
+            <ul className="gt-final-ways">
+              {[
+                tours.length > 0 && { to: href("/tours"), title: t("homepage.finalTours"), sub: t("homepage.finalToursSub") },
+                { to: href("/transfers"), title: t("homepage.transfersCta"), sub: t("homepage.finalTransfersSub") },
+                { to: "#plan", title: t("homepage.finalPlan"), sub: t("homepage.finalPlanSub") },
+              ].filter(Boolean).map((way) => {
+                const WayLink = way.to.startsWith("#") ? "a" : Link;
+                return (
+                <li key={way.to}>
+                  <WayLink href={way.to}>
+                    <span><strong>{way.title}</strong><small>{way.sub}</small></span>
+                    <ArrowRightIcon size={20} />
+                  </WayLink>
+                </li>
+              );
+              })}
+            </ul>
           </div>
         </section>
       </main>

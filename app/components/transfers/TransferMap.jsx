@@ -23,6 +23,8 @@ const GEORGIA_CENTER = [43.4, 42.1]; // [lng, lat]
 // country is ignored, so a stray drag never prices a trip to Canada.
 const GEORGIA = { west: 39.8, south: 40.8, east: 46.9, north: 43.8 };
 const PAN_LIMIT = [[38.6, 40.2], [48.1, 44.4]];
+// A wide map with a panel on it needs room to push the route aside.
+const PAN_LIMIT_WIDE = [[32, 38], [54, 46.5]];
 const inGeorgia = ({ lng, lat }) => lng >= GEORGIA.west && lng <= GEORGIA.east && lat >= GEORGIA.south && lat <= GEORGIA.north;
 
 const START_COLOR = "#0c7186"; // --gt-teal-700, like the "From" field dot
@@ -71,13 +73,30 @@ function pinElement(letter, color) {
 
 const EMPTY = { type: "FeatureCollection", features: [] };
 
+// Free space around the route. A panel lying on the map (coverRef) takes its
+// side of a wide map, or the bottom edge of a narrow one.
+function viewPadding(map, cover) {
+  const pad = { top: 40, bottom: 64, left: 40, right: 60 };
+  if (!cover) return pad;
+  const box = map.getContainer().getBoundingClientRect();
+  const c = cover.getBoundingClientRect();
+  if (c.width > box.width * 0.6) return { top: 84, bottom: Math.max(24, box.bottom - c.top + 16), left: 36, right: 52 };
+  const onLeft = c.left + c.width / 2 < box.left + box.width / 2;
+  const free = onLeft ? box.right - c.right : c.left - box.left;
+  // On very wide screens the route keeps to the page's own width.
+  const outer = Math.min(Math.max(70, (onLeft ? c.left - box.left : box.right - c.right) * 0.8), free / 3);
+  const side = c.width + (onLeft ? c.left - box.left : box.right - c.right) + 48;
+  return { top: 100, bottom: 110, left: onLeft ? side : outer, right: onLeft ? outer : side };
+}
+
 // clickMovesFrom: a click always moves pin A (the admin's single-point picker).
-export default function TransferMap({ from, to, path, onPick, hint, lang = "ka", clickMovesFrom = false }) {
+export default function TransferMap({ from, to, path, onPick, hint, lang = "ka", clickMovesFrom = false, coverRef = null }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef({ from: null, to: null });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [width, setWidth] = useState(0); // a new width needs a new view
   // Latest props for MapLibre's event handlers, which are bound once.
   const latest = useRef({ from, to, onPick, clickMovesFrom });
   latest.current = { from, to, onPick, clickMovesFrom };
@@ -92,7 +111,7 @@ export default function TransferMap({ from, to, path, onPick, hint, lang = "ka",
         zoom: 5.6,
         minZoom: 5.4,
         maxZoom: 17,
-        maxBounds: PAN_LIMIT,
+        maxBounds: coverRef ? PAN_LIMIT_WIDE : PAN_LIMIT,
         scrollZoom: false, // the page scrolls over the map
         dragRotate: false,
         pitchWithRotate: false,
@@ -148,6 +167,7 @@ export default function TransferMap({ from, to, path, onPick, hint, lang = "ka",
       if (!a || moveA) pick("from", e.lngLat.lat, e.lngLat.lng);
       else if (!b) pick("to", e.lngLat.lat, e.lngLat.lng);
     });
+    map.on("resize", () => setWidth(map.getContainer().clientWidth));
     mapRef.current = map;
     return () => {
       map.remove();
@@ -218,13 +238,15 @@ export default function TransferMap({ from, to, path, onPick, hint, lang = "ka",
     const points = [from, to].filter(Boolean).map((p) => [p.lng, p.lat]);
     if (path?.length) points.push(...path.map(([lat, lng]) => [lng, lat]));
     if (!points.length) return;
+    const padding = viewPadding(map, coverRef?.current);
     if (points.length === 1) {
-      map.easeTo({ center: points[0], zoom: 13, duration: 600 });
+      const offset = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+      map.easeTo({ center: points[0], zoom: 13, offset, duration: 600 });
       return;
     }
     const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
-    map.fitBounds(bounds, { padding: { top: 40, bottom: 64, left: 40, right: 60 }, maxZoom: 15, duration: 700 });
-  }, [from?.lat, from?.lng, to?.lat, to?.lng, path]); // eslint-disable-line react-hooks/exhaustive-deps
+    map.fitBounds(bounds, { padding, maxZoom: 15, duration: 700 });
+  }, [from?.lat, from?.lng, to?.lat, to?.lng, path, width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return null;
 

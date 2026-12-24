@@ -3,16 +3,18 @@ import { jsonLdHtml } from "../../lib/jsonLd";
 import { getCachedHotels } from "../../lib/server/cachedData";
 import { asLocalizedText } from "../../lib/toursFirestore";
 import HotelsCatalogClient from "../../components/hotels/HotelsCatalogClient";
+import { hotelsPhoto } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import "./hotels.css";
 
-// Every hotel on the page is in Batumi, so the page is about Batumi hotels.
+// The page is about hotels in Georgia; the ones listed so far are in Batumi,
+// so the descriptions name them there.
 const COPY = {
-  ka: { title: "სასტუმროები ბათუმში: რჩეული 5-ვარსკვლავიანები და აპარტამენტები | GeorgiaTrips", description: "ბათუმის რჩეული სასტუმროები ზღვასთან და ძველ ქალაქში: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms და სხვა. აღწერა, ფოტოები და დაჯავშნის ბმულები.", home: "მთავარი", crumb: "სასტუმროები" },
-  en: { title: "Best Hotels in Batumi: Seafront & Old Town Picks | GeorgiaTrips", description: "Hotels in Batumi picked by a local team, by the sea and in the old town: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms and more. Photos and booking links.", home: "Home", crumb: "Hotels" },
-  ru: { title: "Лучшие отели Батуми у моря и в старом городе | GeorgiaTrips", description: "Отели Батуми, которые выбрала местная команда: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms и другие — у моря и в старом городе. Фото и ссылки на бронирование.", home: "Главная", crumb: "Отели" },
-  tr: { title: "Batum Otelleri: Denize Yakın ve Eski Şehirde Öneriler | GeorgiaTrips", description: "Batumlu yerel ekibin seçtiği oteller: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms ve diğerleri. Deniz kenarında ve eski şehirde, fotoğraf ve rezervasyon bağlantılarıyla.", home: "Ana Sayfa", crumb: "Oteller" },
-  ar: { title: "أفضل فنادق باتومي على البحر وفي المدينة القديمة | GeorgiaTrips", description: "فنادق باتومي من اختيار فريق محلي: هيلتون وشيراتون وراديسون بلو ولو ميريديان ورومز وغيرها، على البحر وفي المدينة القديمة، مع الصور وروابط الحجز.", home: "الرئيسية", crumb: "الفنادق" },
+  ka: { title: "სასტუმროები საქართველოში: ჩვენი რჩეული | GeorgiaTrips", description: "ადგილობრივი გუნდის რჩეული სასტუმროები საქართველოში. ბათუმში: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms და სხვა. აღწერა, ფოტოები და დაჯავშნის ბმულები.", home: "მთავარი", crumb: "სასტუმროები" },
+  en: { title: "Hotels in Georgia Picked by a Local Team | GeorgiaTrips", description: "Hotels in Georgia picked by a local team. In Batumi: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms and more, with photos and booking links.", home: "Home", crumb: "Hotels" },
+  ru: { title: "Отели в Грузии: выбор местной команды | GeorgiaTrips", description: "Отели в Грузии, которые выбрала местная команда. В Батуми: Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms и другие. Фото и ссылки на бронирование.", home: "Главная", crumb: "Отели" },
+  tr: { title: "Gürcistan Otelleri: Yerel Ekibin Seçimi | GeorgiaTrips", description: "Yerel ekibin seçtiği Gürcistan otelleri. Batum'da Hilton, Sheraton, Radisson Blu, Le Meridien, Rooms ve diğerleri; fotoğraf ve rezervasyon bağlantılarıyla.", home: "Ana Sayfa", crumb: "Oteller" },
+  ar: { title: "فنادق في جورجيا من اختيار فريق محلي | GeorgiaTrips", description: "فنادق في جورجيا من اختيار فريق محلي. في باتومي: هيلتون وشيراتون وراديسون بلو ولو ميريديان ورومز وغيرها، مع الصور وروابط الحجز.", home: "الرئيسية", crumb: "الفنادق" },
 };
 
 export async function generateMetadata({ params }) {
@@ -70,7 +72,7 @@ export default async function HotelsPage({ params }) {
         dangerouslySetInnerHTML={jsonLdHtml(hotelsJsonLd)}
       />
       <Suspense fallback={<div className="hm-section"><p>...</p></div>}>
-        <HotelsCatalogClient initialHotels={hotels} />
+        <HotelsCatalogClient photo={hotelsPhoto()} initialHotels={hotels} />
       </Suspense>
     </>
   );

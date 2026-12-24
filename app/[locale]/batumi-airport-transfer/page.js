@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import LandingShell from "../../components/site/LandingShell";
 import { HeroStage } from "../../components/PageHero";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata, getLocalizedHref } from "../../lib/siteConfig";
 import { whatsappHref } from "../../lib/shared";
 import { quoteTransfer } from "../../lib/transfers/transferQuote";
@@ -296,7 +297,7 @@ export default async function BatumiAirportTransferPage({ params }) {
   return (
     <LandingShell active="transfers" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/adjara.jpg" />
+        <HeroStage image={headerPhoto("batumi")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

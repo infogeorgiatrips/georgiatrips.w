@@ -1,12 +1,14 @@
 import TransfersClient from "../../components/transfers/TransfersClient";
+import { SEASON_PHOTOS, farePhotos, headerPhoto, whyPhoto } from "../../lib/seasonPhotos";
 import { jsonLdHtml } from "../../lib/jsonLd";
-import RouteTables from "../../components/transfers/RouteTables";
+import RoutePrices from "../../components/transfers/RoutePrices";
+import TransferQuestions from "../../components/transfers/TransferQuestions";
 import { ROUTE_PAGES, quoteRoutePage, routeLabel, routePagePath, seasonNote } from "../../lib/transfers/routePages";
-import { exampleFares, hubCopy, routeGroups } from "../../lib/transfers/transferHub";
+import { seasonOf } from "../../lib/transfers/seasonalPrices";
+import { SKI_FAQ, exampleFares, hubCopy, routeGroups } from "../../lib/transfers/transferHub";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import { loadTransferPrices } from "../../lib/server/cachedData";
 import "./transfers.css";
-import "../../landing.css";
 
 // This season's price range over all route pages.
 function fareRange(lang) {
@@ -37,7 +39,10 @@ export default async function TransfersPage({ params }) {
   const groups = routeGroups(lang);
   const range = fareRange(lang);
   const season = groups[0]?.routes[0]?.quote.season;
+  const faqSeason = seasonOf();
   const faqs = copy.faqs(exampleFares(lang));
+  // The question about skis comes first in winter.
+  if (faqSeason === "winter") faqs.unshift(...faqs.splice(SKI_FAQ, 1));
 
   const pageUrl = `${SITE_URL}/${lang}/transfers`;
   const jsonLd = {
@@ -74,7 +79,7 @@ export default async function TransfersPage({ params }) {
       {
         "@type": "FAQPage",
         "@id": `${pageUrl}#faq`,
-        mainEntity: faqs.map((faq) => ({
+        mainEntity: [copy.seasonFaqs[faqSeason], ...faqs].map((faq) => ({
           "@type": "Question",
           name: faq.q,
           acceptedAnswer: { "@type": "Answer", text: faq.a },
@@ -94,32 +99,13 @@ export default async function TransfersPage({ params }) {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
-      <TransfersClient
+      <TransfersClient heroImage={headerPhoto("transfersHub")} whyPhoto={whyPhoto()}
         prices={prices}
         afterPerks={
-          <section key="faq" id="transfer-faq" className="landing-section landing-section--mist" aria-labelledby="transfer-faq-title">
-            <div className="landing-section-header">
-              <h2 id="transfer-faq-title" className="landing-section-title">{copy.faqTitle}</h2>
-            </div>
-            <div className="landing-faq-grid">
-              {faqs.map((faq) => (
-                <div key={faq.q} className="landing-faq-item">
-                  <h3 className="landing-faq-q">{faq.q}</h3>
-                  <p className="landing-faq-a">{faq.a}</p>
-                </div>
-              ))}
-            </div>
-          </section>
+          <TransferQuestions key="faq" faqs={faqs} season={faqSeason} photos={SEASON_PHOTOS} copy={copy} lang={lang} />
         }
       >
-        <section key="routes" id="popular-routes" className="landing-section" aria-labelledby="popular-routes-title">
-          <div className="landing-section-header">
-            <h2 id="popular-routes-title" className="landing-section-title">{copy.routesTitle}</h2>
-            <p className="landing-section-desc">{copy.routesDesc}</p>
-          </div>
-          <RouteTables groups={groups} copy={copy} lang={lang} />
-          {season ? <p className="landing-note">{seasonNote(season, lang)}</p> : null}
-        </section>
+        <RoutePrices key="routes" groups={groups} photos={farePhotos()} copy={copy} lang={lang} seasonText={season ? seasonNote(season, lang) : null} />
       </TransfersClient>
     </>
   );

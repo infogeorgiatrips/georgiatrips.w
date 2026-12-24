@@ -585,11 +585,8 @@
 .tp-table th:first-child { border-radius: 10px 0 0 10px; text-align: left; }
 .tp-table th:last-child { border-radius: 0 10px 10px 0; width: 40px; }
 .tp-table th small { display: block; font-size: 0.72rem; font-weight: 600; color: #64748b; }
-.tp-veh-icon { margin-right: 0.3rem; }
 .tp-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #f1f5f9; text-align: center; }
 .tp-band-col { text-align: left !important; white-space: nowrap; font-weight: 700; color: #0f172a; font-size: 0.9rem; }
-.tp-band-edit { display: inline-flex; align-items: center; gap: 0.4rem; }
-.tp-band-static { display: inline-block; padding: 0.45rem 0; }
 .tp-input {
   width: 100%;
   max-width: 110px;
@@ -604,8 +601,6 @@
 }
 .tp-input:focus { outline: none; border-color: var(--gt-primary, #2a6592); box-shadow: 0 0 0 3px rgba(42, 101, 146, 0.14); }
 .tp-input.is-empty { background: #fffbeb; border-style: dashed; border-color: #f59e0b; }
-.tp-input--band { width: 78px; }
-.tp-input--pct { width: 70px; }
 .tp-remove {
   width: 30px;
   height: 30px;
@@ -617,32 +612,6 @@
   cursor: pointer;
 }
 .tp-remove:hover { background: #fef2f2; }
-.tp-problem { margin: 0.75rem 0 0; color: #b91c1c; font-weight: 700; font-size: 0.9rem; }
-.tp-warning {
-  margin: 0.9rem 0 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid #fcd34d;
-  border-radius: 10px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 0.88rem;
-}
-.tp-warning ul { margin: 0.4rem 0 0; padding-inline-start: 1.1rem; }
-.tp-cell { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; color: #64748b; }
-.tp-cell-rate { display: block; margin-top: 0.2rem; font-size: 0.72rem; font-weight: 600; color: #64748b; }
-.tp-input--base { width: 78px; }
-.tp-info {
-  margin: 0.9rem 0 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 0.85rem;
-}
-.tp-info summary { cursor: pointer; font-weight: 700; }
-.tp-info ul { margin: 0.4rem 0 0; padding-inline-start: 1.1rem; }
-.tp-min-row td { border-top: 2px solid #e2e8f0; font-weight: 700; }
 .tp-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.1rem 0 0.5rem; }
 .tp-btn-outline {
   padding: 0.6rem 1rem;
@@ -654,23 +623,7 @@
   cursor: pointer;
 }
 .tp-btn-outline:hover { border-color: var(--gt-primary, #2a6592); color: var(--gt-primary, #2a6592); }
-.tp-surcharge { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #334155; }
 .tp-actions { padding-top: 1rem; border-top: 1px solid #f1f5f9; margin-top: 1rem; }
-.tp-preview-inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-bottom: 1rem; }
-.tp-check { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; color: #334155; cursor: pointer; }
-.tp-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
-.tp-preview-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  padding: 0.85rem 1rem;
-  border-radius: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-}
-.tp-preview-name { font-size: 0.85rem; font-weight: 700; color: #475569; }
-.tp-preview-price { font-size: 1.35rem; font-weight: 900; color: #0f172a; }
-.tp-preview-rate { font-size: 0.78rem; color: #64748b; }
 
 /* Places search dropdown in the tour route editor. These rules used to live
    only in posts.css, which /admin never loads, so the results rendered
@@ -1081,7 +1034,7 @@
 .wa-conv { display: flex; flex-direction: column; gap: 0.2rem; width: 100%; padding: 0.6rem 0.7rem; border: 0; border-radius: 10px; background: none; text-align: start; cursor: pointer; font: inherit; }
 .wa-conv:hover { background: #f1f5f9; }
 .wa-conv.is-active { background: var(--gt-primary-soft, #e8f0f7); }
-.wa-conv-top, .wa-conv-bottom { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; }
+.wa-conv-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; }
 .wa-conv-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gt-ink, #1e293b); }
 .wa-conv-top small { flex-shrink: 0; color: #64748b; font-size: 0.75rem; }
 .wa-conv-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 0.85rem; }
@@ -1255,10 +1208,6 @@
   .mkt-field { padding: 0.6rem 0.4rem; }
   .mkt-editor .admin-grid-2 { grid-template-columns: 1fr; }
 }
-.mkt-howto { margin-bottom: 1rem; padding: 0.7rem 0.95rem; border: 1px solid var(--gt-line); border-radius: 12px; background: #fff; font-size: 0.88rem; }
-.mkt-howto summary { cursor: pointer; font-weight: 700; color: var(--gt-primary-700); }
-.mkt-howto ol { margin: 0.6rem 0 0.2rem; padding-left: 1.2rem; display: grid; gap: 0.35rem; color: var(--gt-ink-2); line-height: 1.5; }
-.mkt-howto code { padding: 0 0.3rem; border-radius: 4px; background: var(--gt-stone); }
 
 /* Marketplace: write-language badge, Georgian option names, AI box */
 .mkt-lang { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 99px; background: #eef4ff; color: #1d4ed8; font-size: 0.72rem; font-weight: 700; white-space: nowrap; vertical-align: middle; }
@@ -1271,7 +1220,6 @@
 .mkt-ai-notes { margin: 0.5rem 0 0; padding: 0.6rem 0.9rem 0.6rem 1.6rem; border-radius: 10px; background: #f4f0ff; color: #3e2b8a; font-size: 0.85rem; line-height: 1.5; }
 .mkt-limits { margin: 0.6rem 0 0.2rem; padding-left: 1.2rem; display: grid; gap: 0.35rem; color: var(--gt-ink-2); line-height: 1.5; }
 .mkt-photo-up { display: inline-flex; align-items: center; gap: 0.5rem; } .mkt-photo-up label { cursor: pointer; }
-.mkt-gygai { border-color: #ffc2b3; background: linear-gradient(180deg, #fff6f3, #fff); } .mkt-gygai legend { display: inline-flex; align-items: center; gap: 0.4rem; color: #c2410c; } .mkt-gygai textarea { width: 100%; font-size: 0.82rem; }
 .mkt-ai-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0.9rem; margin-top: 0.4rem; }
 .mkt-ai-target { display: grid; gap: 0.55rem; align-content: start; padding: 0.85rem; border: 1px solid var(--gt-line); border-radius: 12px; background: #fff; }
 .mkt-ai-target.is-gyg { border-top: 3px solid #ff5533; }

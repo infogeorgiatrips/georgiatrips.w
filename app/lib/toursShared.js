@@ -638,8 +638,6 @@ export function translateLocation(value, lang = "ka") {
   return hasPin ? `📍 ${loc}` : loc;
 }
 
-export const formatLocationTag = translateLocation;
-
 export function matchesMultiLang(value, query) {
   if (!value || !query) return false;
   const q = String(query).trim().toLowerCase();

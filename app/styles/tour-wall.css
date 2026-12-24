@@ -1,0 +1,180 @@
+/* Day tours on the homepage: a wall of photos (TourWall.jsx). */
+
+:is(:lang(ka), :lang(en), :lang(tr)) .gt-wall-section .gt-h2,
+:is(:lang(ka), :lang(en), :lang(tr)) :is(.gt-wall-title, .gt-plan-band-title) { font-family: var(--font-noto-serif-georgian), serif; }
+
+.gt-wall-section .gt-section-head { margin-block-end: clamp(1.6rem, 2.8vw, 2.5rem); }
+.gt-wall-section .gt-lead { margin: 0.7rem 0 0; }
+
+.gt-wall-wrap { container: gt-wall / inline-size; }
+
+.gt-wall {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(0.9rem, 1.5vw, 1.25rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gt-wall-tile {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 26.25rem;
+  padding: 4.5rem 1.75rem 1.5rem;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #0b2b49;
+  color: #fff;
+}
+
+.gt-wall-tile > img { z-index: -2; object-fit: cover; transition: transform 0.7s var(--gt-ease); }
+
+/* Dark only behind the words, so the top of the photo stays clear. */
+.gt-wall-tile::before {
+  content: "";
+  position: absolute;
+  inset: 24% 0 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgba(5, 30, 56, 0.94), rgba(5, 30, 56, 0.82) 40%, rgba(5, 30, 56, 0.48) 70%, rgba(5, 30, 56, 0));
+}
+
+.gt-wall-tag {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.8rem 0.9rem 0.7rem 0.75rem;
+  border-radius: 0 0 12px 12px;
+  background: #fff;
+  color: var(--gt-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.gt-wall-tag svg { color: var(--gt-primary); }
+
+.gt-wall-meta { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; margin: 0; font-size: 0.94rem; font-weight: 600; line-height: 1.5; color: #e3edf6; }
+.gt-wall-meta span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.gt-wall-meta svg { color: #ffc04a; }
+
+.gt-wall-title { max-width: 35rem; margin: 0.2rem 0 0; font-size: 1.3rem; font-weight: 700; line-height: 1.38; letter-spacing: -0.005em; color: #fff; text-wrap: balance; }
+.gt-wall-title a { color: inherit; text-decoration: none; }
+.gt-wall-title a:focus-visible { outline: 0; }
+.gt-wall-tile:has(a:focus-visible) { outline: 3px solid var(--gt-primary); outline-offset: 3px; }
+
+.gt-wall-foot { display: flex; align-items: flex-start; margin-block-start: 1rem; padding-block-start: 0.95rem; border-block-start: 1px solid rgba(255, 255, 255, 0.3); }
+.gt-wall-foot p { margin: 0; }
+.gt-wall-foot p + p { margin-inline-start: 1.35rem; padding-inline-start: 1.35rem; border-inline-start: 1px solid rgba(255, 255, 255, 0.3); }
+.gt-wall-foot .gt-price-box { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; }
+.gt-wall-foot .gt-price-box .gt-price-current { font-size: 1.65rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; color: #fff; }
+.gt-wall-foot p:first-child .gt-price-box .gt-price-current { color: #ffc04a; }
+.gt-wall-foot .gt-price-box .gt-price-approx,
+.gt-wall-foot .gt-price-box .gt-price-old { font-size: 0.875rem; color: #e3edf6; }
+.gt-wall-label { display: block; margin-block-start: 0.25rem; font-size: 0.875rem; line-height: 1.35; color: #e3edf6; }
+
+.gt-wall-go {
+  display: none;
+  place-items: center;
+  flex: none;
+  align-self: flex-end;
+  width: 2.9rem;
+  height: 2.9rem;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--gt-gold);
+  color: var(--gt-ink);
+  transition: translate 0.3s var(--gt-ease);
+}
+
+@media (hover: hover) {
+  .gt-wall-tile:hover > img { transform: scale(1.04); }
+  .gt-wall-tile:hover .gt-wall-go { translate: 5px 0; }
+  html[dir="rtl"] .gt-wall-tile:hover .gt-wall-go { translate: -5px 0; }
+}
+
+/* Phones: a strip that swipes sideways, the next photo peeking in. */
+@container gt-wall (max-width: 39.99rem) {
+  .gt-wall:not([data-count="1"]) {
+    display: flex;
+    gap: 0.75rem;
+    margin-inline: calc(var(--gt-gutter) * -1);
+    padding: 4px var(--gt-gutter);
+    overflow-x: auto;
+    scroll-padding-inline: var(--gt-gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .gt-wall::-webkit-scrollbar { display: none; }
+  .gt-wall:not([data-count="1"]) > .gt-wall-tile { flex: 0 0 min(84%, 20rem); scroll-snap-align: start; }
+  .gt-wall-tile { min-height: 27.5rem; padding: 4.5rem 1.2rem 1.1rem; border-radius: 18px; }
+  .gt-wall-tag { inset-inline-start: 1.2rem; }
+  .gt-wall-title { font-size: 1.2rem; }
+  .gt-wall-foot p + p { margin-inline-start: 0.85rem; padding-inline-start: 0.85rem; }
+  .gt-wall-foot .gt-price-box .gt-price-current { font-size: 1.5rem; }
+  .gt-wall-label { font-size: 0.82rem; }
+  .gt-wall-foot .gt-price-box .gt-price-approx { flex-basis: 100%; }
+}
+
+@container gt-wall (min-width: 40rem) {
+  .gt-wall:not([data-count="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container gt-wall (min-width: 40rem) and (max-width: 59.99rem) {
+  .gt-wall[data-odd] > .gt-wall-tile:first-child { grid-column: 1 / -1; }
+}
+
+/* Wide and narrow photos change sides from row to row (7 + 5, then 5 + 7).
+   Three tours, and the last three of five, share a row equally. */
+@container gt-wall (min-width: 60rem) {
+  .gt-wall:not([data-count="1"]) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .gt-wall:not([data-count="1"]) > .gt-wall-tile { grid-column: span 5; }
+  .gt-wall:not([data-count="1"]) > .gt-wall-tile:is(:nth-child(4n + 1), :nth-child(4n)) { grid-column: span 7; }
+  .gt-wall[data-count="3"] > .gt-wall-tile:nth-child(n),
+  .gt-wall[data-count="5"] > .gt-wall-tile:nth-child(n + 3) { grid-column: span 4; }
+  .gt-wall-go { display: grid; }
+  .gt-wall-title { font-size: 1.5rem; }
+  .gt-wall[data-count="3"] .gt-price-box .gt-price-approx,
+  .gt-wall[data-count="5"] > :nth-child(n + 3) .gt-price-box .gt-price-approx { flex-basis: 100%; }
+  .gt-wall[data-count="3"] .gt-wall-title,
+  .gt-wall[data-count="5"] > :nth-child(n + 3) .gt-wall-title { font-size: 1.3rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-wall-tile > img,
+  .gt-wall-go { transition: none; }
+  .gt-wall-tile:hover > img { transform: none; }
+  .gt-wall-tile:hover .gt-wall-go { translate: none; }
+}
+
+/* ---------- "Can't find your route?" ---------- */
+
+.gt-plan-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4rem 2.5rem;
+  margin-block-start: clamp(2.25rem, 4vw, 3.5rem);
+  padding-block-start: clamp(1.75rem, 2.6vw, 2.25rem);
+  border-block-start: 1px solid var(--gt-line);
+}
+.gt-plan-band-title { margin: 0; font-size: 1.3rem; font-weight: 700; line-height: 1.4; }
+.gt-plan-band p { max-width: 40rem; margin: 0.4rem 0 0; line-height: 1.6; color: var(--gt-muted); }
+.gt-plan-band-actions { display: flex; align-items: center; flex: none; gap: 0.75rem 1.75rem; }
+.gt-plan-band-actions .gt-link { min-height: 2.75rem; }
+
+@media (max-width: 900px) {
+  .gt-plan-band { flex-direction: column; align-items: stretch; }
+  .gt-plan-band-actions { flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 640px) {
+  .gt-plan-band-actions { flex-direction: column-reverse; }
+  .gt-plan-band-actions .gt-btn { width: 100%; }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "../lib/i18n/LanguageContext";
@@ -8,13 +9,35 @@ import {
   FACEBOOK_LINK, INSTAGRAM_LINK, INSTAGRAM_HANDLE, TIKTOK_LINK, YOUTUBE_LINK, LINKEDIN_LINK, TELEGRAM_LINK,
 } from "../lib/shared";
 import { getLocalizedHref, SUPPORTED_LANGUAGES } from "../lib/siteConfig";
-import { LocationIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./Icons";
+import { ChevronDownIcon, LocationIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./Icons";
 import { FacebookGlyph, InstagramGlyph, LinkedInGlyph, TelegramGlyph, TikTokGlyph, YouTubeGlyph, WhatsAppGlyph } from "./SocialIcons";
 import MobileTabBar from "./site/MobileTabBar";
 
 const LANGUAGE_NAMES = { ka: "ქართული", en: "English", ru: "Русский", tr: "Türkçe", ar: "العربية" };
 
-// Static site footer: every link is a known route or contact, so it renders
+// One group of footer links. On phones it folds: the button (hidden on wider
+// screens) covers the title row. The links stay in the page either way.
+function FooterGroup({ title, items }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={`gt-footer-group${open ? " is-open" : ""}`}>
+      <h3 className="gt-footer-title">{title}</h3>
+      <button type="button" className="gt-footer-toggle" aria-label={title} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <ChevronDownIcon size={20} />
+      </button>
+      <ul id={id} className="gt-footer-links">
+        {items.map((item) => (
+          <li key={item.href}>
+            <Link href={item.href} prefetch={false}>{item.label}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Site footer, Batumi at night. Every link is a known route or contact, so it renders
 // instantly with no Firestore round-trip. On phones it also adds the fixed
 // navigation bar (tours, destinations, transfers, account); pages with their
 // own bottom bar, such as the tour page's booking bar, pass mobileNav={false}.
@@ -64,19 +87,10 @@ export default function Footer({ mobileNav = true }) {
     { label: t("footer.terms"), path: "/terms" },
   ];
 
-  const renderLinks = (items) => (
-    <ul className="gt-footer-links">
-      {items.map((item) => (
-        <li key={item.path}>
-          <Link href={item.raw ? item.path : href(item.path)} prefetch={false}>{item.label}</Link>
-        </li>
-      ))}
-    </ul>
-  );
+  const toLinks = (items) => items.map((item) => ({ label: item.label, href: item.raw ? item.path : href(item.path) }));
 
   return (
     <>
-      {mobileNav && <MobileTabBar />}
       <footer className="gt-footer">
         <div className="gt-container">
           <div className="gt-footer-grid">
@@ -88,7 +102,6 @@ export default function Footer({ mobileNav = true }) {
                   <span className="gt-brand-tag">{t("site.brandTagline")}</span>
                 </span>
               </Link>
-              <p className="gt-footer-tagline">{t("site.footerTagline")}</p>
               <ul className="gt-footer-contact">
                 <li>
                   <a href={`tel:${PHONE_TEL}`}>
@@ -117,21 +130,15 @@ export default function Footer({ mobileNav = true }) {
               </ul>
             </div>
 
-            <div>
-              <h3 className="gt-footer-title">{t("site.footerServices")}</h3>
-              {renderLinks(services)}
-            </div>
-            <div>
-              <h3 className="gt-footer-title">{t("site.footerExplore")}</h3>
-              {renderLinks(explore)}
-            </div>
-            <div>
-              <h3 className="gt-footer-title">{t("site.footerHelp")}</h3>
-              {renderLinks(help)}
-            </div>
+            <FooterGroup title={t("site.footerServices")} items={toLinks(services)} />
+            <FooterGroup title={t("site.footerExplore")} items={toLinks(explore)} />
+            <FooterGroup title={t("site.footerHelp")} items={toLinks(help)} />
           </div>
+        </div>
 
-          <div className="gt-footer-bottom">
+        <div className="gt-footer-city" aria-hidden="true" />
+        <div className="gt-footer-sea">
+          <div className="gt-container gt-footer-bottom">
             <ul className="gt-socials" aria-label={t("site.socialLabel")}>
               {socials.map(({ label, url, Icon }) => (
                 <li key={label}>
@@ -158,12 +165,10 @@ export default function Footer({ mobileNav = true }) {
               ))}
             </ul>
             <p className="gt-footer-legal">© {year} GeorgiaTrips. {t("footer.rights")}</p>
-            <p className="gt-footer-dev">
-              {t("site.developedBy")} GeorgiaTrips
-            </p>
           </div>
         </div>
       </footer>
+      {mobileNav && <MobileTabBar />}
     </>
   );
 }

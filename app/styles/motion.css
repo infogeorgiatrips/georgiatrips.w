@@ -52,23 +52,6 @@ html.gt-js [data-reveal="image"].gt-instant img { transition: none; }
   to { opacity: 1; }
 }
 
-@keyframes gt-drift {
-  from { translate: 0 0; }
-  to { translate: 0 14vh; }
-}
-
-/* The first screen appears as is: no entrance animation on load or page
-   change. Inner-page photos keep their gentle scroll depth where supported. */
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
-    .page-hero-bg img {
-      animation: gt-drift linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 100vh;
-    }
-  }
-}
-
 /* ---------- Route loader (app/[locale]/loading.js) ----------
    Fades in after a short pause, so quick page changes never flash it. */
 
@@ -183,7 +166,6 @@ html.gt-js [data-reveal="image"].gt-instant img { transition: none; }
 .gt-btn svg.gt-flip-rtl { transition: translate 0.25s var(--gt-ease); }
 .gt-btn:hover svg.gt-flip-rtl { translate: 3px 0; }
 html[dir="rtl"] .gt-btn:hover svg.gt-flip-rtl { translate: -3px 0; }
-
 
 /* ---------- Reduced motion ---------- */
 

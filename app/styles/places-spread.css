@@ -1,0 +1,55 @@
+/* Places on our routes, laid out like a magazine spread: a large heading,
+   photos of different sizes in three columns, plain captions underneath.
+   On phones all of them are on screen: one large, then two in a row. */
+
+.gt-spread { background: #fff; }
+:is(:lang(ka), :lang(en), :lang(tr)) .gt-spread :is(.gt-h2, strong) { font-family: var(--font-noto-serif-georgian), serif; }
+
+main .gt-section.gt-spread .gt-spread-head .gt-h2 { max-width: none; font-size: clamp(2.1rem, 4vw, 3.6rem); line-height: 1.28; text-wrap: balance; overflow-wrap: break-word; }
+.gt-spread-head .gt-lead { margin-block: 0.9rem 0.5rem; }
+.gt-spread-head .gt-link { min-height: 2.75rem; }
+
+.gt-spread-place a { display: flex; flex-direction: column; height: 100%; color: var(--gt-ink); text-decoration: none; }
+.gt-spread-photo { position: relative; flex: none; height: var(--photo); margin-block-end: 0.75rem; overflow: hidden; background: var(--gt-stone); }
+.gt-spread-photo img { object-fit: cover; transition: transform 0.6s var(--gt-ease-out); }
+.gt-spread-place strong { font-size: clamp(1.2rem, 1.6vw, 1.45rem); font-weight: 700; line-height: 1.35; overflow-wrap: break-word; }
+.gt-spread-place small { margin-block-start: 0.15rem; font-size: 1rem; line-height: 1.45; color: var(--gt-muted); }
+.gt-spread-place a:hover img { transform: scale(1.04); }
+.gt-spread-place a:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
+.gt-spread-place a:focus-visible { outline: 3px solid var(--gt-primary); outline-offset: 4px; }
+
+.gt-spread-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; margin-block-start: clamp(1.75rem, 3.4vw, 3rem); padding-block-start: 1rem; border-block-start: 1px solid var(--gt-ink); }
+.gt-spread-foot p { margin: 0; line-height: 1.6; }
+.gt-spread-foot .gt-link { min-height: 2.75rem; }
+
+@media (max-width: 47.99rem) {
+  .gt-spread-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 0.9rem; margin-block-start: 1.5rem; }
+  .gt-spread-col { display: contents; }
+  .gt-spread-place { --photo: clamp(11rem, 46vw, 19rem); min-width: 0; }
+  /* The first place takes the whole row, and so does a last one left alone. */
+  .gt-spread-col--1 .gt-spread-place,
+  .gt-spread-places.is-even .gt-spread-col--3 .gt-spread-place:last-child { --photo: clamp(14rem, 62vw, 27rem); grid-column: 1 / -1; }
+  .gt-spread-photo { border-radius: 14px; }
+}
+
+@media (min-width: 48rem) {
+  .gt-spread-page { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); grid-template-rows: auto 1fr; column-gap: clamp(1.25rem, 2.3vw, 2rem); }
+  .gt-spread-head { padding-block-end: clamp(1.5rem, 3vw, 2.5rem); }
+  .gt-spread-places { display: contents; }
+  .gt-spread-col { display: flex; flex-direction: column; gap: clamp(1.5rem, 2.7vw, 2.4rem); }
+  .gt-spread-col--1 { grid-area: 2 / 1; }
+  .gt-spread-col--2 { grid-area: 1 / 2 / 3; margin-block-start: calc(var(--gt-section) * -0.8); }
+  .gt-spread-col--3 { grid-area: 1 / 3 / 3; margin-block-start: clamp(2rem, 5vw, 4.4rem); }
+
+  .gt-spread-place { --photo: clamp(11rem, 18vw, 16rem); }
+  .gt-spread-col--1 .gt-spread-place { --photo: clamp(14rem, 24vw, 22rem); }
+  .gt-spread-col--2 .gt-spread-place:first-child { --photo: clamp(22rem, 41vw, 37.5rem); }
+  .gt-spread-col--3 .gt-spread-place:first-child { --photo: clamp(14rem, 23vw, 20.5rem); }
+  /* The last photo of a column grows, so all three columns end together. */
+  .gt-spread-place:last-child { flex: 1; }
+  .gt-spread-place:last-child .gt-spread-photo { flex: 1 0 var(--photo); height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-spread-photo img { transition: none; }
+}

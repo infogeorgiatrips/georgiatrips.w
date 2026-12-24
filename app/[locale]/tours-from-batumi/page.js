@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import LandingShell from "../../components/site/LandingShell";
 import { HeroStage } from "../../components/PageHero";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import TourGrid from "../../components/site/TourGrid";
 import { getCachedTours, getCachedPlaces } from "../../lib/server/cachedData";
 import { toTourViews } from "../../lib/tourView";
@@ -269,7 +270,7 @@ export default async function ToursFromBatumiPage({ params }) {
   return (
     <LandingShell active="tours" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/adjara.jpg" />
+        <HeroStage image={headerPhoto("toursFromBatumi")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

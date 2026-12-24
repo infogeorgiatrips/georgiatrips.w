@@ -4,6 +4,7 @@ import { getCachedPlaces } from "../../lib/server/cachedData";
 import { placeCardPayload } from "../../lib/server/clientPayload";
 import { asLocalizedText } from "../../lib/toursFirestore";
 import PlacesCatalogClient from "../../components/places/PlacesCatalogClient";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import { placePath } from "../../lib/slugs";
 import "./places.css";
@@ -66,7 +67,7 @@ export default async function PlacesPage({ params }) {
         dangerouslySetInnerHTML={jsonLdHtml(placesJsonLd)}
       />
       <Suspense fallback={<div className="places-state">...</div>}>
-        <PlacesCatalogClient initialPlaces={places.map((place) => placeCardPayload(place, { descLang: lang }))} />
+        <PlacesCatalogClient heroImage={headerPhoto("places")} initialPlaces={places.map((place) => placeCardPayload(place, { descLang: lang }))} />
       </Suspense>
     </>
   );

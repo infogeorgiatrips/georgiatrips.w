@@ -24,14 +24,6 @@ export const LANGUAGE_LOCALES = {
   ar: "ar_SA",
 };
 
-export const HREFLANG_MAP = {
-  ka: "ka",
-  en: "en",
-  ru: "ru",
-  tr: "tr",
-  ar: "ar",
-};
-
 /**
  * Returns the clean path without any leading language prefix
  * e.g. "/ka/tours/batumi" -> "/tours/batumi", "/ka" -> "/"

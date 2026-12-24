@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import LandingShell from "../../components/site/LandingShell";
 import { HeroStage } from "../../components/PageHero";
+import { headerPhoto } from "../../lib/seasonPhotos";
 import { getCachedPlaces } from "../../lib/server/cachedData";
 import { asLocalizedText } from "../../lib/toursFirestore";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata, getLocalizedHref } from "../../lib/siteConfig";
@@ -254,7 +255,7 @@ export default async function ThingsToDoInBatumiPage({ params }) {
   return (
     <LandingShell active="places" jsonLd={jsonLd}>
       <section className="landing-hero">
-        <HeroStage image="/adjara.jpg" />
+        <HeroStage image={headerPhoto("batumi")} />
         <div className="landing-hero-inner">
           <nav className="landing-breadcrumbs" aria-label="Breadcrumb">
             <Link href={getLocalizedHref("/", lang)}>{ui.home}</Link>

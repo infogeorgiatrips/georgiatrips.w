@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Navbar from "../Navbar";
 import Footer from "../Footer";
-import PageHero from "../PageHero";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { useCurrency } from "../../lib/currency/CurrencyContext";
 import { asLocalizedText, matchesMultiLang } from "../../lib/toursShared";
@@ -55,10 +54,11 @@ function HotelCard({ hotel, t, lang }) {
   );
 }
 
-export default function HotelsCatalogClient({ initialHotels = [] }) {
+export default function HotelsCatalogClient({ initialHotels = [], photo }) {
   const { t, lang } = useLanguage();
   const [hotels, setHotels] = useState(initialHotels);
   const [query, setQuery] = useState("");
+  const listRef = useRef(null);
 
   React.useEffect(() => {
     if (Array.isArray(initialHotels) && initialHotels.length > 0) {
@@ -86,29 +86,47 @@ export default function HotelsCatalogClient({ initialHotels = [] }) {
     );
   }, [hotels, query]);
 
+  const showResults = (event) => {
+    event.preventDefault();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    listRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
+
   return (
     <div className="hotels-page">
       <Navbar active="hotels" />
 
-      <PageHero
-        title={t("hotelsPage.title")}
-        subtitle={t("hotelsPage.subtitle")}
-        image="/villa.webp"
-        alt={t("hotelsPage.title")}
-      >
-        <div className="hm-search">
-          <SearchIcon size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("hotelsPage.searchPlaceholder")}
-            aria-label={t("hotelsPage.searchPlaceholder")}
-          />
+      {/* 1. The city: one photo edge to edge, the title and the search on it */}
+      <header className="gt-city" style={{ "--gt-city-at": photo.position, "--gt-city-at-phone": photo.phone }}>
+        <Image
+          className={photo.mirror ? "is-mirror" : undefined}
+          src={photo.src}
+          alt=""
+          fill
+          sizes="(max-width: 1023px) 64rem, 100vw"
+          quality={75}
+          loading="eager"
+          fetchPriority="high"
+        />
+        <div className="gt-container gt-city-copy">
+          <h1>{t("hotelsPage.title")}</h1>
+          <p>{t("hotelsPage.subtitle")}</p>
+          <form className="gt-city-search" role="search" aria-label={t("hotelsPage.searchPlaceholder")} onSubmit={showResults}>
+            <SearchIcon size={22} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("hotelsPage.searchPlaceholder")}
+              aria-label={t("hotelsPage.searchPlaceholder")}
+              enterKeyHint="search"
+            />
+            <button type="submit">{t("common.search")}</button>
+          </form>
         </div>
-      </PageHero>
+      </header>
 
-      <section className="hm-section">
+      <section className="hm-section" ref={listRef}>
         <div className="hm-inner">
           <p className="hm-count">
             {t("hotelsPage.hotelCount").replace("{count}", filtered.length)}

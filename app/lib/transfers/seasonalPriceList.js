@@ -18,8 +18,6 @@
  * No imports: the public calculator and the tests load this file.
  */
 
-export const SEASONAL_PRICE_LIST_VERSION = "seasonal-questionnaire-2026-12-21";
-
 const same = (row) => [row, row, row, row];
 
 // Rides inside Batumi.

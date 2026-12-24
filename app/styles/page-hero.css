@@ -60,19 +60,6 @@
 }
 
 /* Search field passed as children (hotels page) */
-.page-hero-content .hm-search {
-  max-width: 30rem;
-  margin-block-start: 1.5rem;
-  border: 0;
-  border-radius: var(--gt-radius-sm);
-  background: #fff;
-  color: var(--gt-muted);
-  box-shadow: none;
-}
-
-.page-hero-content .hm-search input { color: var(--gt-ink); }
-.page-hero-content .hm-search input::placeholder { color: var(--gt-muted); }
-.page-hero-content .hm-search:focus-within { box-shadow: 0 0 0 3px var(--gt-aqua-light); }
 
 @media (max-width: 900px) {
   .page-hero,

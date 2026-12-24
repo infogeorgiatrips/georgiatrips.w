@@ -1,0 +1,73 @@
+/* Transfers on the homepage: a bright hall with one vehicle on the floor and
+   its fares on a navy card. The wall belongs to the stage, so the line where
+   it meets the floor stays behind the wheels at every width. */
+
+.gt-hall { position: relative; isolation: isolate; overflow: hidden; background: #f3f8fb; }
+.gt-hall-grid { display: grid; gap: clamp(1.75rem, 4vw, 2.5rem) clamp(2.5rem, 5vw, 5rem); }
+.gt-hall-grid > * { min-width: 0; }
+
+:is(:lang(ka), :lang(en), :lang(tr)) :is(.gt-hall .gt-h2, .gt-hall-name strong) { font-family: var(--font-noto-serif-georgian), serif; }
+main .gt-section.gt-hall .gt-hall-main .gt-h2 { max-width: none; font-size: clamp(1.85rem, 2.9vw, 2.6rem); line-height: 1.25; text-wrap: balance; overflow-wrap: break-word; }
+.gt-hall-main .gt-lead { max-width: 38rem; margin: 0.85rem 0 0; color: var(--gt-ink-2); text-wrap: pretty; }
+
+.gt-hall-stage { position: relative; max-width: 45rem; aspect-ratio: 100 / 55; margin-block-start: clamp(0.75rem, 2vw, 1.25rem); }
+.gt-hall-stage::before { content: ""; position: absolute; z-index: -1; inset-inline: -100vw; bottom: 27%; height: 62rem; background: linear-gradient(#a9cfe6 45%, #d9eaf5); }
+.gt-hall-stage::after { content: ""; position: absolute; z-index: -1; inset-inline: 1% 3%; bottom: -3%; height: 15%; border-radius: 50%; background: radial-gradient(closest-side, rgba(8, 34, 62, 0.34), transparent); }
+.gt-hall-car { position: absolute; inset-block: 0; inset-inline-start: 0; width: 100%; opacity: 0; transform: translateX(3.5rem); transition: opacity 0.3s ease, transform 0.5s var(--gt-ease-out); }
+.gt-hall-car--minivan, .gt-hall-car--jeep { width: 92%; inset-inline-start: 3%; }
+.gt-hall-car.is-active { opacity: 1; transform: none; }
+.gt-hall-car img { object-fit: contain; object-position: 50% 100%; }
+
+.gt-hall-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; margin: 1.5rem 0 0; }
+.gt-hall-name strong { font-size: clamp(1.5rem, 2.2vw, 1.9rem); line-height: 1.3; }
+.gt-hall-name span { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 1.05rem; color: var(--gt-ink-2); }
+.gt-hall-name svg { align-self: center; color: var(--gt-primary); }
+
+.gt-hall-tabs { display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)); margin-block-start: 1.25rem; border-block-end: 1px solid var(--gt-line-strong); }
+.gt-hall-tabs button { position: relative; display: grid; align-content: start; justify-items: center; gap: 0.5rem; padding: 0.75rem 0.4rem 0.9rem; border: 0; background: none; color: var(--gt-ink-2); font: inherit; font-size: 1rem; font-weight: 600; line-height: 1.3; text-align: center; cursor: pointer; }
+.gt-hall-tabs button::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 4px; border-radius: 4px 4px 0 0; background: var(--gt-gold); transform: scaleX(0); transition: transform 0.3s var(--gt-ease-out); }
+.gt-hall-tabs button[aria-pressed="true"] { color: var(--gt-ink); font-weight: 750; }
+.gt-hall-tabs button[aria-pressed="true"]::after { transform: none; }
+.gt-hall-tabs img { width: 6rem; max-width: 100%; height: 3.4rem; object-fit: contain; object-position: 50% 100%; transition: transform 0.3s var(--gt-ease-out); }
+.gt-hall-tabs button:hover img { transform: translateY(-3px); }
+.gt-hall-tabs span { display: grid; align-items: center; }
+.gt-hall-tabs button:focus-visible { outline: 3px solid var(--gt-primary); outline-offset: -3px; }
+
+.gt-hall-card { align-self: end; padding: 1.6rem 1.75rem 1.75rem; border-radius: 22px; background: #0c2740; color: #fff; box-shadow: 0 34px 60px -32px rgba(8, 34, 62, 0.75); }
+.gt-hall-card h3 { margin: 0 0 0.5rem; font-size: 1.2rem; line-height: 1.4; color: #fff; }
+.gt-hall-card ul { margin: 0; padding: 0; list-style: none; }
+.gt-hall-card li { border-block-end: 1px solid rgba(255, 255, 255, 0.17); }
+.gt-hall-card li a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.1rem; padding-block: 0.6rem; color: #fff; text-decoration: none; }
+.gt-hall-card li strong { display: block; font-size: 1rem; font-weight: 650; line-height: 1.4; text-wrap: balance; }
+.gt-hall-card li small { display: block; margin-block-start: 0.1rem; font-size: 0.92rem; color: #b9cfe0; }
+.gt-hall-card li b { flex: none; min-width: 4.4rem; text-align: end; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffc65a; }
+.gt-hall-card li a:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.gt-hall-card > p { margin: 0.9rem 0 1.1rem; font-size: 0.92rem; line-height: 1.5; color: #b9cfe0; }
+.gt-hall-card .gt-btn { width: 100%; min-height: 3.35rem; }
+.gt-hall-card a:focus-visible { outline: 3px solid #ffc65a; outline-offset: 2px; }
+
+.gt-hall-foot { display: grid; gap: 1.75rem clamp(2.5rem, 5vw, 5rem); align-items: center; margin-block-start: clamp(2rem, 4vw, 3.25rem); }
+.gt-hall-perks { display: grid; gap: 1.1rem 2rem; margin: 0; padding: 0; list-style: none; }
+.gt-hall-perks strong { display: block; font-size: 1.05rem; line-height: 1.4; }
+.gt-hall-perks p { margin: 0.2rem 0 0; font-size: 0.97rem; line-height: 1.55; color: var(--gt-muted); text-wrap: pretty; }
+.gt-hall-vip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 1.15rem 1.4rem; border-radius: 16px; background: #fff; color: var(--gt-ink); text-decoration: none; box-shadow: 0 10px 26px -18px rgba(8, 34, 62, 0.5); }
+.gt-hall-vip > svg { color: var(--gt-primary); }
+.gt-hall-vip strong { display: block; line-height: 1.4; }
+.gt-hall-vip small { display: block; margin-block-start: 0.15rem; font-size: 0.92rem; line-height: 1.45; color: var(--gt-muted); }
+.gt-hall-vip:hover strong { color: var(--gt-primary); }
+.gt-hall-vip:focus-visible { outline: 3px solid var(--gt-primary); outline-offset: 2px; }
+
+@media (min-width: 40rem) { .gt-hall-perks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 64rem) {
+  .gt-hall-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); }
+  .gt-hall-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); }
+}
+@media (max-width: 40rem) {
+  .gt-hall-tabs button { padding-inline: 0.15rem; font-size: 0.9rem; }
+  .gt-hall-name strong { flex-basis: 100%; }
+  .gt-hall-tabs img { width: 4.6rem; height: 2.6rem; }
+  .gt-hall-card { margin-inline: -0.4rem; padding: 1.25rem 1.15rem 1.2rem; border-radius: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gt-hall-car, .gt-hall-tabs button::after, .gt-hall-tabs img { transition: none; }
+}

@@ -12,10 +12,9 @@ import { ChevronDownIcon, LocationIcon, SearchIcon, UsersIcon } from "../Icons";
 // Homepage search: region, date and format go straight to the catalog as
 // query parameters. Every calendar day is selectable (private tours run on any
 // day); group departures are marked so visitors see them before searching.
-export default function HeroSearch({ regionCounts = {}, departures = [] }) {
+export default function HeroSearch({ region, onRegionChange, regionCounts = {}, departures = [] }) {
   const router = useRouter();
   const { t, lang } = useLanguage();
-  const [region, setRegion] = useState("all");
   const [date, setDate] = useState("");
   const [format, setFormat] = useState("all");
 
@@ -45,7 +44,7 @@ export default function HeroSearch({ regionCounts = {}, departures = [] }) {
         <label htmlFor="hs-region">{t("hero.destination")}</label>
         <div className="gt-search-control">
           <LocationIcon size={17} />
-          <select id="hs-region" value={region} onChange={(e) => setRegion(e.target.value)}>
+          <select id="hs-region" value={region} onChange={(e) => onRegionChange(e.target.value)}>
             <option value="all">{t("hero.allRegions")}</option>
             {[...withTours, ...extra].length > 0 && (
               <optgroup label={t("toursPage.regionsWithTours")}>

@@ -11,28 +11,7 @@
 }
 
 @container gt-tours (min-width: 40rem) {
-  .gt-tour-grid[data-lead] > .gt-tour-card:first-child { grid-column: span 2; }
-  .gt-tour-grid[data-lead] > .gt-tour-card:first-child .gt-tour-card-media { flex: 1; aspect-ratio: auto; min-height: 20rem; border-end-end-radius: var(--gt-sweep-lg); }
-  .gt-tour-grid[data-lead] > .gt-tour-card:first-child .gt-tour-card-title { font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1.15; }
   .gt-tour-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* Homepage strip: phones swipe sideways instead of scrolling past every card. */
-@media (max-width: 640px) {
-  .gt-tour-grid[data-swipe] {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 84%;
-    gap: 1rem;
-    margin-inline: calc(var(--gt-gutter) * -1);
-    padding-inline: var(--gt-gutter);
-    overflow-x: auto;
-    scroll-padding-inline: var(--gt-gutter);
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-  }
-  .gt-tour-grid[data-swipe]::-webkit-scrollbar { display: none; }
-  .gt-tour-grid[data-swipe] > * { scroll-snap-align: start; }
 }
 
 @container gt-tours (min-width: 60rem) {
@@ -121,13 +100,6 @@ html[dir="rtl"] .gt-tour-card-region { padding: 0.5rem 0.1rem 0.4rem 0.9rem; }
 
 .gt-tour-facts li { display: inline-flex; align-items: center; gap: 0.32rem; }
 .gt-tour-facts svg { color: var(--gt-teal-700); flex: none; }
-
-.gt-tour-card-desc {
-  margin: 0;
-  font-size: 0.93rem;
-  line-height: 1.55;
-  color: var(--gt-muted);
-}
 
 .gt-tour-card-dates { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
@@ -250,66 +222,3 @@ html[dir="rtl"] .gt-tour-card-region { padding: 0.5rem 0.1rem 0.4rem 0.9rem; }
   .gt-tour-card-foot { flex-direction: column; align-items: stretch; }
   .gt-tour-card-cta { width: 100%; }
 }
-
-/* ---- Hot offers grid (HotOffers.jsx) ------------------------------------
-   Never leaves an empty cell beside a lone card: 1 = spotlight, 2 = halves,
-   4 = 2 x 2, 5 = 2 on top + 3 below, 3 / 6 = thirds. */
-.gt-hot-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(1rem, 2.2vw, 1.5rem);
-}
-
-.gt-hot-cell { container: gt-hot-cell / inline-size; min-width: 0; }
-
-@container gt-tours (min-width: 40rem) {
-  .gt-hot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gt-hot-grid[data-odd] > .gt-hot-cell:first-child { grid-column: 1 / -1; }
-}
-
-@container gt-tours (min-width: 60rem) {
-  .gt-hot-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .gt-hot-grid > .gt-hot-cell,
-  .gt-hot-grid[data-odd] > .gt-hot-cell:first-child { grid-column: span 2; }
-  .gt-hot-grid[data-count="1"] > .gt-hot-cell:first-child { grid-column: 1 / -1; }
-  .gt-hot-grid[data-count="2"] > .gt-hot-cell,
-  .gt-hot-grid[data-count="4"] > .gt-hot-cell,
-  .gt-hot-grid[data-count="5"] > .gt-hot-cell:nth-child(-n + 2) { grid-column: span 3; }
-}
-
-/* The description is only for the wide layout. */
-.gt-tour-card-desc--wide { display: none; }
-
-/* Wide card: photo beside the details. Applies whenever a hot card is wide
-   enough (a single offer, or the first of an odd count on tablets). */
-@container gt-hot-cell (min-width: 44rem) {
-  .gt-hot-cell .gt-tour-card { flex-direction: row; min-height: 27rem; }
-
-  .gt-hot-cell .gt-tour-card-media {
-    flex: 0 0 58%;
-    aspect-ratio: auto;
-    border-end-end-radius: var(--gt-sweep-lg);
-  }
-
-  .gt-hot-cell .gt-tour-card-body {
-    flex: 1 1 0;
-    min-width: 0;
-    justify-content: center;
-    gap: 0.95rem;
-    padding: 0.5rem 0 0.5rem clamp(1.5rem, 5cqi, 4rem);
-  }
-
-  .gt-hot-cell .gt-tour-card-title { font-size: clamp(1.5rem, 3cqi, 2.4rem); line-height: 1.12; }
-  .gt-hot-cell .gt-tour-card-desc--wide { display: block; }
-  .gt-hot-cell .gt-tour-price-main strong { font-size: 1.85rem; }
-}
-
-html[dir="rtl"] .gt-hot-cell .gt-tour-card-body { padding-inline: clamp(1.5rem, 5cqi, 4rem) 0; }
-
-/* Two cards side by side: a slightly taller photo so the pair fills the row. */
-@container gt-hot-cell (min-width: 30rem) and (max-width: 43.99rem) {
-  .gt-hot-cell .gt-tour-card-media { aspect-ratio: 16 / 10; }
-}
-
-/* Price and action never wrap into the photo's swept corner. */
-.gt-tour-card-desc--wide { max-width: 38rem; font-size: 1rem; }
