@@ -14,7 +14,7 @@
 import ROWS from "./data/osm-places.json";
 import { looseLatin } from "./osmSearch";
 import { TRANSFER_LOCATIONS } from "./routeCalculator";
-import { quoteTransfer } from "./transferQuote";
+import { quoteTransfer, snapToKnown } from "./transferQuote";
 import { aiMayConfirm } from "./seasonalPrices";
 
 const PLACE_TYPES = { city: 0, airport: 0, region: 50, village: 55, sight: 60 };
@@ -78,7 +78,69 @@ function dictionary() {
   return dict;
 }
 
+// Hotels and apartment houses by name ("Alliance Palace Hotel"): the customer
+// rarely adds the town. Only names of two words or more that exist in one town
+// and hold no town's name; most count only next to the word "hotel", because
+// many are ordinary words too.
+const HOTEL_WORDS = ["hotel", "otel", "sastumro", "gostini", "hostel", "apart", "guesthouse", "fndk"];
+const isHotelWord = (w) => Boolean(w) && HOTEL_WORDS.some((h) => w.startsWith(h));
+// The big apartment-hotels of Batumi, known without the word "hotel".
+const KNOWN_HOTELS = new Set(
+  ["Alliance Palace", "Alliance Privilege", "Alliance Centropolis", "Orbi City", "Orbi Residence", "Orbi Plaza", "Orbi Beach Tower", "Orbi Sea Towers", "Colosseum Marina"].map(looseLatin)
+);
+const SAME_TOWN_KM = 15;
+
+let hotels = null;
+function hotelIndex() {
+  if (hotels) return hotels;
+  const d = dictionary();
+  hotels = new Map();
+  for (const r of ROWS) {
+    if (r[4] !== "hotel" && r[4] !== "address") continue;
+    for (const n of [r[0], r[1], r[2], ...String(r[3] || "").split(";")]) {
+      const parts = looseLatin(n).split(" ").filter((w) => w && !isHotelWord(w));
+      const key = parts.join(" ");
+      if (parts.length < 2 || parts.length > MAX_WORDS || key.length < 8 || parts.some((w) => d.has(w))) continue;
+      const old = hotels.get(key);
+      if (old === null) continue;
+      // The same name in two towns: it can't be told which one is meant.
+      if (old && Math.hypot((old.lat - r[5]) * 111, (old.lng - r[6]) * 83) > SAME_TOWN_KM) hotels.set(key, null);
+      else if (!old) hotels.set(key, { name: `${r[1] || r[0]}${r[8] ? ` (${r[8]})` : ""}`, lat: r[5], lng: r[6] });
+    }
+  }
+  for (const [name, lat, lng] of [["Orbi City", 41.63916, 41.61377], ["Orbi Sea Towers", 41.63749, 41.61004], ["ორბი სითი", 41.63916, 41.61377], ["Орби Сити", 41.63916, 41.61377]]) {
+    hotels.set(looseLatin(name), { name: `${name} (Batumi)`, lat, lng, known: true });
+  }
+  // Every spelling of a known hotel counts as known.
+  const known = [...KNOWN_HOTELS].map((k) => hotels.get(k)).filter(Boolean);
+  for (const h of hotels.values()) if (h && known.some((k) => k.lat === h.lat && k.lng === h.lng)) h.known = true;
+  return hotels;
+}
+
+// The hotel named at word i: { place, len } or null.
+function hotelAt(words, i) {
+  const index = hotelIndex();
+  for (let n = Math.min(MAX_WORDS, words.length - i); n >= 2; n--) {
+    const part = words.slice(i, i + n);
+    const last = part[n - 1];
+    const stems = [last, ...SUFFIXES.filter((x) => last.endsWith(x) && last.length - x.length >= 3).flatMap((x) => [last.slice(0, -x.length), `${last.slice(0, -x.length)}i`])];
+    // პალასი + ში: the double s has become one.
+    if (last.endsWith("shi")) stems.push(`${last.slice(0, -3)}s`, `${last.slice(0, -3)}si`);
+    for (const stem of stems) {
+      const hit = index.get([...part.slice(0, -1), stem].join(" "));
+      if (!hit) continue;
+      if (!hit.known && ![words[i - 1], words[i - 2], words[i + n], words[i + n + 1]].some(isHotelWord)) continue;
+      // In a town of the price list it counts as that town.
+      const id = snapToKnown(hit);
+      const town = id && BY_ID[CITY_OF_AIRPORT[id] || id];
+      return { len: n, place: town ? { id: town.id, name: town.names.en, lat: town.lat, lng: town.lng, rank: 1000 } : { name: hit.name, lat: hit.lat, lng: hit.lng, rank: 100 } };
+    }
+  }
+  return null;
+}
+
 const CITY_AIRPORT = { batumi_city: "batumi_airport", tbilisi_city: "tbilisi_airport", kutaisi_city: "kutaisi_airport" };
+const CITY_OF_AIRPORT = Object.fromEntries(Object.entries(CITY_AIRPORT).map(([city, airport]) => [airport, city]));
 const BY_ID = Object.fromEntries(TRANSFER_LOCATIONS.map((l) => [l.id, l]));
 
 function lookup(words) {
@@ -103,7 +165,24 @@ function lookup(words) {
 export function findPlaces(text) {
   const words = looseLatin(text).split(" ").filter(Boolean);
   const found = [];
+  const isAirportWord = (w) => AIRPORT_WORDS.some((a) => w.startsWith(a));
+  // An airport word belongs to one city: "Batumi airport to Batumi" is two places.
+  const taken = new Set();
+  const add = (place) => {
+    if (!found.length || found[found.length - 1].name !== place.name) found.push(place);
+  };
   for (let i = 0; i < words.length; ) {
+    // "the airport" alone names no place.
+    if (isAirportWord(words[i])) {
+      i++;
+      continue;
+    }
+    const hotel = hotelAt(words, i);
+    if (hotel) {
+      add(hotel.place);
+      i += hotel.len;
+      continue;
+    }
     let hit = null;
     let len = 0;
     for (let n = Math.min(MAX_WORDS, words.length - i); n >= 1 && !hit; n--) {
@@ -115,14 +194,16 @@ export function findPlaces(text) {
       i++;
       continue;
     }
+    for (let n = i; n < i + len; n++) if (isAirportWord(words[n])) taken.add(n);
     let place = hit;
     // "Batumi airport", "аэропорт Тбилиси".
-    const near = words.slice(Math.max(0, i - 2), i + len + 2);
-    if (hit.id && CITY_AIRPORT[hit.id] && near.some((w) => AIRPORT_WORDS.some((a) => w.startsWith(a)))) {
+    const near = [i + len, i - 1, i + len + 1, i - 2].find((n) => words[n] && isAirportWord(words[n]) && !taken.has(n));
+    if (hit.id && CITY_AIRPORT[hit.id] && near !== undefined) {
+      taken.add(near);
       const ap = BY_ID[CITY_AIRPORT[hit.id]];
       place = { id: ap.id, name: ap.names.en, lat: ap.lat, lng: ap.lng, rank: 1000 };
     }
-    if (!found.length || found[found.length - 1].name !== place.name) found.push(place);
+    add(place);
     i += len;
   }
   return found;
@@ -136,13 +217,43 @@ function faresText(q, approx) {
     .join(", ");
 }
 
+// Batumi Airport and "my hotel" / "the centre", with no other place named: the
+// ride into Batumi. Not for the other airports: from Kutaisi and Tbilisi most
+// customers go on to another town.
+const TOWN_WORDS = /hotel|otel|sastumro|gostini|apart|sentr|senter|dountoun|kalak|\bsiti\b|gorod|sehir/;
+function tripPlaces(texts) {
+  const text = texts.filter(Boolean).join("\n");
+  const places = findPlaces(text);
+  if (places.length === 1 && places[0].id === "batumi_airport" && TOWN_WORDS.test(looseLatin(text))) {
+    const { id, names, lat, lng } = BY_ID.batumi_city;
+    return [places[0], { id, name: names.en, lat, lng, rank: 1000 }];
+  }
+  return places;
+}
+
+/**
+ * The one transfer a chat is about, when its price is certain (listed, or an
+ * estimate the owner lets the assistant confirm): { from, to, quote }, else
+ * null. `from` / `to` are the places; their `names` are there when listed.
+ */
+export function certainTrip(texts, { date = null } = {}) {
+  const places = tripPlaces(texts);
+  if (places.length !== 2) return null;
+  const quote = quoteTransfer(places[0], places[1], { date });
+  if (!quote) return null;
+  const highest = Math.max(...Object.values(quote.fares).filter((f) => f != null));
+  if (quote.kind !== "fixed" && !(quote.kind === "estimate" && aiMayConfirm(highest))) return null;
+  const named = (p) => ({ ...p, names: BY_ID[p.id]?.names || null });
+  return { from: named(places[0]), to: named(places[1]), quote };
+}
+
 /**
  * Prices for the trips in a chat: the places in the customer's recent
  * messages (oldest first), each one to the next, at most three trips.
  * "" when fewer than two places are named.
  */
 export function tripPricesText(texts) {
-  const places = findPlaces(texts.filter(Boolean).join("\n"));
+  const places = tripPlaces(texts);
   const recent = places.slice(-4);
   if (recent.length < 2) return "";
   const lines = [];

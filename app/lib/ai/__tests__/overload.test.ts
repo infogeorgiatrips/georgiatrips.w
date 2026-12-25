@@ -228,3 +228,14 @@ test("keys: found under any sensible name, and every unused one is explained", (
   assert.ok(!JSON.stringify(keySources(env, "GEMINI")).includes("AIzaSecond2222"));
   assert.deepEqual(keysFrom(env, "GROQ"), ["gsk_groq5555"]);
 });
+
+test("short prompt: the owner's rules stay whole; company data gives way first", () => {
+  // As long as the owner's 19 rules of December 2026.
+  const instructions = Array.from({ length: 19 }, (_, i) => `- Rule ${i}: ${"always keep to this rule, in every language. ".repeat(4)}END`).join("\n");
+  const { system } = compactPrompt(
+    { channel: "WhatsApp", today: "x", knowledge: (n) => "Fixed price per vehicle. ".repeat(250) + "d".repeat(n), instructions, chat: "c".repeat(700) },
+    [{ role: "user", text: "How much is a taxi from Batumi airport?" }]
+  );
+  assert.equal(system.match(/END/g)?.length, 19);
+  assert.match(system, /customerWants[\s\S]*owner's rules one by one[^]*$/);
+});

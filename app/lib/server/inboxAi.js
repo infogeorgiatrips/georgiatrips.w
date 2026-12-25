@@ -39,9 +39,9 @@
 import { createHash } from "node:crypto";
 import { buildSiteBrief } from "./siteBrief";
 import { countAndCheck } from "./distributedRateLimit";
-import { tripPricesText } from "../transfers/tripEstimate";
+import { certainTrip, tripPricesText } from "../transfers/tripEstimate";
 import { compactKnowledge, publishedKnowledgeText } from "../ai/knowledge.ts";
-import { compactPrompt } from "../ai/compact.ts";
+import { compactPrompt, STEPS } from "../ai/compact.ts";
 import { sendTelegram } from "./notifyBooking";
 import { SITE_URL } from "../siteConfig";
 import {
@@ -76,8 +76,8 @@ import {
   markRequestAnswered,
   updateOffer,
 } from "./tourRequests";
-import { buildOffer, hasPlaceholder, offerMessage, offerTextFor, priceFrom } from "../ai/offer.ts";
-import { checkOffer } from "./offerCheck";
+import { asksForPrice, buildOffer, hasPlaceholder, listsCars, offerMessage, offerTextFor, optionsText, priceFrom, vehicleChoice } from "../ai/offer.ts";
+import { carsFor, checkOffer } from "./offerCheck";
 import { customerWords, isReaction } from "../ai/customerText.ts";
 import { mixedScript, polish } from "../ai/polish.ts";
 import { followUpText, looksUnfinished, greetingWithIntro, holdingText, isFollowUpText, isHoldingText, isReceivedText, languageCode, quickReply, requestReceivedText } from "../ai/quick.ts";
@@ -349,7 +349,7 @@ How to answer:
 
 Ready requests: a manager needs four things to prepare an offer: what the customer wants (a tour, places to visit, a transfer route, or a multi-day package or itinerary, with or without hotels), the date or dates, the number of people, and where to pick them up (hotel, address or city; for a package with airport transfers, the airport counts). Customers often give these over several messages, minutes apart: gather them from the whole chat, not only the latest message. While any of the four is missing, set "requestReady" to false and ask for what is missing in one short question of a few words ("Which date, and where should we pick you up?"); never for something already said. If the customer asks what tours there are, first name one to three fitting tours from the brief with their price, then ask. As soon as the whole chat has all four, set "requestReady" to true. Requests from travel agencies, for several package options, for hotel categories or for "best rates" are ready requests too, not handoffs. When a request is ready, forward it even if it asks for prices, availability or things the brief does not cover: the manager answers those. Then:
 - write "requestSummary": one line with every trip detail from the whole chat (earlier messages too, with later corrections winning), as "label: value; label: value" (თარიღი, ხალხი, ადგილები/მარშრუტი, აყვანა, დრო, სასტუმრო, and any wishes or questions such as car type, language, budget, entrance tickets, currency). It goes to a partner manager, so write it in clear, correct Georgian, translating everything the customer wrote (place names too, e.g. Diamond Bridge → ბრილიანტის ხიდი, Tbilisi → თბილისი; dates as "3 ნოემბერი"), and never include the customer's name, phone, e-mail, profile or any other contact detail;
-- price offer: if the brief lists the price of exactly what they want (a tour's price per person or per vehicle, a transfer route's price for a vehicle type), fill "offerItems" with one line per price: "label" (what it is, in Georgian), "unitPrice" (the number exactly as the brief writes it, in lari), "qty" (per person: the number of people; per vehicle: the number of vehicles, usually 1). Pick the vehicle that fits the group and, for a transfer, the price of the season of the travel date. Never use a price the brief does not state, never change or round it, never add discounts. Then write "offerText": a short message to the customer in their language that presents the offer with the literal placeholder {PRICE} where the total goes (e.g. "For 4 people in a minivan the price is {PRICE} for the whole car. Does that suit you?"). If they also asked something else the brief answers, answer it in "offerText" too. Never write an amount yourself in "offerText". If the brief has no price for it, leave "offerItems" empty and "offerText" empty. With "offerItems" also fill: "people" (number of travellers), "vehicle" (sedan, minivan, jeep or sprinter; empty for a group tour per person), for a transfer "from" and "to" (the town or airport in English, e.g. "Tbilisi Airport", "Gudauri", without the hotel name) and "oneWay" (false if they also want the way back or extra stops), for a tour "tourTitle" (its title exactly as in the brief);
+- price offer: if the brief lists the price of exactly what they want (a tour's price per person or per vehicle, a transfer route's price for a vehicle type), fill "offerItems" with one line per price: "label" (what it is, in Georgian), "unitPrice" (the number exactly as the brief writes it, in lari), "qty" (per person: the number of people; per vehicle: the number of vehicles, usually 1). Pick the vehicle that fits the group and, for a transfer, the price of the season of the travel date. "offerItems" is added up: when the customer wants to compare cars, or has not chosen one, never add the prices of different cars together, but write one line per car with only the car's name as the label. Never use a price the brief does not state, never change or round it, never add discounts. Then write "offerText": a short message to the customer in their language that presents the offer with the literal placeholder {PRICE} where the total goes (e.g. "For 4 people in a minivan the price is {PRICE} for the whole car. Does that suit you?"). If they also asked something else the brief answers, answer it in "offerText" too. Never write an amount yourself in "offerText". If the brief has no price for it, leave "offerItems" empty and "offerText" empty. With "offerItems" also fill: "people" (number of travellers), "vehicle" (sedan, minivan, jeep or sprinter; empty for a group tour per person), for a transfer "from" and "to" (the town or airport in English, e.g. "Tbilisi Airport", "Gudauri", without the hotel name) and "oneWay" (false if they also want the way back or extra stops), for a tour "tourTitle" (its title exactly as in the brief);
 - in "reply", tell the customer in their language that their request has been received and we will write to them soon, without naming a number of minutes. When "offerItems" is filled, the customer gets "offerText" with the total instead of "reply". The placeholder {PRICE} is allowed only in "offerText", never in "reply". Do not set "handoff".
 
 8-hour rule: tours, group and private alike, must be booked at least 8 hours before they start (a tour without a stated start time starts at 09:00). A tour on 3 November at 09:00 can still be booked on 2 November at 23:00, but no longer on 3 November at 02:00. Booking for tomorrow is normally fine. If the customer wants a tour that starts less than 8 hours from now, do not take or forward the request: set "requestReady" to false, and in "reply" tell them in their language that tours must be booked at least 8 hours in advance, so that date is no longer possible, and offer a later date. Transfers are not covered by this rule.
@@ -521,7 +521,8 @@ function systemPrompt(channel, brief, { instructions = "", learned = "", learned
   prompt +=
     '\n\nLanguage: write "reply" in the language of the customer\'s latest message (English → English, Russian → Russian, and so on), even though the notes and examples above are in Georgian. Only "requestSummary" is always Georgian.' +
     (name ? ` This customer writes in ${name}: "reply" must be in ${name}, and "language" is "${name}".` : "") +
-    (channel === "email" ? "" : " Keep \"reply\" to 1-2 short sentences, at most 30 words.");
+    (channel === "email" ? "" : " Keep \"reply\" to 1-2 short sentences, at most 30 words.") +
+    `\n\n${STEPS}`;
   return prompt;
 }
 
@@ -760,7 +761,9 @@ function toContents(messages) {
 const REPLY_SCHEMA = {
   type: "OBJECT",
   properties: {
-    // Named first so the reply that follows is written in it.
+    // First: the model reads the customer before it writes anything.
+    customerWants: { type: "STRING", description: "In a few English words: what the customer asks for now, and what they already told us" },
+    // Before the reply, so the reply is written in it.
     language: { type: "STRING", description: "Language of the customer's latest message, e.g. English, Russian, Georgian" },
     reply: { type: "STRING", description: "The answer, written in that language" },
     handoff: { type: "BOOLEAN" },
@@ -790,8 +793,8 @@ const REPLY_SCHEMA = {
     },
     offerText: { type: "STRING", description: "Message to the customer presenting the offer, with {PRICE}" },
   },
-  required: ["language", "reply", "handoff", "requestReady"],
-  propertyOrdering: ["language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "people", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
+  required: ["customerWants", "language", "reply", "handoff", "requestReady"],
+  propertyOrdering: ["customerWants", "language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "people", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
 };
 
 // Gemini's turns → the shape app/lib/ai uses.
@@ -837,7 +840,23 @@ function withLeadTime(out) {
 
 // The price offer in a model's answer: { offer, instant, problem }. `instant`:
 // the price is certain (offerCheck.js), so the customer gets it now.
+// Several cars for the same trip come back as `options`: they are a choice,
+// never added up (on 2026-12-25 a customer was asked for 50 + 70 + 120 ₾).
 function readOffer(out, brief, language) {
+  const choice = vehicleChoice(out.offerItems);
+  if (choice) {
+    const cars = choice.map(({ vehicle, item }) => ({ vehicle, found: readOffer({ ...out, vehicle, offerItems: [{ ...item, qty: 1 }] }, brief, language) })).filter((c) => c.found.instant);
+    if (cars.length === 1) return cars[0].found;
+    if (!cars.length) return { offer: null, instant: false, problem: "vehicle_choice" };
+    return { offer: null, instant: false, problem: "vehicle_choice", options: cars.map((c) => ({ vehicle: c.vehicle, price: c.found.offer.total })) };
+  }
+  // A ready transfer with a car but no price line (the short prompt asks for
+  // none): the price list has the price, if it is certain.
+  if (out.tripKind === "transfer" && out.vehicle && !out.offerItems?.length) {
+    const blank = { total: 0, currency: "GEL", items: [{ label: String(out.vehicle), unitPrice: 0, qty: 1 }], text: offerTextFor(out.offerText, language || languageCode(out.language)) };
+    const listed = checkOffer(out, blank, brief);
+    if (listed.status === "verified") return { offer: listed.offer, instant: true };
+  }
   const text = offerTextFor(out.offerText, language || languageCode(out.language));
   const input = { ...out, offerText: text };
   const built = buildOffer(input, brief);
@@ -881,14 +900,16 @@ export async function testAi(question) {
       compact: await shortVersion("whatsapp", contents, { instructions: settings.instructions, language, chat }),
     });
     const out = withLeadTime(answer);
+    const found = out.requestReady ? readOffer(out, brief, language) : null;
+    const reply = found?.options ? optionsText(language || languageCode(out.language), found.options, { people: out.people || 0, tour: out.tripKind === "tour" }) : out.reply;
     return {
-      reply: polish(String(out.reply || "").trim()),
+      reply: polish(String(reply || "").trim()),
       // The test never forwards anything; it only shows what would go.
       requestReady: Boolean(out.requestReady),
       requestSummary: out.requestSummary || "",
       tripKind: out.tripKind || "",
       tripDate: out.tripDate || "",
-      offer: out.requestReady ? readOffer(out, brief, language).offer : null,
+      offer: found?.offer || null,
       model,
       compact,
       briefMs,
@@ -932,9 +953,10 @@ const RELAY_SCHEMA = {
       description: "Only for a request with a proposed price waiting for the manager",
     },
     price: { type: "NUMBER", description: "With new_price: the manager's price in lari" },
+    answer: { type: "STRING", description: "Only when the manager asks us something: the answer to the manager, in Georgian" },
   },
   required: ["relay", "request", "reply"],
-  propertyOrdering: ["decision", "price", "relay", "request", "reply", "note"],
+  propertyOrdering: ["decision", "price", "relay", "request", "reply", "answer", "note"],
 };
 
 const RELAY_RULES = `You are the virtual assistant of Georgia Trips, a tour and transfer company in Batumi, Georgia. You forwarded customers' trip requests to the company's partner manager on WhatsApp; the manager now wrote back (usually in Georgian). Today is {TODAY} in Batumi.
@@ -943,6 +965,7 @@ Decide:
 - "relay": true if the manager's message answers a customer's request or is meant for the customer: a price or offer, a confirmation, "no free seats" or "not possible", another tour, date, time or vehicle, the pickup time, or a question the customer must answer (e.g. children's ages, hotel name). false for messages that are not for a customer: "ok", "კარგი", "მივიღე", thanks, an answer to the assistant's test message, or a question to the company itself.
 - "request": the number of the open request below that the manager answers. {QUOTED}If several requests are open and nothing in the message (the place, date, number of people, vehicle) tells which one, write 0. Never guess between two customers.
 - "reply": the message to that customer, in the customer's language (given with each request), written as the Georgia Trips team ("we"). Pass on exactly what the manager said: the same prices with currency, dates, times, conditions and options, nothing added, nothing left out, nothing invented, no price changed. Short and warm, 1-5 sentences, plain text, no markdown, no greeting or introduction. If the manager confirmed, say the trip is confirmed with the details; if they offer something else, offer it; if they ask a question, ask the customer; end with one short question when the customer must answer (e.g. whether the offer suits them). Never mention "the manager", a partner, their name or number, commissions, cost prices or internal remarks; leave out anything that is clearly only for the company.
+- "answer": when the manager asks US something about a request or about our own messages ("240 ლარი რისი ფასია?", "რომელი მანქანა?", "რომელ საათზე?"), answer the manager in 1-2 short, correct Georgian sentences, using only the facts of the request below and our earlier messages: the route, date, people, car and what each price is for. Then "relay" is false and "decision" is "other". If the facts do not answer it, leave "answer" empty. Never write the customer's name or number. In every other case "answer" is empty.
 - "note": one short line in Georgian for the owner (what was passed on, or why not).
 - "decision": some requests below show "Proposed price ... waiting for your OK": we asked the manager whether we may offer that price. For such a request: "approve" when the manager agrees ("კი", "ok", "კარგი", "თანახმა ვარ", 👍); "new_price" with "price" when they give another price for it (e.g. "250", "250 ლარი იყოს"); "reject" when they say no or that it is not possible (then also write "relay"/"reply" as usual, so the customer hears why or what else is offered); "other" for anything else. With approve or new_price, "relay" may be false: the customer gets the price from us. For requests without a waiting price, "decision" is "other".`;
 
@@ -969,12 +992,14 @@ async function relayManagerReply(managerId, settings) {
         .map((m) => `    ${m.direction === "in" ? "Customer" : "We"}: ${clip(m.text, 200)}`)
         .join("\n");
       const when = new Date(r.at).toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-      const offer =
+      const priceLines = (r.offer?.items || []).map((x) => `${x.label} ${x.unitPrice} ₾${x.qty > 1 ? ` × ${x.qty}` : ""}`).join(" + ");
+      const offer = (
         r.offer?.status === "waiting"
           ? `\n  Proposed price: ${r.offer.total} ₾, waiting for your OK`
           : r.offer?.price
             ? `\n  Price already offered to the customer: ${r.offer.price} ₾`
-            : "";
+            : ""
+      ) + (priceLines ? ` (made up of: ${priceLines})` : "");
       return `${i + 1}. Forwarded ${when}${r.answeredAt ? " (manager already answered once)" : ""}; customer's language: ${r.language || "the language of their messages"}\n  Request: ${r.summary}${offer}\n  Latest messages in that chat:\n${lines || "    (none)"}`;
     })
     .join("\n\n");
@@ -982,7 +1007,19 @@ async function relayManagerReply(managerId, settings) {
   const quoted = quotedIndex >= 0 ? `The manager replied directly to the forwarded message of request ${quotedIndex + 1}, so it is that one. ` : "";
   const system = `${RELAY_RULES.replace("{TODAY}", today).replace("{QUOTED}", quoted)}\n\nOpen requests:\n\n${list}`;
   const managerText = fresh.map((m) => m.text).join("\n");
-  const { out } = await generate(system, [{ role: "user", parts: [{ text: `Manager's message:\n${managerText}` }] }], RELAY_SCHEMA);
+  // What was said before, so "what is that price for?" can be understood.
+  const before = messages
+    .filter((m) => m.text && !fresh.includes(m))
+    .slice(-6)
+    .map((m) => `${m.direction === "in" ? "Manager" : "We"}: ${clip(m.text, 600)}`)
+    .join("\n");
+  // Always the best model first: a short "ok" or "50" still needs the whole context.
+  const { out } = await generate(
+    system,
+    [{ role: "user", parts: [{ text: `${before ? `Earlier in this chat with the manager:\n${before}\n\n` : ""}Manager's message now:\n${managerText}` }] }],
+    RELAY_SCHEMA,
+    { prefer: "gemini" }
+  );
 
   const reply = polish(String(out.reply || "").trim());
   const number = quotedIndex >= 0 ? quotedIndex + 1 : Number(out.request) || 0;
@@ -1014,7 +1051,17 @@ async function relayManagerReply(managerId, settings) {
     await updateOffer(offerTarget.channel, offerTarget.id, { status: out.decision === "reject" ? "rejected" : "held", by: "manager" }).catch(() => {});
   }
 
-  if (!out.relay || !reply) return;
+  if (!out.relay || !reply) {
+    // The manager asked us something: they get an answer, not silence.
+    const answer = polish(String(out.answer || "").trim());
+    const facts = new Set(extractAmounts(`${list}\n${before}\n${managerText}`));
+    const sound = answer && !hasPlaceholder(answer) && extractAmounts(answer).every((n) => facts.has(n));
+    if (sound) await sendWhatsApp({ to: managerId, text: answer, source: "ai" }).catch(() => {});
+    else if (/[?？]/.test(managerText)) {
+      await sendTelegram(`❓ ${managerLabel} გვეკითხება, AI-მ პასუხი ვერ იპოვა:\n\n${clip(managerText, 1000)}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
+    }
+    return;
+  }
 
   if (!target) {
     await sendWhatsApp({
@@ -1197,6 +1244,11 @@ export async function forwardRequestDraft(channel, id, summary) {
   return result;
 }
 
+// Questions about a price the one-way price list does not answer: a tour, a
+// hotel's own price, a return trip.
+const OTHER_PRICE =
+  /\btours?\b|excursion|round.?trip|return|there and back|ტურ(ი|ის|ზე|ებ)|ექსკურს|უკან|ორივე მხარე|(?<!\p{L})тур(а|ы|е|ов)?(?!\p{L})|экскурс|обратно|туда-обратно|\btur(u|lar)?\b|gidiş.?dönüş|جولة|ذهاب وعودة|הלוך ושוב/iu;
+
 const wordCount = (text) => (String(text || "").match(/[\p{L}\p{N}]+/gu) || []).length;
 
 // No model could answer. A fixed "our team will reply shortly" in the
@@ -1367,11 +1419,20 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const decide = (o) => {
     const asksPrice = hasPlaceholder(o.reply);
     if (!o.requestReady && !asksPrice) return { offer: null, instant: false, known: false, problem: "no_items" };
-    const found = readOffer(o, brief, language);
-    // Already told, and not asked again: the same total is not sent twice.
+    let found = readOffer(o, brief, language);
+    if (found.options) {
+      const told = new Set(sent.flatMap((m) => extractAmounts(m.text)));
+      if (settled?.by === "manager_price") return { offer: null, instant: false, known: true, problem: "no_items" };
+      if (!found.options.every((x) => told.has(x.price))) return { ...found, known: false };
+      // They have seen these prices: the car they chose, if they did.
+      const picked = found.options.find((x) => x.vehicle === o.vehicle);
+      const line = picked && vehicleChoice(o.offerItems).find((x) => x.vehicle === o.vehicle).item;
+      found = picked ? readOffer({ ...o, offerItems: [{ ...line, qty: 1 }] }, brief, language) : { offer: null, instant: false, problem: "vehicle_choice" };
+    }
+    // Already told (as the price, not in a list of cars), and not asked again: the same total is not sent twice.
     const known =
       Boolean(found.offer) &&
-      (settled?.by === "manager_price" || (!asksPrice && sent.some((m) => extractAmounts(m.text).includes(found.offer.total))));
+      (settled?.by === "manager_price" || (!asksPrice && sent.some((m) => !listsCars(m.text) && extractAmounts(m.text).includes(found.offer.total))));
     return known ? { offer: null, instant: false, known, problem: "no_items" } : { ...found, known };
   };
   // {PRICE} in the reply after we gave a price: that price is what goes there.
@@ -1380,11 +1441,41 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     const filled = offerMessage(o.reply, settled.price);
     return hasPlaceholder(filled) || decide(o).instant ? o : { ...o, reply: filled };
   };
-  out = fillKnown(out);
+  // Several cars to choose from: their prices one by one, in fixed words. The
+  // request goes to the manager once the customer has chosen.
+  const priced = (o, options, extra = {}) => ({
+    ...o,
+    reply: optionsText(language || languageCode(o.language), options, { people: o.people || 0, tour: o.tripKind === "tour", ...extra }) + (channel === "email" ? "\n\nGeorgia Trips" : ""),
+    requestReady: false,
+    handoff: false,
+    offerItems: [],
+    fixedPrices: options.map((x) => `${x.price} ₾`),
+  });
+  const settle = (o) => {
+    const filled = fillKnown(o);
+    const { options } = decide(filled);
+    return options ? priced(filled, options) : filled;
+  };
+  out = settle(out);
+  // The customer asks for the price of a transfer that is in the price list:
+  // "we will check and write to you" is not an answer.
+  const askedNow = fresh.map(customerWords).join("\n");
+  const trip =
+    asksForPrice(askedNow) && !request?.offer && !OTHER_PRICE.test(askedNow)
+      ? certainTrip(messages.filter((m) => m.direction === "in" && m.text).slice(-3).map(customerWords), { date: /^\d{4}-\d{2}-\d{2}$/.test(out.tripDate || "") ? out.tripDate : null })
+      : null;
+  const cars = (o) => (trip ? carsFor(trip.quote, Number.isInteger(o.people) ? o.people : 0) : []);
+  const priceMissing = (o) => {
+    if (o.fixedPrices || o.tripKind === "tour" || !cars(o).length || extractAmounts(o.reply).length || (o.requestReady && o.oneWay === false)) return false;
+    const d = decide(o);
+    return !d.instant && !d.known && !d.offer && d.problem !== "check_mismatch";
+  };
   const unfilled = (o) => hasPlaceholder(o.reply) && !decide(o).instant;
   const tooLong = (text) => channel !== "email" && !out.requestReady && wordCount(text) > (String(text || "").split("\n").length >= 3 ? 90 : 45);
   // A certain price goes out instead of the reply: no second try for its text.
-  const problems = decide(out).instant ? [] : [
+  const problems = decide(out).instant || out.fixedPrices ? [] : [
+    priceMissing(out) &&
+      `The customer asks for a price and the price list has it: ${trip.from.name} → ${trip.to.name}, one way, per car: ${cars(out).map((c) => `${c.vehicle} ${c.price} ₾`).join(", ")}. State it in "reply" now; never say that we will check it.`,
     unfilled(out) && 'It contains a template field such as {PRICE}: never write one in "reply". State the price from the brief as a number, or say we will write soon.',
     wrongLanguage(out.reply) && `It is not written in ${languageName(language)}: the customer writes in ${languageName(language)}, so write the whole reply in ${languageName(language)}.`,
     mixedScript(out.reply) && "It mixes languages or scripts: write it entirely in the customer's language, with correct grammar.",
@@ -1395,12 +1486,18 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   if (problems.length) {
     const fix = `\n\nYour first draft was: "${clip(out.reply, 400)}". ${problems.join(" ")}`;
     const again = await generate(system + fix, contents, REPLY_SCHEMA, { compact: compact && { ...compact, system: compact.system + fix } }).catch(() => null);
-    const second = again?.out?.reply ? fillKnown(again.out) : null;
+    const second = again?.out?.reply ? settle(again.out) : null;
     if (second && !mixedScript(second.reply) && !wrongLanguage(second.reply) && !unfilled(second)) out = second;
+  }
+  // Still no price: the price list answers, in fixed words.
+  if (priceMissing(out)) {
+    const code = language || languageCode(out.language);
+    const [from, to] = [trip.from, trip.to].map((p) => (p.names?.[code] || (["ka", "ru", "uk", "ar", "he"].includes(code) ? "" : p.name)).replace(/\s*\([^)]*\)/g, ""));
+    out = priced(out, cars(out), { route: from && to ? `${from} → ${to}` : "" });
   }
   // Still in the wrong language: never sent. A fixed text in the customer's
   // language goes instead, and the team is asked to answer.
-  if (wrongLanguage(out.reply) && !decide(out).instant) {
+  if (wrongLanguage(out.reply) && !decide(out).instant && !out.fixedPrices) {
     console.warn("[inbox ai] reply in the wrong language replaced:", language, clip(String(out.reply), 200));
     out = { ...out, language: languageName(language), reply: holdingText(language), handoff: true, requestReady: false, reason: `AI-მ ვერ დაწერა ${languageName(language)} ენაზე` };
   }
@@ -1439,6 +1536,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     settings.learnedActive ? settings.learned || "" : "",
     ...messages.filter((m) => m.direction === "out" && m.text).map((m) => m.text),
     ...(instant ? [`${offer.total} ₾`] : []),
+    ...(out.fixedPrices || []),
     ...(settled?.price ? [`${settled.price} ₾`] : []),
   ];
   const lang = languageCode(out.language) || "en";

@@ -84,3 +84,16 @@ test("quote: seasonal prices follow the trip date; routes added in the admin are
     sp.setTransferPrices(null);
   }
 });
+
+test("a hotel by its name, and an airport next to its own city", () => {
+  const names = (t: string) => findPlaces(t).map((p: any) => p.name);
+  const airportToCity = ["Batumi Airport (BUS)", "Batumi"];
+  assert.deepEqual(names("from Batumi airport to Alliance Palace"), airportToCity);
+  assert.deepEqual(names("ბათუმის აეროპორტიდან ალიანს პალასში"), airportToCity);
+  assert.deepEqual(names("из аэропорта Батуми в отель Орби Сити"), airportToCity);
+  assert.deepEqual(names("Batumi airport to Batumi"), airportToCity);
+  assert.deepEqual(names("Kutaisi airport to Orbi City"), ["Kutaisi Airport (KUT)", "Batumi"]);
+  for (const t of ["Good morning, do you have a private tour for a big group?", "We want to see the old town and black sea", "green house coffee, thank you very much"]) assert.deepEqual(names(t), []);
+  assert.match(tripPricesText(["from Batumi airport to my hotel"]), /sedan \(up to 3 passengers\) 50/);
+  assert.equal(tripPricesText(["from Kutaisi airport to my hotel"]), "");
+});

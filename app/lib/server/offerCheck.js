@@ -18,6 +18,18 @@ const TOUR_LABELS = { sedan: "sedan", jeep: "4x4 jeep", minivan: "minivan", spri
 // A minivan for transfers: up to 5 passengers, 7–8 at its own price.
 const TRANSFER_SEATS = { ...Object.fromEntries(Object.entries(VEHICLES).map(([k, v]) => [k, v.capacityPax])), minivan: 5 };
 
+/** The cars that seat the group, with their prices, from a quote. People not known (0): the three usual cars. */
+export function carsFor(quote, people = 0) {
+  return ["sedan", "minivan", "jeep", "sprinter"].flatMap((vehicle) => {
+    if (!people && vehicle === "sprinter") return [];
+    let price = quote.fares[vehicle];
+    if (people > TRANSFER_SEATS[vehicle]) price = vehicle === "minivan" && (people === 7 || people === 8) ? quote.minivan7 : null;
+    // A small group is not offered a minibus.
+    if (vehicle === "sprinter" && people <= TRANSFER_SEATS.minivan) price = null;
+    return price > 0 ? [{ vehicle, price }] : [];
+  });
+}
+
 const onePlace = (text) => {
   const names = new Map(findPlaces(String(text || "")).map((p) => [p.name, p]));
   return names.size === 1 ? [...names.values()][0] : null;

@@ -13,7 +13,10 @@ const CUSTOMER = "447700900000";
 let messages, config, conversation, sent, forwards, answers, modelCalls, clock;
 // Set: every model fails with these attempts.
 let down = null;
+// The manager's own chat with us.
+let managerChat = [];
 beforeEach(() => {
+  managerChat = [];
   down = null;
   messages = [];
   config = { ai: { mode: "auto", forward: { enabled: true, phone: MANAGER, name: "M" } } };
@@ -36,7 +39,7 @@ const store = {
   setConfig: async (k, v, { replace } = {}) => void (config[k] = replace ? v : { ...config[k], ...v }),
   setConfigEntry: async (k, f, id, v) => void (config[k] = { ...config[k], [f]: { ...config[k]?.[f], [id]: v } }),
   getConversation: async (_c, id) => (id === CUSTOMER ? conversation : { id, lastIncomingAt: Date.now() }),
-  listMessages: async (_c, id, n) => (id === CUSTOMER ? messages.slice(-n) : []),
+  listMessages: async (_c, id, n) => (id === CUSTOMER ? messages : managerChat).slice(-n),
   listMessagesBetween: async () => [],
   listTeamMessagesAfter: async () => [],
   listTeamReplies: async () => [],
@@ -181,8 +184,9 @@ test("a return trip waits for the manager; more messages do not restart the wait
 });
 
 test("{PRICE} with no price to put there never reaches the customer", async () => {
-  answers = [transfer({ requestReady: false, offerItems: [], offerText: "" })];
-  await customer(QUESTION);
+  // Shatili: the owner never lets the assistant price it.
+  answers = [transfer({ requestReady: false, to: "Shatili", offerItems: [], offerText: "" })];
+  await customer(QUESTION.replace("Gudauri Lodge", "Shatili"));
   assert.equal(modelCalls.length, 2);
   assert.equal(sent.length, 1);
   assert.doesNotMatch(sent[0], /[{}]/);
@@ -274,4 +278,83 @@ test("usage: a spent quota is one model on one account, not the whole account", 
   assert.deepEqual(usage.keys.map((k) => k.models.map((m) => m.spent)), [[true, false], [false, false]]);
   assert.equal(usage.keys[0].models[0].limit, 20);
   assert.equal(usage.keys[0].end, "1111");
+});
+
+// ── 2026-12-25: a price "to be checked" that was in the list, and three cars added up ──
+const AIRPORT =
+  "Hello, I will arrive at Batumi Airport on December 26 at 3:10 PM. Can you arrange a taxi to pick me up from the airport and take me to the Alliance Palace Hotel? Please let me know the price. Thank you.";
+const airport = (patch = {}) =>
+  transfer({
+    reply: "We\u2019ll check the exact price for your airport transfer and get back to you shortly.",
+    handoff: true, requestReady: false, people: 0, vehicle: "", tripDate: "2026-12-26",
+    from: "Batumi Airport", to: "Alliance Palace Hotel", offerItems: [], offerText: "", ...patch,
+  });
+
+test("a price in the list is never 'to be checked': asked again, then written in code", async () => {
+  answers = [airport()];
+  await customer(AIRPORT);
+  assert.equal(modelCalls.length, 2);
+  assert.match(modelCalls[0].system, /Batumi Airport \(BUS\) \u2192 Batumi: listed price/);
+  assert.match(modelCalls[1].system, /sedan 50 \u20be/);
+  assert.match(modelCalls[1].compact.system, /sedan 50 \u20be/);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /Batumi Airport \u2192 Batumi/);
+  assert.match(sent[0], /sedan.*50 \u20be/);
+  assert.match(sent[0], /How many people/);
+});
+
+test("the second draft with the price goes out as it is", async () => {
+  answers = [airport(), airport({ handoff: false, reply: "A sedan to your hotel is 50 \u20be 🚗 How many people are you?" })];
+  await customer(AIRPORT);
+  assert.deepEqual(sent, ["A sedan to your hotel is 50 \u20be 🚗 How many people are you?"]);
+});
+
+const threeCars = [
+  { label: "სედანი", unitPrice: 50, qty: 1 },
+  { label: "მინივენი", unitPrice: 70, qty: 1 },
+  { label: "4x4 SUV", unitPrice: 120, qty: 1 },
+];
+test("three cars are a choice, never one sum; the chosen one is then offered", async () => {
+  const ready = { requestReady: true, handoff: false, people: 3, vehicle: "sedan" };
+  answers = [airport({ ...ready, offerItems: threeCars, offerText: "The price is {PRICE}." })];
+  await customer(`${AIRPORT} We are 3, tell me sedan, jeep and minivan.`);
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent.join() + forwards.join(), /240/);
+  for (const n of [50, 70, 120]) assert.match(sent[0], new RegExp(`: ${n} \u20be`));
+  assert.equal(forwards.length, 0);
+
+  answers = [airport({ ...ready, vehicle: "minivan", requestSummary: "მინივენი", offerItems: [threeCars[1]], offerText: "The minivan is {PRICE}." })];
+  await customer("Minivan please");
+  assert.equal(forwards.length, 1);
+  assert.match(forwards[0], /70 \u20be/);
+  assert.doesNotMatch(forwards[0], /240/);
+  assert.equal(sent[1], "The minivan is 70 \u20be.");
+});
+
+test("the manager's question is answered, with the chat before it", async () => {
+  config.manager_requests = { items: [{ channel: "whatsapp", id: CUSTOMER, summary: "ბათუმის აეროპორტი", messageIds: [], at: Date.now(), offer: { total: 50, price: 50, status: "sent", by: "approved", items: [threeCars[0]], text: "" } }] };
+  const now = Date.now();
+  managerChat = [
+    { direction: "out", source: "ai", text: "✅ კლიენტს გავუგზავნე 50 ₾.", timestamp: now - 2000 },
+    { direction: "in", text: "50 ლარი რისი ფასია?", timestamp: now - 1000 },
+  ];
+  const ask = async (answer) => {
+    conversation.aiHandledAt = 0;
+    answers = [{ relay: false, request: 1, reply: "", decision: "other", answer }];
+    globalThis.setTimeout = (fn) => realTimeout(fn, 0);
+    try {
+      await answerNewMessages([{ channel: "whatsapp", id: MANAGER }]);
+    } finally {
+      globalThis.setTimeout = realTimeout;
+    }
+  };
+  await ask("ეს სედანის ფასია: 50 ₾.");
+  assert.deepEqual(forwards, ["ეს სედანის ფასია: 50 ₾."]);
+  assert.match(modelCalls[0].turns[0].text, /გავუგზავნე 50/);
+  assert.match(modelCalls[0].system, /made up of: სედანი 50/);
+  assert.equal(modelCalls[0].prefer, "gemini");
+  assert.equal(sent.length, 0);
+  // An amount nobody stated is not sent.
+  await ask("ეს 999 ₾-ის ფასია.");
+  assert.equal(forwards.length, 1);
 });
