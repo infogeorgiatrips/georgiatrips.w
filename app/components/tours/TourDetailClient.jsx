@@ -11,7 +11,7 @@ import "../../styles/tour-page.css";
 // Firebase-backed helpers (tour/place refetch, coupons, bookings) are imported
 // on demand so the Firebase SDK is not part of the initial page bundle.
 import { normalizeFirestoreTour, getContentSlug, groupDepartureDates, asLocalizedText, translateDuration, translateLocation, translateMonthName, getPlaceLocalizedTitle, extractImageUrl } from "../../lib/toursShared";
-import { WA_LINK, WA_NUMBER, WhatsAppIcon, PHONE_DISPLAY, TELEGRAM_HANDLE, TELEGRAM_LINK, INSTAGRAM_HANDLE, INSTAGRAM_LINK, SOCIAL_PROFILES, FAQS } from "../../lib/shared";
+import { WA_LINK } from "../../lib/shared";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { getLocalizedHref } from "../../lib/siteConfig";
 import { useCurrency } from "../../lib/currency/CurrencyContext";
@@ -576,7 +576,7 @@ export default function TourDetailClient({
       // access token / phone kept in localStorage). It previously received
       // the tour ID, so it could never find the booking.
       trackEvent("book_tour_submit", { tourId: tour.id, tourTitle, tourType, price: totalPrice, people }).catch?.(() => {});
-      const { createBooking } = await import("../../lib/bookingsFirestore");
+      const { createBooking } = await import("../../lib/createBooking");
       const result = await createBooking(bookingData);
       const bookingId = result?.bookingId;
       if (!bookingId) throw new Error("Booking was not saved");

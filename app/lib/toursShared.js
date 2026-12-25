@@ -242,6 +242,7 @@ export const SIGHT_AND_TOUR_DICTIONARY = {
   "banana grove": { ka: "ბანანის კორომი", en: "Banana grove", ru: "Банановая роща", tr: "Muz bahçesi", ar: "بستان الموز" },
   "ციხისძირის ზღაპრული სანაპირო": { ka: "ციხისძირის ზღაპრული სანაპირო", en: "The fabulous beach of Tsikhisdziri", ru: "Сказочный пляж Цихисдзири", tr: "Tsikhisdziri'nin muhteşem plajı", ar: "شاطئ تسيخيسدزيري الرائع" },
   "ციხისძირის სანაპირო": { ka: "ციხისძირის ზღაპრული სანაპირო", en: "The fabulous beach of Tsikhisdziri", ru: "Сказочный пляж Цихисдзири", tr: "Tsikhisdziri'nin muhteşem plajı", ar: "شاطئ تسيخيسدزيري الرائع" },
+  "ციხის ძირი პალმები": { ka: "ციხისძირის პალმები", en: "Palm trees of Tsikhisdziri", ru: "Пальмы Цихисдзири", tr: "Tsikhisdziri palmiyeleri", ar: "نخيل تسيخيسدزيري" },
   "the fabulous beach of tsikhisdziri": { ka: "ციხისძირის ზღაპრული სანაპირო", en: "The fabulous beach of Tsikhisdziri", ru: "Сказочный пляж Цихисдзири", tr: "Tsikhisdziri'nin muhteşem plajı", ar: "شاطئ تسيخيسدزيري الرائع" },
   "მთაწმინდის წმინდა სამების ეკლესია": { ka: "მთაწმინდის წმინდა სამების ეკლესია", en: "Holy Trinity Church of Mtatsminda", ru: "Церковь Святой Троицы Мтацминды", tr: "Mtatsminda Kutsal Üçlü Kilisesi", ar: "كنيسة الثالوث المقدس في متاتسميندا" },
   "holy trinity church of mtatsminda": { ka: "მთაწმინდის წმინდა სამების ეკლესია", en: "Holy Trinity Church of Mtatsminda", ru: "Церковь Святой Троицы Мтацминды", tr: "Mtatsminda Kutsal Üçlü Kilisesi", ar: "كنيسة الثالوث المقدس في متاتسميندا" },

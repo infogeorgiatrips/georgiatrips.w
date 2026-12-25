@@ -18,7 +18,7 @@ const article = {
   i18n: {
     en: {
       title: "Batumi for First-Timers: What to See in Two Days",
-      metaTitle: "Batumi in 2 Days (2026): First-Timer's Guide by Locals | GeorgiaTrips",
+      metaTitle: "Batumi in 2 Days: First-Timer's Guide by Locals | GeorgiaTrips",
       description: "A two-day plan for your first visit to Batumi: Old Batumi, Piazza, Europe Square, the Boulevard, Alphabet Tower, Ali and Nino, the Botanical Garden and a trip by sea.",
       excerpt: "Old streets from the free-port era, a 7 km seaside boulevard, the moving statue of Ali and Nino and a botanical garden above the sea — our two-day plan for a first visit to Batumi.",
       captions: [
@@ -114,7 +114,7 @@ const article = {
     },
     ka: {
       title: "ბათუმი პირველად ჩამოსულთათვის: რა ვნახოთ ორ დღეში",
-      metaTitle: "ბათუმი 2 დღეში (2026): გზამკვლევი პირველად ჩამოსულთათვის | GeorgiaTrips",
+      metaTitle: "ბათუმი 2 დღეში: გზამკვლევი პირველად ჩამოსულთათვის | GeorgiaTrips",
       description: "ორდღიანი გეგმა ბათუმში პირველი ვიზიტისთვის: ძველი ბათუმი, პიაცა, ევროპის მოედანი, ბულვარი, ანბანის კოშკი, ალი და ნინო, ბოტანიკური ბაღი და ზღვით გასეირნება.",
       excerpt: "თავისუფალი ნავსადგურის ეპოქის ძველი ქუჩები, 7-კილომეტრიანი ზღვისპირა ბულვარი, მოძრავი ქანდაკება „ალი და ნინო“ და ზღვაზე გადმოკიდებული ბოტანიკური ბაღი — ჩვენი ორდღიანი გეგმა ბათუმში პირველი ვიზიტისთვის.",
       captions: [
@@ -210,7 +210,7 @@ const article = {
     },
     ru: {
       title: "Батуми впервые: что посмотреть за два дня",
-      metaTitle: "Батуми за 2 дня (2026): гид для тех, кто едет впервые | GeorgiaTrips",
+      metaTitle: "Батуми за 2 дня: гид для тех, кто едет впервые | GeorgiaTrips",
       description: "План на два дня для первой поездки в Батуми: Старый Батуми, Пьяцца, площадь Европы, Бульвар, Алфавитная башня, «Али и Нино», Ботанический сад и прогулка по морю.",
       excerpt: "Старые улицы эпохи порто-франко, 7-километровый приморский Бульвар, движущаяся скульптура «Али и Нино» и ботанический сад над морем — наш план на два дня для первой поездки в Батуми.",
       captions: [
@@ -306,7 +306,7 @@ const article = {
     },
     tr: {
       title: "Batum'a İlk Kez Gelenler İçin: İki Günde Ne Görülür",
-      metaTitle: "2 Günde Batum (2026): İlk Kez Gelenler İçin Yerel Rehber | GeorgiaTrips",
+      metaTitle: "2 Günde Batum: İlk Kez Gelenler İçin Yerel Rehber | GeorgiaTrips",
       description: "Batum'a ilk ziyaret için iki günlük plan: Eski Batum, Piazza, Avrupa Meydanı, sahil bulvarı, Alfabe Kulesi, Ali ve Nino, Botanik Bahçesi ve deniz gezisi.",
       excerpt: "Serbest liman döneminden kalma eski sokaklar, 7 km'lik sahil bulvarı, hareketli Ali ve Nino heykeli ve denize bakan botanik bahçesi — Batum'a ilk ziyaret için iki günlük planımız.",
       captions: [
@@ -402,7 +402,7 @@ const article = {
     },
     ar: {
       title: "باتومي لأول مرة: ماذا ترى في يومين",
-      metaTitle: "باتومي في يومين (2026): دليل محلي للزيارة الأولى | GeorgiaTrips",
+      metaTitle: "باتومي في يومين: دليل محلي للزيارة الأولى | GeorgiaTrips",
       description: "خطة ليومين لزيارتك الأولى إلى باتومي: باتومي القديمة، البياتسا، ساحة أوروبا، الكورنيش، برج الأبجدية، علي ونينو، الحديقة النباتية ورحلة بحرية.",
       excerpt: "شوارع قديمة من عهد الميناء الحر، كورنيش بطول 7 كم، تمثال علي ونينو المتحرك وحديقة نباتية فوق البحر — خطتنا ليومين لزيارتك الأولى إلى باتومي.",
       captions: [

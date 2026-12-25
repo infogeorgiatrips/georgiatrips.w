@@ -8,7 +8,7 @@
 .gt-land-stage { position: relative; max-width: 97.5rem; margin-inline: auto; container: gt-land / inline-size; }
 
 .gt-land-head { padding: clamp(3.25rem, 6vw, 4rem) var(--gt-gutter) 0; }
-.gt-land-head .gt-lead { max-width: 38rem; margin: 0.75rem 0 0; }
+.gt-land-head .gt-lead { max-width: 38rem; margin: 0.75rem 0 0; color: var(--gt-ink-2); }
 
 /* The map itself is never mirrored, so its parts use physical sides. */
 .gt-land-map { position: relative; margin-block-start: 1.25rem; }

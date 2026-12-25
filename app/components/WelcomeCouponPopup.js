@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "../lib/AuthContext";
 import { useCoupon } from "../lib/CouponContext";
+import { CONSENT_EVENT, readConsent } from "../lib/consent";
 import CouponTicket from "./CouponTicket";
 
 const CLAIMED_KEY = "gt_welcome_ip_claimed";
@@ -50,7 +51,7 @@ export default function WelcomeCouponPopup() {
     };
 
     const onConsent = () => {
-      window.removeEventListener("gt_cookie_dismissed", onConsent);
+      window.removeEventListener(CONSENT_EVENT, onConsent);
       show(1500);
     };
 
@@ -73,14 +74,10 @@ export default function WelcomeCouponPopup() {
 
         // Never on top of the cookie banner: if it is still open, wait until
         // the visitor answers it, then show the coupon shortly after.
-        let consentGiven = false;
-        try {
-          consentGiven = Boolean(localStorage.getItem("gt_cookie_consent"));
-        } catch (_) {}
-        if (consentGiven) {
+        if (readConsent()) {
           show(6000);
         } else {
-          window.addEventListener("gt_cookie_dismissed", onConsent);
+          window.addEventListener(CONSENT_EVENT, onConsent);
         }
       } catch (err) {
         console.warn("Coupon popup error:", err);
@@ -90,7 +87,7 @@ export default function WelcomeCouponPopup() {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      window.removeEventListener("gt_cookie_dismissed", onConsent);
+      window.removeEventListener(CONSENT_EVENT, onConsent);
     };
   }, [user, pathname]);
 

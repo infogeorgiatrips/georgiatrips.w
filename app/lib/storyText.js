@@ -30,6 +30,23 @@ export function splitStory(post) {
 }
 
 /**
+ * The language a story is written in, judged by its letters. English and Turkish
+ * share the Latin ones, so Turkish is recognised by those only it has.
+ */
+export function storyLanguage(post) {
+  const text = [post?.content || post?.title, post?.poll?.question].filter(Boolean).join(" ");
+  const count = (letters) => (text.match(letters) || []).length;
+  const [script, most] = [
+    ["ka", count(/\p{Script=Georgian}/gu)],
+    ["ru", count(/\p{Script=Cyrillic}/gu)],
+    ["ar", count(/\p{Script=Arabic}/gu)],
+    ["en", count(/\p{Script=Latin}/gu)],
+  ].sort((a, b) => b[1] - a[1])[0];
+  if (!most) return "";
+  return script === "en" && /[ğışĞİŞ]/.test(text) ? "tr" : script;
+}
+
+/**
  * "15.9.2026", as posts carry it, written out in the page's language. Uses the
  * site's own month names: some browsers have no Georgian ones, and the text
  * would then differ from the server's.

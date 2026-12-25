@@ -56,7 +56,7 @@ export async function buildSiteBrief({ vehiclePrices = false, transferRules = fa
   const lines = [
     "# Georgia Trips",
     "",
-    "> Batumi-based tour and transfer company in Georgia (the country): group and private day tours from Batumi across Adjara and West Georgia, multi-day trips around Georgia, and private transfers with fixed per-vehicle prices. Booking is a free request confirmed by WhatsApp or phone; guests pay on the day of the tour or transfer.",
+    "> Batumi-based tour and transfer company in Georgia (the country): group and private day tours from Batumi across Adjara and West Georgia, multi-day trips on request, and private transfers with fixed per-vehicle prices. Booking is a free request confirmed by WhatsApp or phone; guests pay on the day of the tour or transfer.",
     "",
     `Georgia Trips (${SITE_URL}) is run by a local team at 27 Kutaisi Street, Batumi, Adjara, Georgia.${founded} The team works in Georgian, English, Russian, Turkish and Arabic, and the website is available in all five languages (/ka, /en, /ru, /tr, /ar).`,
     "",

@@ -6,7 +6,8 @@
  * paragraph, which is what search engines and AI answers quote.
  *
  * Only routes with a known road distance belong here, so every number on the
- * page is the one the calculator shows. Adding a route = one line below.
+ * page is the one the calculator shows. Adding a route = one line below, and
+ * its places in routeDetails.js.
  */
 
 import { LOCATION_BY_ID, estimateRouteDistance, formatDuration } from "./routeCalculator";
@@ -297,13 +298,6 @@ export const ROUTE_COPY = {
     headers: ["Vehicle", "Price", "Passengers", "Luggage"],
     vehicles: { sedan: "Sedan", jeep: "4×4 Jeep / SUV", minivan: "Minivan", sprinter: "Sprinter minibus" },
     includedTitle: "How it works",
-    included: [
-      "Pickup at any address: hotel, apartment, airport or train station.",
-      "Fixed price for the car, agreed before the trip — no meter, no per-person fees.",
-      "Send a free booking request; we confirm it by WhatsApp or phone.",
-      "Pay the driver on the day of the transfer.",
-      "Want to stop on the way for coffee or photos? Tell us when booking.",
-    ],
     aboutTitle: (b) => `About ${b}`,
     book: "Book this transfer",
     whatsapp: "Ask on WhatsApp",
@@ -341,13 +335,6 @@ export const ROUTE_COPY = {
     headers: ["ავტომობილი", "ფასი", "მგზავრები", "ბარგი"],
     vehicles: { sedan: "სედანი", jeep: "ჯიპი / SUV 4×4", minivan: "მინივენი", sprinter: "სპრინტერი" },
     includedTitle: "როგორ მუშაობს",
-    included: [
-      "აგიყვანთ ნებისმიერი მისამართიდან: სასტუმრო, აპარტამენტი, აეროპორტი თუ რკინიგზის სადგური.",
-      "ფიქსირებული ფასი მანქანაზე, მგზავრობამდე შეთანხმებული — მრიცხველისა და თითო ადამიანის საფასურის გარეშე.",
-      "გამოგზავნეთ უფასო მოთხოვნა; დაგიდასტურებთ WhatsApp-ით ან ტელეფონით.",
-      "გადაუხდით მძღოლს მგზავრობის დღეს.",
-      "გზაში ყავისთვის ან ფოტოსთვის გაჩერება გსურთ? ჯავშნისას გვითხარით.",
-    ],
     aboutTitle: (b) => `${b} — მოკლედ`,
     book: "ტრანსფერის დაჯავშნა",
     whatsapp: "WhatsApp-ზე კითხვა",
@@ -385,13 +372,6 @@ export const ROUTE_COPY = {
     headers: ["Автомобиль", "Цена", "Пассажиры", "Багаж"],
     vehicles: { sedan: "Седан", jeep: "Джип / SUV 4×4", minivan: "Минивэн", sprinter: "Микроавтобус Sprinter" },
     includedTitle: "Как это работает",
-    included: [
-      "Заберём с любого адреса: отель, апартаменты, аэропорт или вокзал.",
-      "Фиксированная цена за машину, согласованная до поездки, — без счётчика и доплат за человека.",
-      "Отправьте бесплатную заявку; мы подтвердим её в WhatsApp или по телефону.",
-      "Оплата водителю в день трансфера.",
-      "Хотите остановиться по дороге на кофе или фото? Скажите при бронировании.",
-    ],
     aboutTitle: (b) => `Коротко: ${b}`,
     book: "Забронировать трансфер",
     whatsapp: "Спросить в WhatsApp",
@@ -429,13 +409,6 @@ export const ROUTE_COPY = {
     headers: ["Araç", "Fiyat", "Yolcu", "Bagaj"],
     vehicles: { sedan: "Sedan", jeep: "4×4 Cip / SUV", minivan: "Minivan", sprinter: "Sprinter minibüs" },
     includedTitle: "Nasıl çalışır",
-    included: [
-      "Her adresten alış: otel, daire, havalimanı veya tren istasyonu.",
-      "Yolculuktan önce kararlaştırılan araç başı sabit fiyat — taksimetre ve kişi başı ücret yok.",
-      "Ücretsiz rezervasyon talebi gönderin; WhatsApp veya telefonla onaylarız.",
-      "Ödeme transfer günü şoföre yapılır.",
-      "Yolda kahve veya fotoğraf molası mı istiyorsunuz? Rezervasyonda belirtin.",
-    ],
     aboutTitle: (b) => `${b} hakkında`,
     book: "Bu transferi ayırtın",
     whatsapp: "WhatsApp'tan sorun",
@@ -473,13 +446,6 @@ export const ROUTE_COPY = {
     headers: ["السيارة", "السعر", "الركاب", "الأمتعة"],
     vehicles: { sedan: "سيدان", jeep: "دفع رباعي / SUV 4×4", minivan: "ميني فان", sprinter: "حافلة سبرينتر" },
     includedTitle: "كيف تعمل الخدمة",
-    included: [
-      "الاستلام من أي عنوان: فندق أو شقة أو مطار أو محطة قطار.",
-      "سعر ثابت للسيارة يُتفق عليه قبل الرحلة — بلا عداد ولا رسوم لكل شخص.",
-      "أرسل طلب حجز مجاني؛ نؤكده عبر واتساب أو الهاتف.",
-      "ادفع للسائق يوم الرحلة.",
-      "تريد التوقف في الطريق لقهوة أو صور؟ أخبرنا عند الحجز.",
-    ],
     aboutTitle: (b) => `نبذة عن ${b}`,
     book: "احجز هذا التوصيل",
     whatsapp: "اسألنا عبر واتساب",

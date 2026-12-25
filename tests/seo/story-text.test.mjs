@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FEELINGS, feelingKey, splitStory, storyDate } from "../../app/lib/storyText.js";
+import { FEELINGS, feelingKey, splitStory, storyDate, storyLanguage } from "../../app/lib/storyText.js";
 
 test("a short first line becomes the heading, without its emoji", () => {
   assert.deepEqual(splitStory({ content: "🏞️ მირვეთი და ჭოროხის ხეობა\n\nპირველი აბზაცი.\n\nმეორე." }), {
@@ -28,4 +28,12 @@ test("dates read the same on the server and in every browser", () => {
 test("every stored feeling has a key", () => {
   for (const [key, stored] of Object.entries(FEELINGS)) assert.equal(feelingKey(stored), key);
   assert.equal(feelingKey(""), "");
+});
+
+test("a story's language is read from its letters", () => {
+  assert.equal(storyLanguage({ content: "ბათუმი საღამოს" }), "ka");
+  assert.equal(storyLanguage({ content: "Батуми вечером" }), "ru");
+  assert.equal(storyLanguage({ content: "باتومي في المساء" }), "ar");
+  assert.equal(storyLanguage({ content: "Batum'da akşam çok güzeldi, ışıklar" }), "tr");
+  assert.equal(storyLanguage({ content: "Batumi in the evening" }), "en");
 });

@@ -86,3 +86,10 @@ test("transfer links point at existing route pages", () => {
     }
   }
 });
+
+test("no guide promises a year in its search title", async () => {
+  const { BLOG_SLUGS, getArticle } = await import("../../app/lib/blog/index.js");
+  for (const slug of BLOG_SLUGS) {
+    assert.doesNotMatch(JSON.stringify(getArticle(slug), (key, value) => (key === "published" || key === "updated" ? undefined : value)).match(/"metaTitle":"[^"]*"/g)?.join(" ") || "", /20\d\d/, slug);
+  }
+});

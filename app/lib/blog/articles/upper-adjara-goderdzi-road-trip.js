@@ -19,7 +19,7 @@ const article = {
   i18n: {
     en: {
       title: "The Road to Goderdzi: A Day Through Mountain Adjara",
-      metaTitle: "Batumi to Goderdzi Pass (2026): Keda, Khulo, Skhalta & Green Lake | GeorgiaTrips",
+      metaTitle: "Batumi to Goderdzi Pass: Keda, Khulo, Skhalta & Green Lake | GeorgiaTrips",
       description: "Drive from the Black Sea to the alpine meadows of Goderdzi Pass: Keda's vineyards, the cliff-top church of Zvare, Khulo and its cable car, Skhalta monastery and Green Lake.",
       excerpt: "In a single day the road climbs from subtropical Batumi past vineyards, a church on a cliff and the cable car of Khulo to alpine meadows above 2,000 metres. Here is what to stop for on the way.",
       captions: [
@@ -98,7 +98,7 @@ const article = {
     },
     ka: {
       title: "გოდერძის გზა: ერთი დღე მთიან აჭარაში",
-      metaTitle: "ბათუმიდან გოდერძამდე (2026): ქედა, ხულო, სხალთა და მწვანე ტბა | GeorgiaTrips",
+      metaTitle: "ბათუმიდან გოდერძამდე: ქედა, ხულო, სხალთა და მწვანე ტბა | GeorgiaTrips",
       description: "გზა შავი ზღვიდან გოდერძის ალპურ მდელოებამდე: ქედის ვენახები, ზვარის კლდეზე მდგარი ეკლესია, ხულო და მისი საბაგირო, სხალთის მონასტერი და მწვანე ტბა.",
       excerpt: "ერთ დღეში გზა სუბტროპიკული ბათუმიდან ვენახების, კლდეზე მდგარი ეკლესიისა და ხულოს საბაგიროს გავლით 2000 მეტრზე მაღლა, ალპურ მდელოებამდე ადის. აი, სად ღირს გაჩერება.",
       captions: [
@@ -177,7 +177,7 @@ const article = {
     },
     ru: {
       title: "Дорога на Годердзи: день в горной Аджарии",
-      metaTitle: "Из Батуми на перевал Годердзи (2026): Хуло и Зелёное озеро | GeorgiaTrips",
+      metaTitle: "Из Батуми на перевал Годердзи: Хуло и Зелёное озеро | GeorgiaTrips",
       description: "Дорога от Чёрного моря к альпийским лугам перевала Годердзи: виноградники Кеды, церковь на скале в Звари, Хуло и канатная дорога, монастырь Схалта и Зелёное озеро.",
       excerpt: "За один день дорога поднимается из субтропического Батуми мимо виноградников, церкви на скале и канатной дороги Хуло к альпийским лугам выше 2000 метров. Вот где стоит остановиться.",
       captions: [
@@ -256,7 +256,7 @@ const article = {
     },
     tr: {
       title: "Goderdzi Yolu: Dağlık Acara'da Bir Gün",
-      metaTitle: "Batum'dan Goderdzi Geçidi'ne (2026): Hulo ve Yeşil Göl | GeorgiaTrips",
+      metaTitle: "Batum'dan Goderdzi Geçidi'ne: Hulo ve Yeşil Göl | GeorgiaTrips",
       description: "Karadeniz'den Goderdzi Geçidi'nin alpin çayırlarına: Keda'nın bağları, Zvare'de kaya üstündeki kilise, Hulo ve teleferiği, Shalta manastırı ve Yeşil Göl.",
       excerpt: "Tek bir günde yol, subtropikal Batum'dan bağların, kaya üstündeki kilisenin ve Hulo teleferiğinin yanından 2.000 metrenin üzerindeki alpin çayırlara tırmanır. İşte yol üstündeki duraklar.",
       captions: [
@@ -335,7 +335,7 @@ const article = {
     },
     ar: {
       title: "طريق غوديردزي: يوم في جبال أجاريا",
-      metaTitle: "من باتومي إلى ممر غوديردزي (2026): خولو والبحيرة الخضراء | GeorgiaTrips",
+      metaTitle: "من باتومي إلى ممر غوديردزي: خولو والبحيرة الخضراء | GeorgiaTrips",
       description: "من البحر الأسود إلى المروج الألبية في ممر غوديردزي: كروم كيدا، كنيسة زفاري على الصخرة، خولو وتلفريكها، دير سخالتا والبحيرة الخضراء.",
       excerpt: "في يوم واحد يصعد الطريق من باتومي شبه الاستوائية مروراً بالكروم وكنيسة على صخرة وتلفريك خولو إلى مروج ألبية فوق 2000 متر. إليك أين تتوقف في الطريق.",
       captions: [

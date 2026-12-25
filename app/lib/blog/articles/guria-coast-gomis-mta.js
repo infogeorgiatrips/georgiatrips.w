@@ -18,7 +18,7 @@ const article = {
   i18n: {
     en: {
       title: "North of Batumi: Chakvi, Petra Fortress, Ureki and Gomis Mta Above the Clouds",
-      metaTitle: "Kobuleti, Ureki & Gomis Mta (2026): Coast North of Batumi | GeorgiaTrips",
+      metaTitle: "Kobuleti, Ureki & Gomis Mta: Coast North of Batumi | GeorgiaTrips",
       description: "North of Batumi: Chakvi's tea hills, Petra fortress, Kobuleti beaches, the black sand of Ureki and sunsets above the clouds at Gomis Mta in Guria.",
       excerpt: "Tea hills, a Byzantine fortress on a cape, long pebble and black-sand beaches and, an evening's drive inland, a mountain village where the sun sets over a sea of clouds.",
       captions: [
@@ -90,7 +90,7 @@ const article = {
     },
     ka: {
       title: "ბათუმის ჩრდილოეთით: ჩაქვი, პეტრას ციხე, ურეკი და გომის მთა ღრუბლებს ზემოთ",
-      metaTitle: "ქობულეთი, ურეკი და გომის მთა ბათუმიდან (2026) | GeorgiaTrips",
+      metaTitle: "ქობულეთი, ურეკი და გომის მთა ბათუმიდან | GeorgiaTrips",
       description: "სანაპირო ბათუმის ჩრდილოეთით და გურიის მთები: ჩაქვის ჩაის ისტორია, პეტრას ციხე, ქობულეთის პლაჟები, ურეკის შავი ქვიშა და მზის ჩასვლა ღრუბლებს ზემოთ გომის მთაზე.",
       excerpt: "ჩაის ბორცვები, ბიზანტიური ციხე კონცხზე, გრძელი კენჭიანი და შავქვიშიანი პლაჟები და, საღამოს გზაზე, მთის სოფელი, სადაც მზე ღრუბლების ზღვაზე ჩადის.",
       captions: [
@@ -162,7 +162,7 @@ const article = {
     },
     ru: {
       title: "К северу от Батуми: Чакви, крепость Петра, Уреки и Гомис-Мта над облаками",
-      metaTitle: "Кобулети, Уреки и Гомис-Мта: поездка из Батуми (2026) | GeorgiaTrips",
+      metaTitle: "Кобулети, Уреки и Гомис-Мта: поездка из Батуми | GeorgiaTrips",
       description: "Побережье к северу от Батуми и горы Гурии: чайная история Чакви, крепость Петра, пляжи Кобулети, чёрный песок Уреки и закаты над облаками на Гомис-Мта.",
       excerpt: "Чайные холмы, византийская крепость на мысу, длинные галечные и чёрные песчаные пляжи и — в вечерней поездке вглубь — горное село, где солнце садится в море облаков.",
       captions: [
@@ -234,7 +234,7 @@ const article = {
     },
     tr: {
       title: "Batum'un Kuzeyi: Çakvi, Petra Kalesi, Ureki ve Bulutların Üstünde Gomis Mta",
-      metaTitle: "Kobuleti, Petra, Ureki ve Gomis Mta (2026): Batum'un Kuzey Kıyısı | GeorgiaTrips",
+      metaTitle: "Kobuleti, Petra, Ureki ve Gomis Mta: Batum'un Kuzey Kıyısı | GeorgiaTrips",
       description: "Batum'un kuzeyindeki kıyı ve Guria dağları: Çakvi'nin çay tarihi, Petra kalesi, Kobuleti plajları, Ureki'nin siyah kumu ve Gomis Mta'da bulutların üstünde gün batımı.",
       excerpt: "Çay tepeleri, bir burun üzerinde Bizans kalesi, uzun çakıllı ve siyah kumlu plajlar ve akşamüstü iç kesime kısa bir yolculukla, güneşin bulut denizine battığı bir dağ köyü.",
       captions: [
@@ -306,7 +306,7 @@ const article = {
     },
     ar: {
       title: "شمال باتومي: تشاكفي وقلعة بيترا وأوريكي وغوميس مثا فوق الغيوم",
-      metaTitle: "كوبوليتي وبيترا وأوريكي وغوميس مثا (2026): الساحل شمال باتومي | GeorgiaTrips",
+      metaTitle: "كوبوليتي وبيترا وأوريكي وغوميس مثا: الساحل شمال باتومي | GeorgiaTrips",
       description: "الساحل شمال باتومي وجبال غوريا: تاريخ الشاي في تشاكفي، قلعة بيترا، شواطئ كوبوليتي، رمال أوريكي السوداء وغروب الشمس فوق الغيوم في غوميس مثا.",
       excerpt: "تلال الشاي، وقلعة بيزنطية على رأس بحري، وشواطئ طويلة من الحصى والرمل الأسود، وعلى مسافة قصيرة في الداخل قرية جبلية تغرب فيها الشمس فوق بحر من الغيوم.",
       captions: [

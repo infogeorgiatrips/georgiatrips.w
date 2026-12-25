@@ -344,9 +344,9 @@ export default async function BatumiAirportTransferPage({ params }) {
           <table className="landing-table">
             <thead>
               <tr>
-                <th>{c.tableHeaders[0]}</th>
+                <th scope="col">{c.tableHeaders[0]}</th>
                 {RATE_VEHICLES.map((key, i) => (
-                  <th key={key}>
+                  <th key={key} scope="col">
                     {c.tableHeaders[i + 2]} <small>({c.capacity(VEHICLES[key].capacityPax)})</small>
                   </th>
                 ))}

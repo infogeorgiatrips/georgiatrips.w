@@ -69,25 +69,8 @@ export default function SiteDocument({ lang, children }) {
         <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.json" />
-        <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
-        <link rel="dns-prefetch" href="https://connect.facebook.net" />
-        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://res.cloudinary.com" />
         <meta name="msvalidate.01" content="6176E8337649B075BA1BC245892D743E" />
-        {/* Command queues for GA4 and the Meta Pixel, defined before any page
-            code runs. The libraries themselves still load lazily (below) and
-            replay the queue; without these stubs, events fired while the page
-            was loading (tour views, form starts) were silently dropped. */}
-        <InlineScript
-          code={// The team's own devices (gt_no_track, see lib/analytics.js) send
-              // nothing: GA4 is switched off and the pixel is never started.
-              `var gtOff=false;try{gtOff=localStorage.getItem('gt_no_track')==='1'}catch(e){}` +
-              (process.env.NEXT_PUBLIC_GA_ID ? `if(gtOff)window['ga-disable-${process.env.NEXT_PUBLIC_GA_ID}']=true;` : "") +
-              `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}` +
-              (process.env.NEXT_PUBLIC_GA_ID ? `gtag('js',new Date());gtag('config','${process.env.NEXT_PUBLIC_GA_ID}');` : "") +
-              `!function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[]}(window);` +
-              `if(!gtOff){fbq('init','4302985556633819');fbq('track','PageView');}`}
-        />
       </head>
       <body>
         <LanguageProvider initialLang={lang} messages={getMessages(lang)}>
@@ -108,18 +91,6 @@ export default function SiteDocument({ lang, children }) {
             </AuthProvider>
           </CurrencyProvider>
         </LanguageProvider>
-
-        {/* Meta Pixel Code (Deferred afterInteractive to prevent render blocking) */}
-        <Script id="fb-pixel-lib" src="https://connect.facebook.net/en_US/fbevents.js" strategy="lazyOnload" />
-        <noscript>
-          <img
-            height="1"
-            width="1"
-            style={{ display: "none" }}
-            src="https://www.facebook.com/tr?id=4302985556633819&ev=PageView&noscript=1"
-            alt=""
-          />
-        </noscript>
 
         {/* The service worker caches /_next/static files. In development those
             file names do not change when their content does, so it would keep
@@ -147,29 +118,6 @@ export default function SiteDocument({ lang, children }) {
             }
           `}
         </Script>
-
-        {/* Google Analytics 4 */}
-        {process.env.NEXT_PUBLIC_GA_ID && (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`}
-              strategy="lazyOnload"
-            />
-          </>
-        )}
-
-        {/* Microsoft Clarity (Free Screen Recordings & Heatmaps) */}
-        {process.env.NEXT_PUBLIC_CLARITY_ID && (
-          <Script id="ms-clarity" strategy="lazyOnload">
-            {`
-              (function(c,l,a,r,i,t,y){
-                  c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-                  t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-                  y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-              })(window, document, "clarity", "script", "${process.env.NEXT_PUBLIC_CLARITY_ID}");
-            `}
-          </Script>
-        )}
       </body>
     </html>
   );

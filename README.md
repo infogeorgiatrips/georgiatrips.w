@@ -22,6 +22,10 @@ npm run build
 npm run start
 ```
 
+Without the Vercel credentials `npm run build` stops at the first database read.
+`npm run build:sample` checks the same production build with sample content; it
+cannot run on Vercel.
+
 ## Where things are
 
 - `app/[locale]/` — public pages per language

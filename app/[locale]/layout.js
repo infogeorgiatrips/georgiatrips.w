@@ -85,7 +85,7 @@ function buildStructuredData(lang = "ka") {
         "@type": ["TravelAgency", "Organization"],
         "@id": `${SITE_URL}/#organization`,
         name: "GeorgiaTrips",
-        legalName: COMPANY_PROFILE.legalName || "GeorgiaTrips",
+        ...(COMPANY_PROFILE.legalName ? { legalName: COMPANY_PROFILE.legalName } : {}),
         ...(COMPANY_PROFILE.foundedYear ? { foundingDate: String(COMPANY_PROFILE.foundedYear) } : {}),
         ...(COMPANY_PROFILE.registrationId ? { taxID: COMPANY_PROFILE.registrationId } : {}),
         // Both spellings are used in the wild (the site's own hero reads
@@ -94,7 +94,7 @@ function buildStructuredData(lang = "ka") {
         url: SITE_URL,
         logo: `${SITE_URL}/logo.png`,
         image: `${SITE_URL}/hero.webp`,
-        description: "Batumi-based tour and transfer company: group and private day tours across Adjara and West Georgia, multi-day trips around Georgia, and private transfers from Batumi, Kutaisi and Tbilisi airports. Free booking request, payment on the day.",
+        description: "Batumi-based tour and transfer company: group and private day tours across Adjara and West Georgia, multi-day trips on request, and private transfers from Batumi, Kutaisi and Tbilisi airports. Free booking request, payment on the day.",
         telephone: "+995504220020",
         email: EMAIL,
         priceRange: "$$",

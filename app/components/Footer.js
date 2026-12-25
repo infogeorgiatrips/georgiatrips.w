@@ -9,6 +9,7 @@ import {
   FACEBOOK_LINK, INSTAGRAM_LINK, INSTAGRAM_HANDLE, TIKTOK_LINK, YOUTUBE_LINK, LINKEDIN_LINK, TELEGRAM_LINK,
 } from "../lib/shared";
 import { getLocalizedHref, SUPPORTED_LANGUAGES } from "../lib/siteConfig";
+import { openCookieSettings } from "../lib/consent";
 import { ChevronDownIcon, LocationIcon, MailIcon, PhoneIcon, WhatsAppIcon } from "./Icons";
 import { FacebookGlyph, InstagramGlyph, LinkedInGlyph, TelegramGlyph, TikTokGlyph, YouTubeGlyph, WhatsAppGlyph } from "./SocialIcons";
 import MobileTabBar from "./site/MobileTabBar";
@@ -164,7 +165,10 @@ export default function Footer({ mobileNav = true }) {
                 </li>
               ))}
             </ul>
-            <p className="gt-footer-legal">© {year} GeorgiaTrips. {t("footer.rights")}</p>
+            <p className="gt-footer-legal">
+              © {year} GeorgiaTrips. {t("footer.rights")}
+              <button type="button" className="gt-footer-cookies" onClick={openCookieSettings}>{t("footer.cookieSettings")}</button>
+            </p>
           </div>
         </div>
       </footer>

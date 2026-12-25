@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CloseIcon } from "../Icons";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
-import { feelingKey, splitStory } from "../../lib/storyText";
+import { feelingKey, splitStory, storyLanguage } from "../../lib/storyText";
 import { StoryActions, StoryAuthor, StoryAvatar, StoryPoll } from "./StoryCard";
 
 // Opens as soon as it is rendered; the browser keeps focus inside and gives it
@@ -68,8 +68,8 @@ export default function StoryDialog({ post, atComments, user, loginHref, onClose
           </span>
         )}
         <div className="gt-reader-text">
-          {heading && <h3 dir="auto">{heading}</h3>}
-          {body && <p className="gt-reader-body" dir="auto">{body}</p>}
+          {heading && <h3 dir="auto" lang={storyLanguage(post) || undefined}>{heading}</h3>}
+          {body && <p className="gt-reader-body" dir="auto" lang={storyLanguage(post) || undefined}>{body}</p>}
           {(feeling || post.feeling || post.hashtags) && (
             <p className="gt-reader-tags">
               {post.feeling && <span>{feeling ? t(`postsPage.feelings.${feeling}`) : post.feeling}</span>}

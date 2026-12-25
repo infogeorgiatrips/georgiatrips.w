@@ -1,47 +1,55 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useLanguage } from "../lib/i18n/LanguageContext";
 import { getLocalizedHref } from "../lib/siteConfig";
+import { SETTINGS_EVENT, saveConsent } from "../lib/consent";
+import { useConsent } from "../lib/useConsent";
 
-const COOKIE_CONSENT_KEY = "gt_cookie_consent";
-
+// Names every tracker the site can start (lib/analytics.js) and what it is for:
+// a consent only covers what the visitor was told. Changing the list means
+// asking again (see readConsent) and updating the privacy policy.
 const TEXTS = {
   ka: {
-    title: "ჩვენ ვიყენებთ Cookie ფაილებს",
-    desc: "საიტის საუკეთესო გამოცდილების, ანალიტიკისა და პერსონალიზაციის უზრუნველსაყოფად ჩვენ ვიყენებთ cookies. დეტალები: ",
+    title: "Cookie ფაილები საიტზე",
+    desc: "თქვენი თანხმობით ვიყენებთ Google Analytics-ს ვიზიტების სტატისტიკისთვის და Meta Pixel-ს, რომ Facebook-სა და Instagram-ზე ჩვენი რეკლამა გავზომოთ და გაჩვენოთ. თანხმობამდე ორივე გამორთულია. დეტალები: ",
     privacy: "კონფიდენციალობის პოლიტიკა",
-    accept: "ყველას მიღება",
-    decline: "უარყოფა",
+    accept: "თანხმობა",
+    decline: "უარი",
+    current: { granted: "ახლანდელი არჩევანი: თანხმობა.", declined: "ახლანდელი არჩევანი: უარი." },
   },
   en: {
-    title: "We use cookies",
-    desc: "We use cookies for analytics and to improve your experience. Details: ",
+    title: "Cookies on this site",
+    desc: "With your permission we use Google Analytics for visit statistics and Meta Pixel to measure our ads on Facebook and Instagram and show them to you. Both stay off until you accept. Details: ",
     privacy: "Privacy Policy",
-    accept: "Accept All",
+    accept: "Accept",
     decline: "Decline",
+    current: { granted: "Your current choice: accepted.", declined: "Your current choice: declined." },
   },
   ru: {
-    title: "Мы используем файлы cookie",
-    desc: "Мы используем cookie для аналитики и улучшения работы сайта. Подробнее: ",
+    title: "Файлы cookie на сайте",
+    desc: "С вашего согласия мы используем Google Analytics для статистики посещений и Meta Pixel, чтобы оценивать нашу рекламу в Facebook и Instagram и показывать её вам. До согласия они выключены. Подробнее: ",
     privacy: "Политика конфиденциальности",
-    accept: "Принять все",
+    accept: "Принять",
     decline: "Отклонить",
+    current: { granted: "Ваш текущий выбор: принято.", declined: "Ваш текущий выбор: отклонено." },
   },
   tr: {
-    title: "Çerezleri kullanıyoruz",
-    desc: "Analiz ve deneyiminizi iyileştirmek için çerezler kullanıyoruz. Ayrıntılar: ",
+    title: "Bu sitede çerezler",
+    desc: "İzninizle ziyaret istatistikleri için Google Analytics'i, Facebook ve Instagram'daki reklamlarımızı ölçmek ve size göstermek için Meta Pixel'i kullanıyoruz. Siz kabul edene kadar ikisi de kapalıdır. Ayrıntılar: ",
     privacy: "Gizlilik Politikası",
-    accept: "Tümünü Kabul Et",
+    accept: "Kabul et",
     decline: "Reddet",
+    current: { granted: "Şu anki seçiminiz: kabul edildi.", declined: "Şu anki seçiminiz: reddedildi." },
   },
   ar: {
-    title: "نحن نستخدم ملفات تعريف الارتباط (Cookies)",
-    desc: "نستخدم ملفات تعريف الارتباط للتحليلات ولتحسين تجربتك. التفاصيل: ",
+    title: "ملفات تعريف الارتباط في هذا الموقع",
+    desc: "بموافقتكم نستخدم Google Analytics لإحصاءات الزيارات وMeta Pixel لقياس إعلاناتنا على فيسبوك وإنستغرام وعرضها لكم. ويبقى كلاهما متوقفاً حتى توافقوا. التفاصيل: ",
     privacy: "سياسة الخصوصية",
-    accept: "قبول الكل",
+    accept: "موافق",
     decline: "رفض",
+    current: { granted: "خياركم الحالي: موافق.", declined: "خياركم الحالي: رفض." },
   },
 };
 
@@ -49,34 +57,49 @@ const TEXTS = {
 // behaviour auto-accepted after 10 seconds, which is not consent.
 export default function CookieConsent() {
   const { lang } = useLanguage();
-  const [visible, setVisible] = useState(false);
+  const consent = useConsent();
+  const [due, setDue] = useState(false); // shortly after the page appeared
+  const [reopened, setReopened] = useState(false); // from "Cookie settings"
+  const bannerRef = useRef(null);
+  const openerRef = useRef(null);
 
   useEffect(() => {
-    try {
-      if (!localStorage.getItem(COOKIE_CONSENT_KEY)) {
-        const timer = setTimeout(() => setVisible(true), 800);
-        return () => clearTimeout(timer);
-      }
-    } catch (_) {}
-    return undefined;
+    const timer = setTimeout(() => setDue(true), 800);
+    const reopen = () => {
+      openerRef.current = document.activeElement;
+      setReopened(true);
+    };
+    window.addEventListener(SETTINGS_EVENT, reopen);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(SETTINGS_EVENT, reopen);
+    };
   }, []);
 
+  // Opened by the visitor: keyboard and screen reader users are taken to it.
+  // The first, uninvited appearance leaves the focus where it is.
+  useEffect(() => {
+    if (reopened) bannerRef.current?.focus();
+  }, [reopened]);
+
   const decide = (value) => {
-    try {
-      localStorage.setItem(COOKIE_CONSENT_KEY, value);
-    } catch (_) {}
-    setVisible(false);
-    window.dispatchEvent(new CustomEvent("gt_cookie_dismissed"));
+    setReopened(false);
+    saveConsent(value);
+    openerRef.current?.focus?.();
+    openerRef.current = null;
   };
 
-  if (!visible) return null;
+  if (!reopened && !(due && consent === null)) return null;
 
   const t = TEXTS[lang] || TEXTS.ka;
 
   return (
     <aside
+      ref={bannerRef}
+      tabIndex={-1}
       aria-label={t.title}
       style={{
+        outline: "none",
         position: "fixed",
         bottom: "calc(1rem + var(--gt-mobile-bar-offset, 0px))",
         left: "1rem",
@@ -99,6 +122,7 @@ export default function CookieConsent() {
         <Link href={getLocalizedHref("/privacy-policy", lang)} style={{ color: "#1767ae", textDecoration: "underline" }}>
           {t.privacy}
         </Link>
+        {reopened && consent && <strong style={{ display: "block", marginTop: "0.4rem" }}>{t.current[consent]}</strong>}
       </p>
       <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
         <button
@@ -120,7 +144,7 @@ export default function CookieConsent() {
         </button>
         <button
           type="button"
-          onClick={() => decide("accepted")}
+          onClick={() => decide("granted")}
           style={{
             background: "#1767ae",
             color: "#ffffff",

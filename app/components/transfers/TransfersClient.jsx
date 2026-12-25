@@ -13,7 +13,7 @@ import { CheckIcon, LuggageIcon, UsersIcon } from "../Icons";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { useCurrency } from "../../lib/currency/CurrencyContext";
 import { isValidPhone } from "../../lib/bookingModel";
-import { trackEvent, isTrackingDisabled } from "../../lib/analytics";
+import { trackEvent } from "../../lib/analytics";
 import {
   LOCATION_BY_ID,
   TRANSFER_VEHICLES,
@@ -432,7 +432,7 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
     const durationText = quote?.formattedDuration || "";
 
     try {
-      const { createBooking } = await import("../../lib/bookingsFirestore");
+      const { createBooking } = await import("../../lib/createBooking");
       const result = await createBooking({
         type: "transfer",
         name: contactName.trim() || `Passenger (${cleanPhone})`,
@@ -462,19 +462,13 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
       }
 
       if (bId) {
-        if (typeof window !== "undefined" && window.fbq && !isTrackingDisabled()) {
-          window.fbq("track", "Lead", {
-            content_name: `Transfer: ${selectedVehicleName} (${pickupLabel} -> ${dropoffLabel})`,
-            content_category: "Transfer",
-            value: calculatedFare,
-            currency: "GEL",
-          }, { eventID: bId });
-        }
+        // A searched address can be someone's home: only our own places are named.
+        const placeName = (field) => (field.value?.kind === "known" ? field.label : "address");
         trackEvent("book_transfer_success", {
           eventId: bId,
           vehicle: selectedVehicleName,
-          pickup: pickupLabel,
-          dropoff: dropoffLabel,
+          pickup: placeName(from),
+          dropoff: placeName(to),
           price: calculatedFare,
         });
       }

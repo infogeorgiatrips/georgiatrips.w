@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:sample": "node scripts/build-sample.mjs",
     "start": "next start",
     "indexnow": "node scripts/indexnow.mjs",
     "test": "node --import ./tests/register.mjs --experimental-test-module-mocks --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test \"app/lib/ai/**/*.test.ts\" \"tests/security/*.test.mjs\" \"tests/seo/*.test.mjs\" \"tests/inbox/*.test.mjs\"",

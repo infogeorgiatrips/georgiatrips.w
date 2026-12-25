@@ -728,6 +728,8 @@ html[dir="rtl"] .gt-drawer {
 .gt-footer-langs a { display: block; padding-block: 0.6rem; }
 .gt-footer-langs a.is-current { color: #fff; font-weight: 750; }
 .gt-footer-legal { margin: 0; }
+.gt-footer-cookies { min-block-size: 44px; margin-inline-start: 1rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gt-footer-cookies:hover { color: #fff; }
 
 @media (max-width: 1100px) {
   .gt-footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

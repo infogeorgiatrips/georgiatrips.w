@@ -34,7 +34,7 @@ export async function generateMetadata({ params }) {
 // real prices from Firestore.
 const CONTENT = {
   en: {
-    metaTitle: "Day Tours & Excursions from Batumi (2026) — Prices & Hotel Pickup | GeorgiaTrips",
+    metaTitle: "Day Tours & Excursions from Batumi — Prices & Hotel Pickup | GeorgiaTrips",
     metaDescription: "Guided day trips from Batumi to Martvili canyon, Prometheus cave, Machakhela, Makhuntseti waterfall and more. Hotel pickup in Batumi, no prepayment — pay on the day.",
     badge: "Batumi Excursions & Day Trips",
     crumb: "Tours from Batumi",
@@ -70,7 +70,7 @@ const CONTENT = {
     ctaText: "Tell us your dates and what you like — mountains, sea, wine or history — and we'll suggest a route.",
   },
   ru: {
-    metaTitle: "Экскурсии из Батуми (2026) — цены, трансфер от отеля | GeorgiaTrips",
+    metaTitle: "Экскурсии из Батуми — цены, трансфер от отеля | GeorgiaTrips",
     metaDescription: "Однодневные экскурсии из Батуми: каньон Мартвили, пещера Прометея, Мачахела, водопад Махунцети и другие. Заберём от отеля, без предоплаты — оплата в день тура.",
     badge: "Экскурсии и туры из Батуми",
     crumb: "Туры из Батуми",
@@ -106,7 +106,7 @@ const CONTENT = {
     ctaText: "Напишите даты и что вам интересно — горы, море, вино или история, — и мы предложим маршрут.",
   },
   ka: {
-    metaTitle: "ტურები ბათუმიდან (2026) — ფასები და გაყვანა სასტუმროდან | GeorgiaTrips",
+    metaTitle: "ტურები ბათუმიდან — ფასები და გაყვანა სასტუმროდან | GeorgiaTrips",
     metaDescription: "ერთდღიანი ტურები ბათუმიდან: მარტვილის კანიონი, პრომეთეს მღვიმე, მაჭახელა, მახუნცეთის ჩანჩქერი და სხვა. გაყვანა სასტუმროდან, წინასწარი გადახდის გარეშე — გადახდა ტურის დღეს.",
     badge: "ტურები და ექსკურსიები ბათუმიდან",
     crumb: "ტურები ბათუმიდან",
@@ -142,7 +142,7 @@ const CONTENT = {
     ctaText: "მოგვწერეთ თარიღები და რა გაინტერესებთ — მთა, ზღვა, ღვინო თუ ისტორია — და მარშრუტს შემოგთავაზებთ.",
   },
   tr: {
-    metaTitle: "Batum'dan Günübirlik Turlar (2026) — Fiyatlar ve Otelden Alış | GeorgiaTrips",
+    metaTitle: "Batum'dan Günübirlik Turlar — Fiyatlar ve Otelden Alış | GeorgiaTrips",
     metaDescription: "Batum'dan rehberli günübirlik turlar: Martvili kanyonu, Prometheus mağarası, Maçahela, Makhuntseti şelalesi ve daha fazlası. Otelden alış, ön ödeme yok — ödeme tur günü.",
     badge: "Batum Gezileri ve Günübirlik Turlar",
     crumb: "Batum'dan Turlar",
@@ -178,7 +178,7 @@ const CONTENT = {
     ctaText: "Tarihlerinizi ve ilgi alanlarınızı — dağ, deniz, şarap ya da tarih — yazın, size bir rota önerelim.",
   },
   ar: {
-    metaTitle: "جولات يومية من باتومي (2026) — الأسعار والاستلام من الفندق | GeorgiaTrips",
+    metaTitle: "جولات يومية من باتومي — الأسعار والاستلام من الفندق | GeorgiaTrips",
     metaDescription: "رحلات يومية مع مرشد من باتومي إلى وادي مارتفيلي وكهف بروميثيوس وماتشاخيلا وشلال ماخونتسيتي وغيرها. استلام من الفندق في باتومي، بدون دفع مسبق — الدفع يوم الجولة.",
     badge: "رحلات وجولات يومية من باتومي",
     crumb: "جولات من باتومي",

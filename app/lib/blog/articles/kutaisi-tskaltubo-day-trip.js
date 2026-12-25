@@ -17,7 +17,7 @@ const article = {
   i18n: {
     en: {
       title: "Kutaisi, Prometheus Cave and Tskaltubo: A Day in Imereti from Batumi",
-      metaTitle: "Kutaisi & Tskaltubo Day Trip from Batumi: Guide (2026) | GeorgiaTrips",
+      metaTitle: "Kutaisi & Tskaltubo Day Trip from Batumi: Guide | GeorgiaTrips",
       description: "A day trip from Batumi to Imereti: Bagrati Cathedral, central Kutaisi, the White Bridge, Prometheus Cave and the abandoned Soviet spas of Tskaltubo.",
       excerpt: "An 11th-century cathedral above Georgia's ancient royal city, a cave full of stalactites and the faded grandeur of a Soviet spa town — Imereti is one of the richest day trips you can take from Batumi.",
       captions: [
@@ -93,7 +93,7 @@ const article = {
     },
     ka: {
       title: "ქუთაისი, პრომეთეს მღვიმე და წყალტუბო: ერთი დღე იმერეთში ბათუმიდან",
-      metaTitle: "ქუთაისი და წყალტუბო ბათუმიდან (2026): ბაგრატი, პრომეთეს მღვიმე | GeorgiaTrips",
+      metaTitle: "ქუთაისი და წყალტუბო ბათუმიდან: ბაგრატი, პრომეთეს მღვიმე | GeorgiaTrips",
       description: "ერთდღიანი მოგზაურობა ბათუმიდან იმერეთში: ბაგრატის ტაძარი და ქუთაისის ცენტრი, კოლხეთის შადრევანი, თეთრი ხიდი, პრომეთეს მღვიმე და წყალტუბოს მიტოვებული სანატორიუმები.",
       excerpt: "XI საუკუნის ტაძარი საქართველოს ძველი სამეფო ქალაქის თავზე, სტალაქტიტებით სავსე მღვიმე და საბჭოთა კურორტის გამქრალი დიდებულება — იმერეთი ბათუმიდან ერთ-ერთი ყველაზე მდიდარი ერთდღიანი მოგზაურობაა.",
       captions: [
@@ -169,7 +169,7 @@ const article = {
     },
     ru: {
       title: "Кутаиси, пещера Прометея и Цхалтубо: день в Имерети из Батуми",
-      metaTitle: "Кутаиси и Цхалтубо из Батуми за один день (2026) | GeorgiaTrips",
+      metaTitle: "Кутаиси и Цхалтубо из Батуми за один день | GeorgiaTrips",
       description: "Поездка на день из Батуми в Имерети: храм Баграти и центр Кутаиси, фонтан «Колхида», Белый мост, пещера Прометея и заброшенные советские санатории Цхалтубо.",
       excerpt: "Собор XI века над древней царской столицей Грузии, пещера, полная сталактитов, и ушедшее величие советского курорта — Имерети одна из самых насыщенных поездок на день из Батуми.",
       captions: [
@@ -245,7 +245,7 @@ const article = {
     },
     tr: {
       title: "Kutaisi, Prometheus Mağarası ve Tskaltubo: Batum'dan İmereti'de Bir Gün",
-      metaTitle: "Batum'dan Günübirlik Kutaisi ve Tskaltubo Gezisi (2026) | GeorgiaTrips",
+      metaTitle: "Batum'dan Günübirlik Kutaisi ve Tskaltubo Gezisi | GeorgiaTrips",
       description: "Batum'dan İmereti'ye günübirlik gezi: Bagrati Katedrali ve Kutaisi merkezi, Kolhis Çeşmesi, Beyaz Köprü, Prometheus Mağarası ve Tskaltubo'nun terk edilmiş Sovyet sanatoryumları.",
       excerpt: "Gürcistan'ın kadim kraliyet şehrinin üzerinde 11. yüzyıldan bir katedral, sarkıtlarla dolu bir mağara ve bir Sovyet kaplıca kasabasının solmuş ihtişamı — İmereti, Batum'dan yapılabilecek en dolu günübirlik gezilerden biri.",
       captions: [
@@ -321,7 +321,7 @@ const article = {
     },
     ar: {
       title: "كوتايسي وكهف بروميثيوس وتسكالتوبو: يوم في إيميريتي من باتومي",
-      metaTitle: "كوتايسي وتسكالتوبو من باتومي في يوم واحد (2026) | GeorgiaTrips",
+      metaTitle: "كوتايسي وتسكالتوبو من باتومي في يوم واحد | GeorgiaTrips",
       description: "رحلة يومية من باتومي إلى إيميريتي: كاتدرائية باغراتي ووسط كوتايسي، نافورة كولخيدا، الجسر الأبيض، كهف بروميثيوس والمصحات السوفيتية المهجورة في تسكالتوبو.",
       excerpt: "كاتدرائية من القرن الحادي عشر فوق العاصمة الملكية القديمة لجورجيا، وكهف مليء بالهوابط، وعظمة باهتة لمدينة استشفاء سوفيتية — إيميريتي من أغنى الرحلات اليومية من باتومي.",
       captions: [

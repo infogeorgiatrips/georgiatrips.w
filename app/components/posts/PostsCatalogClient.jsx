@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "../../lib/AuthContext";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 import { addPostComment, createPost, deletePost, listPosts, togglePostLike, updatePost, voteOnPoll } from "../../lib/postsFirestore";
+import { storyLanguage } from "../../lib/storyText";
 import StoryCard from "./StoryCard";
 import StoryDialog, { DeleteDialog } from "./StoryDialog";
 import StoryForm from "./StoryForm";
@@ -26,6 +27,7 @@ export default function PostsCatalogClient({ initialPosts = [], title, text }) {
   const { user } = useAuth() ?? {};
   const [posts, setPosts] = useState(initialPosts);
   const [shown, setShown] = useState(PAGE);
+  const [allLanguages, setAllLanguages] = useState(false);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -106,7 +108,12 @@ export default function PostsCatalogClient({ initialPosts = [], title, text }) {
   };
 
   const loginHref = `/login?next=${encodeURIComponent(`/${lang}/posts#community`)}`;
-  const stories = posts.slice(0, shown);
+  // Stories are not translated: the page starts with those in its own language
+  // (and the traveller's own), and a button adds the rest.
+  const readable = allLanguages
+    ? posts
+    : posts.filter((post) => storyLanguage(post) === lang || (user && post.authorId === user.uid));
+  const stories = readable.slice(0, shown);
   // With three stories or more a visitor's title takes the first corner; the
   // rest go in rows of three, and what is left over fills the last row.
   const corner = !user && stories.length >= 3;
@@ -149,8 +156,10 @@ export default function PostsCatalogClient({ initialPosts = [], title, text }) {
             />
           ))}
         </div>
-        {posts.length > shown && (
+        {readable.length > shown ? (
           <button type="button" className="gt-wall-next" onClick={() => setShown(shown + PAGE)}>{t("social.showMore")}</button>
+        ) : readable.length < posts.length && (
+          <button type="button" className="gt-wall-next" onClick={() => setAllLanguages(true)}>{t("postsPage.otherLanguages")}</button>
         )}
       </div>
 

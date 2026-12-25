@@ -15,7 +15,7 @@ const article = {
   i18n: {
     en: {
       title: "South of Batumi: Gonio Fortress, Kvariati and Sarpi in One Day",
-      metaTitle: "Gonio, Kvariati & Sarpi (2026): Batumi's South Coast Guide | GeorgiaTrips",
+      metaTitle: "Gonio, Kvariati & Sarpi: Batumi's South Coast Guide | GeorgiaTrips",
       description: "South of Batumi in a day: Gonio-Apsaros Roman fortress, the Gonio Cross viewpoint, clear water at Kvariati, St Andrew's waterfall and Sarpi on the border.",
       excerpt: "A Roman fortress, a hilltop cross above the sea, the clearest water on the Georgian coast and the last village before Turkey — the south coast of Adjara is a perfect half-day or day from Batumi.",
       captions: [
@@ -101,7 +101,7 @@ const article = {
     },
     ka: {
       title: "ბათუმის სამხრეთით: გონიოს ციხე, კვარიათი და სარფი ერთ დღეში",
-      metaTitle: "გონიო, კვარიათი და სარფი (2026): ბათუმის სამხრეთ სანაპირო | GeorgiaTrips",
+      metaTitle: "გონიო, კვარიათი და სარფი: ბათუმის სამხრეთ სანაპირო | GeorgiaTrips",
       description: "დღე ბათუმის სამხრეთ სანაპიროზე: გონიო-აფსაროსის რომაული ციხე, გონიოს ჯვრის სადამკვირვებლო, კვარიათის სუფთა წყალი, ანდრია პირველწოდებულის ჩანჩქერი და სარფი.",
       excerpt: "რომაული ციხე, ზღვაზე გადმომდგარი ჯვარი, ქართული სანაპიროს ყველაზე სუფთა წყალი და ბოლო სოფელი თურქეთამდე — აჭარის სამხრეთ სანაპირო იდეალური ნახევარდღიანი ან ერთდღიანი მოგზაურობაა ბათუმიდან.",
       captions: [
@@ -187,7 +187,7 @@ const article = {
     },
     ru: {
       title: "К югу от Батуми: крепость Гонио, Квариати и Сарпи за один день",
-      metaTitle: "Гонио, Квариати и Сарпи (2026): гид по южному побережью | GeorgiaTrips",
+      metaTitle: "Гонио, Квариати и Сарпи: гид по южному побережью | GeorgiaTrips",
       description: "День на побережье к югу от Батуми: римская крепость Гонио-Апсарос, смотровая у креста Гонио, чистая вода Квариати, водопад Андрея Первозванного и Сарпи у турецкой границы.",
       excerpt: "Римская крепость, крест на холме над морем, самая чистая вода грузинского побережья и последнее село перед Турцией — южный берег Аджарии идеален для поездки на полдня или день из Батуми.",
       captions: [
@@ -273,7 +273,7 @@ const article = {
     },
     tr: {
       title: "Batum'un Güneyi: Gonio Kalesi, Kvariati ve Sarp Bir Günde",
-      metaTitle: "Gonio, Kvariati ve Sarp (2026): Batum'un Güney Kıyısı Rehberi | GeorgiaTrips",
+      metaTitle: "Gonio, Kvariati ve Sarp: Batum'un Güney Kıyısı Rehberi | GeorgiaTrips",
       description: "Batum'un güneyinde kıyıda bir gün: Roma kalesi Gonio-Apsaros, Gonio Haçı seyir noktası, Kvariati'nin berrak suyu, Aziz Andrea şelalesi ve Türkiye sınırındaki Sarp.",
       excerpt: "Bir Roma kalesi, denize bakan tepedeki haç, Gürcü kıyısının en berrak suyu ve Türkiye'den önceki son köy — Acara'nın güney kıyısı Batum'dan yarım ya da tam günlük mükemmel bir gezi.",
       captions: [
@@ -359,7 +359,7 @@ const article = {
     },
     ar: {
       title: "جنوب باتومي: قلعة غونيو وكفارياتي وساربي في يوم واحد",
-      metaTitle: "غونيو وكفارياتي وساربي (2026): دليل ساحل باتومي الجنوبي | GeorgiaTrips",
+      metaTitle: "غونيو وكفارياتي وساربي: دليل ساحل باتومي الجنوبي | GeorgiaTrips",
       description: "يوم على الساحل جنوب باتومي: قلعة غونيو-أبساروس الرومانية، إطلالة صليب غونيو، مياه كفارياتي الصافية، شلال القديس أندراوس وساربي على الحدود التركية.",
       excerpt: "قلعة رومانية، صليب على تلة فوق البحر، أصفى مياه على الساحل الجورجي وآخر قرية قبل تركيا — ساحل أجاريا الجنوبي رحلة مثالية لنصف يوم أو يوم كامل من باتومي.",
       captions: [

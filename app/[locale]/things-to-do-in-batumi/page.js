@@ -29,7 +29,7 @@ export async function generateMetadata({ params }) {
 
 const CONTENT = {
   en: {
-    metaTitle: "Things to Do in Batumi (2026): Top Sights & Local Tips | GeorgiaTrips",
+    metaTitle: "Things to Do in Batumi: Top Sights & Local Tips | GeorgiaTrips",
     metaDescription: "What to see and do in Batumi: the Boulevard, Botanical Garden, Gonio fortress, Argo cable car, Adjarian khachapuri and Mtirala National Park — with tips from a local Batumi team.",
     badge: "Batumi travel guide",
     crumb: "Things to Do in Batumi",
@@ -63,7 +63,7 @@ const CONTENT = {
     ctaButton: "Day tours from Batumi",
   },
   ru: {
-    metaTitle: "Что посмотреть в Батуми (2026): главные места и советы | GeorgiaTrips",
+    metaTitle: "Что посмотреть в Батуми: главные места и советы | GeorgiaTrips",
     metaDescription: "Что посмотреть и чем заняться в Батуми: Бульвар, Ботанический сад, крепость Гонио, канатная дорога Арго, аджарский хачапури и парк Мтирала — советы от местной команды.",
     badge: "Путеводитель по Батуми",
     crumb: "Что посмотреть в Батуми",
@@ -97,7 +97,7 @@ const CONTENT = {
     ctaButton: "Экскурсии из Батуми",
   },
   ka: {
-    metaTitle: "რა ვნახოთ ბათუმში (2026): მთავარი ადგილები და რჩევები | GeorgiaTrips",
+    metaTitle: "რა ვნახოთ ბათუმში: მთავარი ადგილები და რჩევები | GeorgiaTrips",
     metaDescription: "რა ვნახოთ და რა გავაკეთოთ ბათუმში: ბულვარი, ბოტანიკური ბაღი, გონიოს ციხე, საბაგირო „არგო“, აჭარული ხაჭაპური და მტირალას პარკი — რჩევები ბათუმელი გუნდისგან.",
     badge: "ბათუმის გზამკვლევი",
     crumb: "რა ვნახოთ ბათუმში",
@@ -131,7 +131,7 @@ const CONTENT = {
     ctaButton: "ტურები ბათუმიდან",
   },
   tr: {
-    metaTitle: "Batum'da Yapılacak Şeyler (2026): Gezilecek Yerler ve İpuçları | GeorgiaTrips",
+    metaTitle: "Batum'da Yapılacak Şeyler: Gezilecek Yerler ve İpuçları | GeorgiaTrips",
     metaDescription: "Batum'da ne görülür, ne yapılır: sahil bulvarı, Botanik Bahçesi, Gonio kalesi, Argo teleferiği, Acara haçapurisi ve Mtirala Milli Parkı — Batumlu yerel ekipten ipuçları.",
     badge: "Batum gezi rehberi",
     crumb: "Batum'da Yapılacak Şeyler",
@@ -165,7 +165,7 @@ const CONTENT = {
     ctaButton: "Batum'dan günübirlik turlar",
   },
   ar: {
-    metaTitle: "أفضل الأنشطة في باتومي (2026): معالم ونصائح محلية | GeorgiaTrips",
+    metaTitle: "أفضل الأنشطة في باتومي: معالم ونصائح محلية | GeorgiaTrips",
     metaDescription: "ماذا ترى وتفعل في باتومي: الكورنيش والحديقة النباتية وقلعة غونيو وتلفريك أرغو والخاتشابوري الأجاري ومنتزه متيرالا — نصائح من فريق محلي في باتومي.",
     badge: "دليل باتومي السياحي",
     crumb: "ماذا تفعل في باتومي",

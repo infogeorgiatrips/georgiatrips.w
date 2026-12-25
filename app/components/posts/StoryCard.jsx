@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
-import { splitStory, storyDate } from "../../lib/storyText";
+import { splitStory, storyDate, storyLanguage } from "../../lib/storyText";
 
 const icon = (paths) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -183,6 +183,7 @@ export default function StoryCard({ post, place = "", user, loginHref, onOpen, o
   const { heading, body } = splitStory(post);
   const long = body.length > CARD_TEXT_MAX;
   const mine = !!user && post.authorId === user.uid;
+  const written = storyLanguage(post) || undefined; // screen readers pick the voice by it
 
   return (
     <article id={`post-${post.id}`} className={`gt-story${place ? ` gt-story--${place}` : ""}`}>
@@ -192,8 +193,8 @@ export default function StoryCard({ post, place = "", user, loginHref, onOpen, o
         </span>
       )}
       <div className="gt-story-text">
-        {heading && <h3 dir="auto">{heading}</h3>}
-        {body && <p dir="auto" className={heading || long ? "gt-story-excerpt" : "gt-story-short"}>{body}</p>}
+        {heading && <h3 dir="auto" lang={written}>{heading}</h3>}
+        {body && <p dir="auto" lang={written} className={heading || long ? "gt-story-excerpt" : "gt-story-short"}>{body}</p>}
         {long && (
           <button type="button" className="gt-story-more" onClick={() => onOpen(post.id)}>{t("postsPage.readFull")}</button>
         )}

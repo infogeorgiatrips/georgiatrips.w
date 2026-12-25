@@ -1,23 +1,17 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { SESSION_KEY, mayBeSignedIn } from "./authSession";
 import { whenIdle } from "./whenIdle";
 
 const AuthContext = createContext(null);
 
 // Firebase (auth + Firestore) is ~175 KB of compressed JavaScript, and most
-// visitors of the public pages never sign in. It loads at once for someone who
-// was signed in last time and on the account/admin pages; everyone else gets
-// it when the page is idle, so it never delays the first render.
+// visitors of the public pages never sign in. It loads for someone who may
+// have a session and on the account/admin pages; everyone else is simply
+// signed out, and nothing is downloaded to find that out.
 const loadFirebase = () => Promise.all([import("./firebase"), import("firebase/firestore")]);
 const PUBLIC_PAGE = /^\/(ka|en|ru|tr|ar)(\/|$)/;
-
-function needsAuthNow() {
-  try {
-    if (localStorage.getItem("gt_user_logged_in") === "true") return true;
-  } catch (_) {}
-  return !PUBLIC_PAGE.test(window.location.pathname);
-}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = loading, null = logged out, object = logged in
@@ -97,12 +91,22 @@ export function AuthProvider({ children }) {
       console.error("Auth failed to load:", e);
       if (!cancelled) setUser(null);
     });
-    if (needsAuthNow()) run();
-    else cancelIdle = whenIdle(run);
+    // Signing in from another tab writes the session: pick it up here too.
+    const onStorage = (event) => {
+      if (!event.key?.startsWith(SESSION_KEY) || !event.newValue) return;
+      window.removeEventListener("storage", onStorage);
+      run();
+    };
+    if (mayBeSignedIn() || !PUBLIC_PAGE.test(window.location.pathname)) run();
+    else {
+      cancelIdle = whenIdle(() => setUser(null));
+      window.addEventListener("storage", onStorage);
+    }
 
     return () => {
       cancelled = true;
       cancelIdle();
+      window.removeEventListener("storage", onStorage);
       unsubscribe();
     };
   }, []);

@@ -20,7 +20,7 @@ const article = {
   i18n: {
     en: {
       title: "Machakhela Gorge: A Local's Guide to Adjara's Wild Southern Valley",
-      metaTitle: "Machakhela Gorge Guide (2026): Bridges, Waterfalls & Tips | GeorgiaTrips",
+      metaTitle: "Machakhela Gorge Guide: Bridges, Waterfalls & Tips | GeorgiaTrips",
       description: "How to visit Machakhela Gorge from Batumi: the suspension bridge, Karimala waterfall, medieval arched bridges, the Machakhela rifle story and when to go.",
       excerpt: "A forested valley on the Turkish border, under an hour from Batumi: a swaying suspension bridge, three-step waterfalls, medieval stone bridges and the story of the famous Machakhela rifle.",
       captions: [
@@ -114,7 +114,7 @@ const article = {
     },
     ka: {
       title: "მაჭახელას ხეობა: ადგილობრივის გზამკვლევი აჭარის ველურ სამხრეთში",
-      metaTitle: "მაჭახელას ხეობა (2026): ხიდები, ჩანჩქერები და რჩევები | GeorgiaTrips",
+      metaTitle: "მაჭახელას ხეობა: ხიდები, ჩანჩქერები და რჩევები | GeorgiaTrips",
       description: "როგორ ვესტუმროთ მაჭახელას ხეობას ბათუმიდან: ჩამოკიდებული ხიდი, კირამალას ჩანჩქერი, თაღოვანი ხიდები, მაჭახლური თოფის ისტორია და საუკეთესო სეზონი.",
       excerpt: "ტყიანი ხეობა თურქეთის საზღვართან, ბათუმიდან საათზე ნაკლებ გზაზე: ჩამოკიდებული ხიდი, საფეხურებიანი ჩანჩქერები, შუა საუკუნეების ქვის ხიდები და ცნობილი მაჭახლური თოფის ისტორია.",
       captions: [
@@ -208,7 +208,7 @@ const article = {
     },
     ru: {
       title: "Ущелье Мачахела: гид местного жителя по дикому югу Аджарии",
-      metaTitle: "Ущелье Мачахела (2026): мосты, водопады и советы | GeorgiaTrips",
+      metaTitle: "Ущелье Мачахела: мосты, водопады и советы | GeorgiaTrips",
       description: "Как поехать в ущелье Мачахела из Батуми: подвесной мост, водопад Кирамала, средневековые арочные мосты, история мачахельского ружья и лучший сезон.",
       excerpt: "Лесное ущелье на границе с Турцией меньше чем в часе от Батуми: качающийся подвесной мост, каскадные водопады, средневековые каменные мосты и история знаменитого мачахельского ружья.",
       captions: [
@@ -302,7 +302,7 @@ const article = {
     },
     tr: {
       title: "Maçahel (Machakhela) Vadisi: Acara'nın Vahşi Güneyine Yerel Rehber",
-      metaTitle: "Maçahel Vadisi Rehberi (2026): Köprüler, Şelaleler ve İpuçları | GeorgiaTrips",
+      metaTitle: "Maçahel Vadisi Rehberi: Köprüler, Şelaleler ve İpuçları | GeorgiaTrips",
       description: "Batum'dan Maçahel vadisine nasıl gidilir: asma köprü, Kiramala şelalesi, Orta Çağ kemer köprüleri, ünlü Maçahel tüfeğinin hikâyesi ve en iyi mevsim.",
       excerpt: "Türkiye sınırında, Batum'dan bir saatten kısa mesafede ormanlık bir vadi: sallanan asma köprü, basamaklı şelaleler, Orta Çağ taş köprüleri ve ünlü Maçahel tüfeğinin hikâyesi.",
       captions: [
@@ -396,7 +396,7 @@ const article = {
     },
     ar: {
       title: "وادي ماتشاخيلا: دليل محلي إلى جنوب أجاريا البري",
-      metaTitle: "دليل وادي ماتشاخيلا (2026): الجسور والشلالات ونصائح | GeorgiaTrips",
+      metaTitle: "دليل وادي ماتشاخيلا: الجسور والشلالات ونصائح | GeorgiaTrips",
       description: "كيف تزور وادي ماتشاخيلا من باتومي: الجسر المعلّق، شلال كيرامالا، الجسور الحجرية المقوّسة من العصور الوسطى، قصة بندقية ماتشاخيلا وأفضل موسم.",
       excerpt: "وادٍ تكسوه الغابات على الحدود التركية، على بعد أقل من ساعة من باتومي: جسر معلّق يتمايل، شلالات متدرجة، جسور حجرية من العصور الوسطى وقصة بندقية ماتشاخيلا الشهيرة.",
       captions: [

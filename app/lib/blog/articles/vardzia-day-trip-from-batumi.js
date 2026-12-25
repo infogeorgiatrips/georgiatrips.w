@@ -15,7 +15,7 @@ const article = {
   i18n: {
     en: {
       title: "Vardzia from Batumi: The Cave City over the Goderdzi Pass",
-      metaTitle: "Vardzia Day Trip from Batumi (2026): Route, Rabati & Khertvisi | GeorgiaTrips",
+      metaTitle: "Vardzia Day Trip from Batumi: Route, Rabati & Khertvisi | GeorgiaTrips",
       description: "How to see Vardzia from Batumi: the route over the Goderdzi Pass, Rabati castle in Akhaltsikhe, Khertvisi fortress and the 12th-century cave monastery of Queen Tamar.",
       excerpt: "A city carved into a cliff in the 12th century, two great fortresses and a mountain pass above 2,000 metres — the trip from Batumi to Vardzia is long, but it is one of the most memorable days you can have in Georgia.",
       captions: [
@@ -85,7 +85,7 @@ const article = {
     },
     ka: {
       title: "ვარძია ბათუმიდან: კლდის ქალაქი გოდერძის უღელტეხილის გავლით",
-      metaTitle: "ვარძია ბათუმიდან ერთ დღეში (2026): მარშრუტი, რაბათი და ხერთვისი | GeorgiaTrips",
+      metaTitle: "ვარძია ბათუმიდან ერთ დღეში: მარშრუტი, რაბათი და ხერთვისი | GeorgiaTrips",
       description: "როგორ ვნახოთ ვარძია ბათუმიდან: მარშრუტი გოდერძის უღელტეხილით, ახალციხის რაბათი, ხერთვისის ციხე და თამარ მეფის XII საუკუნის კლდის მონასტერი.",
       excerpt: "XII საუკუნეში კლდეში ნაკვეთი ქალაქი, ორი დიდი ციხე და 2000 მეტრზე მაღალი უღელტეხილი — ბათუმიდან ვარძიამდე გზა გრძელია, მაგრამ საქართველოში ერთ-ერთი ყველაზე დაუვიწყარი დღეა.",
       captions: [
@@ -155,7 +155,7 @@ const article = {
     },
     ru: {
       title: "Вардзия из Батуми: пещерный город через перевал Годердзи",
-      metaTitle: "Вардзия из Батуми за один день (2026): маршрут, Рабат и Хертвиси | GeorgiaTrips",
+      metaTitle: "Вардзия из Батуми за один день: маршрут, Рабат и Хертвиси | GeorgiaTrips",
       description: "Как увидеть Вардзию из Батуми: маршрут через перевал Годердзи, крепость Рабат в Ахалцихе, крепость Хертвиси и пещерный монастырь царицы Тамары XII века.",
       excerpt: "Город, высеченный в скале в XII веке, две великие крепости и перевал выше 2000 метров — дорога из Батуми в Вардзию длинная, но это один из самых запоминающихся дней в Грузии.",
       captions: [
@@ -225,7 +225,7 @@ const article = {
     },
     tr: {
       title: "Batum'dan Vardzia: Goderdzi Geçidi Üzerinden Mağara Şehri",
-      metaTitle: "Batum'dan Günübirlik Vardzia (2026): Rota, Rabat ve Hertvisi | GeorgiaTrips",
+      metaTitle: "Batum'dan Günübirlik Vardzia: Rota, Rabat ve Hertvisi | GeorgiaTrips",
       description: "Batum'dan Vardzia nasıl görülür: Goderdzi Geçidi üzerinden rota, Ahıska'daki Rabat kalesi, Hertvisi kalesi ve Kraliçe Tamar'ın 12. yüzyıl mağara manastırı.",
       excerpt: "12. yüzyılda kayaya oyulmuş bir şehir, iki büyük kale ve 2.000 metreyi aşan bir dağ geçidi — Batum'dan Vardzia'ya yol uzun ama Gürcistan'da yaşayabileceğiniz en unutulmaz günlerden biri.",
       captions: [
@@ -295,7 +295,7 @@ const article = {
     },
     ar: {
       title: "فاردزيا من باتومي: مدينة الكهوف عبر ممر غوديردزي",
-      metaTitle: "رحلة يومية إلى فاردزيا من باتومي (2026): المسار ورباط وخيرتفيسي | GeorgiaTrips",
+      metaTitle: "رحلة يومية إلى فاردزيا من باتومي: المسار ورباط وخيرتفيسي | GeorgiaTrips",
       description: "كيف ترى فاردزيا من باتومي: المسار عبر ممر غوديردزي، قلعة رباط في أخالتسيخي، قلعة خيرتفيسي ودير الملكة تمار المنحوت في الصخر من القرن الثاني عشر.",
       excerpt: "مدينة نُحتت في الصخر في القرن الثاني عشر، وقلعتان عظيمتان، وممر جبلي فوق 2000 متر — الطريق من باتومي إلى فاردزيا طويل، لكنه من أكثر الأيام التي لا تُنسى في جورجيا.",
       captions: [

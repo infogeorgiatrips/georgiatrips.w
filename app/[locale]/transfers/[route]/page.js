@@ -4,12 +4,17 @@ import LandingShell from "../../../components/site/LandingShell";
 import { HeroStage } from "../../../components/PageHero";
 import { headerPhoto } from "../../../lib/seasonPhotos";
 import RouteLinks from "../../../components/transfers/RouteLinks";
+import RoutePlaces from "../../../components/transfers/RoutePlaces";
+import { articlePath, getArticle, localizeArticle } from "../../../lib/blog";
+import { getContentSlug } from "../../../lib/slugs";
+import { asLocalizedText } from "../../../lib/toursShared";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata, getLocalizedHref } from "../../../lib/siteConfig";
 import { whatsappHref } from "../../../lib/shared";
 import { landingUi } from "../../../lib/landingUi";
 import { VEHICLES } from "../../../lib/vehicles";
 import { QUOTE_VEHICLE_KEYS as TRANSFER_VEHICLE_KEYS } from "../../../lib/transfers/transferQuote";
-import { loadTransferPrices } from "../../../lib/server/cachedData";
+import { getCachedPlacesForRelated, loadTransferPrices } from "../../../lib/server/cachedData";
+import { isAirport, routeTrip, tripCopy, tripFaqs } from "../../../lib/transfers/routeDetails";
 import {
   DESTINATION_NOTES,
   ROUTE_PAGES,
@@ -30,6 +35,12 @@ export function generateStaticParams() {
   return ROUTE_PAGES.map((route) => ({ route: route.slug }));
 }
 
+// The related-items copy of the places: editing one place does not rebuild
+// these pages. Without places the page still shows everything else.
+async function loadTrip(route) {
+  return routeTrip(route, await getCachedPlacesForRelated().catch(() => []), getContentSlug);
+}
+
 export async function generateMetadata({ params }) {
   const { locale, route: slug } = await params;
   const lang = getRequestLocale(locale);
@@ -40,13 +51,15 @@ export async function generateMetadata({ params }) {
   const copy = routeCopy(lang);
   const a = locationName(route.from, lang);
   const b = locationName(route.to, lang);
+  const trip = await loadTrip(route);
+  const photo = [...trip.there, ...trip.along].find((place) => place.img)?.img;
 
   return buildLocalizedMetadata({
     path: routePagePath(route),
     lang,
     title: copy.metaTitle(a, b, quote),
     description: copy.metaDescription(a, b, quote),
-    image: "/2car.webp",
+    image: photo || "/2car.webp",
   });
 }
 
@@ -64,8 +77,15 @@ export default async function TransferRoutePage({ params }) {
   const ui = landingUi(lang);
   const a = locationName(route.from, lang);
   const b = locationName(route.to, lang);
-  const faqs = copy.faqs(a, b, quote);
-  const note = DESTINATION_NOTES[route.to]?.[lang] || DESTINATION_NOTES[route.to]?.en;
+  const trip = await loadTrip(route);
+  const details = tripCopy(lang);
+  const placeNames = trip.along.map((place) => asLocalizedText(place.title, lang)).join(lang === "ar" ? "، " : ", ");
+  const faqs = [...copy.faqs(a, b, quote), ...tripFaqs(details, a, quote, trip, placeNames)];
+  // The destination, and the airport the passenger arrives at.
+  const notes = [route.to, ...(isAirport(route.from) ? [route.from] : [])]
+    .map((id) => ({ id, name: locationName(id, lang), text: DESTINATION_NOTES[id]?.[lang] || DESTINATION_NOTES[id]?.en }))
+    .filter((note) => note.text);
+  const guide = trip.guide && localizeArticle(getArticle(trip.guide), lang);
   const reverse = findReverseRoutePage(route);
   const related = ROUTE_PAGES.filter((r) => r.from === route.from && r.slug !== route.slug);
   const bookHref = getLocalizedHref(calculatorHref(route.from, route.to), lang);
@@ -173,7 +193,7 @@ export default async function TransferRoutePage({ params }) {
             <thead>
               <tr>
                 {copy.headers.map((th) => (
-                  <th key={th}>{th}</th>
+                  <th key={th} scope="col">{th}</th>
                 ))}
               </tr>
             </thead>
@@ -200,22 +220,31 @@ export default async function TransferRoutePage({ params }) {
           <h2 className="landing-section-title">{copy.includedTitle}</h2>
         </div>
         <ul className="landing-steps">
-          {copy.included.map((line) => (
+          {details.included(trip).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       </section>
 
-      {note ? (
-        <section className="landing-section">
+      <RoutePlaces places={trip.along} title={details.alongTitle} text={details.alongDesc} open={details.open} lang={lang} />
+
+      {notes.map((note) => (
+        <section key={note.id} className="landing-section">
           <div className="landing-section-header">
-            <h2 className="landing-section-title">{copy.aboutTitle(b)}</h2>
+            <h2 className="landing-section-title">{copy.aboutTitle(note.name)}</h2>
           </div>
           <div className="landing-prose">
-            <p>{note}</p>
+            <p>{note.text}</p>
+            {guide && note.id === route.to ? (
+              <p className="landing-note">
+                {details.guide} <Link href={getLocalizedHref(articlePath(guide.slug), lang)} prefetch={false}>{guide.title}</Link>
+              </p>
+            ) : null}
           </div>
         </section>
-      ) : null}
+      ))}
+
+      <RoutePlaces places={trip.there} title={details.thereTitle(b)} open={details.open} lang={lang} />
 
       <section className="landing-section">
         <div className="landing-section-header">

@@ -4,7 +4,8 @@
 // callers: a bot reading a whole collection in a loop would otherwise use up
 // Firestore's free daily reads in minutes. Without Admin credentials (local
 // development) the public SDK is used, which works only while the rules allow it;
-// `next dev` shows sample content instead (devSamples.js).
+// `next dev` shows sample content instead (devSamples.js), and so does
+// `npm run build:sample`, which checks a production build without credentials.
 //
 // Every function throws when the read fails, so callers never cache an empty
 // list in place of the real one.
@@ -34,9 +35,14 @@ async function bounded(what, run) {
   }
 }
 
-// Sample documents of a collection in `next dev` without credentials, else null.
+// Vercel sets VERCEL on every build, so sample content can never be deployed.
+const SAMPLES_ALLOWED =
+  process.env.NODE_ENV === "development" || (process.env.SAMPLE_CONTENT === "1" && !process.env.VERCEL);
+
+// Sample documents of a collection where they are allowed and there are no
+// credentials, else null.
 async function devSamples(name) {
-  if (process.env.NODE_ENV === "development" && !getAdminDb()) {
+  if (SAMPLES_ALLOWED && !getAdminDb()) {
     const { SAMPLES } = await import("./devSamples");
     return SAMPLES[name] || [];
   }
