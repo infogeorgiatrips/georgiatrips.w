@@ -5,6 +5,8 @@
 // not have (pickup time, driver) are left as [brackets] for the operator to
 // fill in before sending, so nothing is promised by default.
 
+import { formatMoney } from "./bookingModel";
+
 // Google's "write a review" link for the business profile. GOOGLE_PLACE_ID
 // is exposed to the admin bundle by next.config.mjs; without it the review
 // message asks for feedback by reply instead.
@@ -37,7 +39,7 @@ const TEMPLATES = {
     hello: (b) => `გამარჯობა${b.name ? `, ${b.name}` : ""}! გწერთ GeorgiaTrips-იდან თქვენი ჯავშნის (${b.id}) შესახებ.`,
     confirm: (b) =>
       `გამარჯობა${b.name ? `, ${b.name}` : ""}! თქვენი ჯავშანი დადასტურებულია ✅\n\n` +
-      `ჯავშნის №: ${b.id}\nტური: ${b.tour}\nთარიღი: ${b.date}\nმგზავრები: ${b.people}\nჯამი: ₾${b.total} — გადახდა ტურის დღეს\n\n` +
+      `ჯავშნის №: ${b.id}\nტური: ${b.tour}\nთარიღი: ${b.date}\nმგზავრები: ${b.people}${b.prepaid ? "" : `\nჯამი: ${b.total} — გადახდა ტურის დღეს`}\n\n` +
       `აყვანის დრო და ადგილი: [შეავსეთ]\n\nკითხვები? უბრალოდ მოგვწერეთ აქ.`,
     reminder: (b) =>
       `გამარჯობა${b.name ? `, ${b.name}` : ""}! შეგახსენებთ: ხვალ (${b.date}) გელოდებათ ტური „${b.tour}“.\n\n` +
@@ -50,7 +52,7 @@ const TEMPLATES = {
     hello: (b) => `Hello${b.name ? ` ${b.name}` : ""}! This is GeorgiaTrips about your booking ${b.id}.`,
     confirm: (b) =>
       `Hello${b.name ? ` ${b.name}` : ""}! Your booking is confirmed ✅\n\n` +
-      `Booking no.: ${b.id}\nTour: ${b.tour}\nDate: ${b.date}\nTravellers: ${b.people}\nTotal: ₾${b.total} — paid on the day of the tour\n\n` +
+      `Booking no.: ${b.id}\nTour: ${b.tour}\nDate: ${b.date}\nTravellers: ${b.people}${b.prepaid ? "" : `\nTotal: ${b.total} — paid on the day of the tour`}\n\n` +
       `Pickup time and place: [fill in]\n\nAny questions? Just reply here.`,
     reminder: (b) =>
       `Hello${b.name ? ` ${b.name}` : ""}! A reminder: your tour “${b.tour}” is tomorrow (${b.date}).\n\n` +
@@ -63,7 +65,7 @@ const TEMPLATES = {
     hello: (b) => `Здравствуйте${b.name ? `, ${b.name}` : ""}! Пишем из GeorgiaTrips по вашему бронированию ${b.id}.`,
     confirm: (b) =>
       `Здравствуйте${b.name ? `, ${b.name}` : ""}! Ваше бронирование подтверждено ✅\n\n` +
-      `Номер брони: ${b.id}\nТур: ${b.tour}\nДата: ${b.date}\nТуристов: ${b.people}\nИтого: ₾${b.total} — оплата в день тура\n\n` +
+      `Номер брони: ${b.id}\nТур: ${b.tour}\nДата: ${b.date}\nТуристов: ${b.people}${b.prepaid ? "" : `\nИтого: ${b.total} — оплата в день тура`}\n\n` +
       `Время и место встречи: [заполнить]\n\nЕсть вопросы? Просто ответьте на это сообщение.`,
     reminder: (b) =>
       `Здравствуйте${b.name ? `, ${b.name}` : ""}! Напоминаем: ваш тур «${b.tour}» уже завтра (${b.date}).\n\n` +
@@ -76,7 +78,7 @@ const TEMPLATES = {
     hello: (b) => `Merhaba${b.name ? ` ${b.name}` : ""}! GeorgiaTrips'ten ${b.id} numaralı rezervasyonunuz hakkında yazıyoruz.`,
     confirm: (b) =>
       `Merhaba${b.name ? ` ${b.name}` : ""}! Rezervasyonunuz onaylandı ✅\n\n` +
-      `Rezervasyon no: ${b.id}\nTur: ${b.tour}\nTarih: ${b.date}\nKişi: ${b.people}\nToplam: ₾${b.total} — ödeme tur günü\n\n` +
+      `Rezervasyon no: ${b.id}\nTur: ${b.tour}\nTarih: ${b.date}\nKişi: ${b.people}${b.prepaid ? "" : `\nToplam: ${b.total} — ödeme tur günü`}\n\n` +
       `Alış saati ve yeri: [doldurun]\n\nSorunuz varsa buradan yazmanız yeterli.`,
     reminder: (b) =>
       `Merhaba${b.name ? ` ${b.name}` : ""}! Hatırlatma: “${b.tour}” turunuz yarın (${b.date}).\n\n` +
@@ -89,7 +91,7 @@ const TEMPLATES = {
     hello: (b) => `مرحباً${b.name ? ` ${b.name}` : ""}! نتواصل معك من GeorgiaTrips بخصوص حجزك ${b.id}.`,
     confirm: (b) =>
       `مرحباً${b.name ? ` ${b.name}` : ""}! تم تأكيد حجزك ✅\n\n` +
-      `رقم الحجز: ${b.id}\nالجولة: ${b.tour}\nالتاريخ: ${b.date}\nعدد المسافرين: ${b.people}\nالإجمالي: ₾${b.total} — الدفع يوم الجولة\n\n` +
+      `رقم الحجز: ${b.id}\nالجولة: ${b.tour}\nالتاريخ: ${b.date}\nعدد المسافرين: ${b.people}${b.prepaid ? "" : `\nالإجمالي: ${b.total} — الدفع يوم الجولة`}\n\n` +
       `وقت ومكان الاستقبال: [يُكمل]\n\nلأي سؤال، راسلنا هنا.`,
     reminder: (b) =>
       `مرحباً${b.name ? ` ${b.name}` : ""}! تذكير: جولتك «${b.tour}» غداً (${b.date}).\n\n` +
@@ -111,7 +113,9 @@ export function customerMessage(kind, booking) {
     tour: booking?.tourTitle || "",
     date,
     people: booking?.trip?.totalPeople || 1,
-    total: booking?.pricing?.totalPrice ?? booking?.price ?? "",
+    total: formatMoney(booking?.pricing?.totalPrice ?? booking?.price, booking?.pricing?.currency),
+    // Paid on GetYourGuide and the like: nothing to pay on the day.
+    prepaid: booking?.pricing?.prepaid === true || !(booking?.pricing?.totalPrice ?? booking?.price),
   };
   return TEMPLATES[lang][kind](data, GOOGLE_REVIEW_URL);
 }

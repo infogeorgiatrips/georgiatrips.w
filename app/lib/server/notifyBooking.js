@@ -9,6 +9,8 @@
 //   TELEGRAM_CHAT_ID    chat/group that receives the alerts
 // A failure never fails the booking itself.
 
+import { bookingMoney, formatMoney } from "../bookingModel";
+
 const TIMEOUT_MS = 4000;
 
 function line(label, value) {
@@ -18,9 +20,11 @@ function line(label, value) {
 function formatMessage(booking) {
   const { customer = {}, trip = {}, pricing = {}, notes = {} } = booking;
   const phoneDigits = String(customer.phone || "").replace(/\D/g, "");
+  const currency = pricing.currency || "GEL";
   const price = pricing.discountAmount
-    ? `${pricing.totalPrice} GEL (${pricing.baseTotalPrice} − ${pricing.discountAmount}, ${pricing.couponCode})`
-    : `${pricing.totalPrice} GEL`;
+    ? `${pricing.totalPrice} ${currency} (${pricing.baseTotalPrice} − ${pricing.discountAmount}, ${pricing.couponCode})`
+    : `${pricing.totalPrice} ${currency}`;
+  const money = bookingMoney(booking);
 
   return (
     `🆕 New booking ${booking.bookingId}\n\n` +
@@ -32,6 +36,10 @@ function formatMessage(booking) {
     line("Distance", trip.distanceKm ? `~${trip.distanceKm} km` : "") +
     line("People", trip.totalPeople) +
     line("Price", price) +
+    (money.commissionAmount
+      ? line(`Commission ${money.commissionPercent}%`, `−${formatMoney(money.commissionAmount, currency)}`) +
+        line("We keep", formatMoney(money.netAmount, currency))
+      : "") +
     (pricing.clientPriced ? "⚠️ Price sent by the browser — check it\n" : "") +
     (pricing.priceCheck?.status === "mismatch"
       ? `⚠️ Server price: ${pricing.priceCheck.serverPrice ?? "?"} GEL (${(pricing.priceCheck.reasons || []).join(", ")})\n`

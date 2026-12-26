@@ -121,6 +121,34 @@ export async function prepareImageForUpload(file) {
   });
 }
 
+// A photo for a WhatsApp chat: always a JPEG (WhatsApp refuses WebP and HEIC),
+// small enough for one request to our own API.
+const CHAT_EDGE = 2048;
+
+export async function preparePhotoForChat(file) {
+  let image;
+  try {
+    image = await decodeImage(file);
+  } catch {
+    throw new Error(`${file.name || "ფოტო"}: ბრაუზერმა ფორმატი ვერ წაიკითხა. სცადეთ JPG ან PNG.`);
+  }
+  const scale = Math.min(1, CHAT_EDGE / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close?.();
+  for (const quality of QUALITY_STEPS) {
+    const blob = await canvasToBlob(canvas, "image/jpeg", quality);
+    if (blob && blob.size <= TARGET_BYTES) return new File([blob], renameTo(file.name, "jpg"), { type: "image/jpeg" });
+  }
+  throw new Error(`${file.name || "ფოტო"}: ფოტოს დამუშავება ვერ მოხერხდა`);
+}
+
 async function postOnce(file) {
   const fd = new FormData();
   fd.append("file", file);

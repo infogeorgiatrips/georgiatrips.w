@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../../../components/Navbar";
 import Footer from "../../../components/Footer";
-import { STATUS_CONFIG, getStatusLabel } from "../../../lib/bookingModel";
+import { STATUS_CONFIG, formatMoney, getStatusLabel } from "../../../lib/bookingModel";
 import { WA_LINK, PHONE_DISPLAY, PHONE_TEL } from "../../../lib/shared";
 import { useLanguage } from "../../../lib/i18n/LanguageContext";
 import { getLocalizedHref } from "../../../lib/siteConfig";
@@ -19,11 +19,11 @@ import "../../booking.css";
 // Everything shown comes from the saved booking or from the site's own terms.
 
 const WA_TEMPLATES = {
-  en: (b) => `Hello! I booked on your website and would like to confirm it.\n\nBooking no.: ${b.id}\nTour: ${b.tour}\nDate: ${b.date}\nTravellers: ${b.people}\nTotal: ₾${b.total}`,
-  ru: (b) => `Здравствуйте! Я оформил(а) бронирование на сайте и хочу его подтвердить.\n\nНомер брони: ${b.id}\nТур: ${b.tour}\nДата: ${b.date}\nТуристов: ${b.people}\nИтого: ₾${b.total}`,
-  tr: (b) => `Merhaba! Web sitenizden rezervasyon yaptım ve onaylamak istiyorum.\n\nRezervasyon no: ${b.id}\nTur: ${b.tour}\nTarih: ${b.date}\nKişi: ${b.people}\nToplam: ₾${b.total}`,
-  ar: (b) => `مرحباً! قمت بالحجز عبر موقعكم وأود تأكيده.\n\nرقم الحجز: ${b.id}\nالجولة: ${b.tour}\nالتاريخ: ${b.date}\nعدد المسافرين: ${b.people}\nالإجمالي: ₾${b.total}`,
-  ka: (b) => `გამარჯობა! საიტზე გავაფორმე ჯავშანი და მინდა დადასტურება.\n\nჯავშნის №: ${b.id}\nტური: ${b.tour}\nთარიღი: ${b.date}\nმგზავრები: ${b.people}\nჯამი: ₾${b.total}`,
+  en: (b) => `Hello! I booked on your website and would like to confirm it.\n\nBooking no.: ${b.id}\nTour: ${b.tour}\nDate: ${b.date}\nTravellers: ${b.people}\nTotal: ${b.total}`,
+  ru: (b) => `Здравствуйте! Я оформил(а) бронирование на сайте и хочу его подтвердить.\n\nНомер брони: ${b.id}\nТур: ${b.tour}\nДата: ${b.date}\nТуристов: ${b.people}\nИтого: ${b.total}`,
+  tr: (b) => `Merhaba! Web sitenizden rezervasyon yaptım ve onaylamak istiyorum.\n\nRezervasyon no: ${b.id}\nTur: ${b.tour}\nTarih: ${b.date}\nKişi: ${b.people}\nToplam: ${b.total}`,
+  ar: (b) => `مرحباً! قمت بالحجز عبر موقعكم وأود تأكيده.\n\nرقم الحجز: ${b.id}\nالجولة: ${b.tour}\nالتاريخ: ${b.date}\nعدد المسافرين: ${b.people}\nالإجمالي: ${b.total}`,
+  ka: (b) => `გამარჯობა! საიტზე გავაფორმე ჯავშანი და მინდა დადასტურება.\n\nჯავშნის №: ${b.id}\nტური: ${b.tour}\nთარიღი: ${b.date}\nმგზავრები: ${b.people}\nჯამი: ${b.total}`,
 };
 
 export default function BookingSuccessPage() {
@@ -97,7 +97,7 @@ export default function BookingSuccessPage() {
         tour: booking.tourTitle,
         date: dateText,
         people: booking.totalPeople,
-        total: booking.totalPrice,
+        total: formatMoney(booking.totalPrice, booking.currency),
       })
     : "";
 
@@ -169,7 +169,7 @@ export default function BookingSuccessPage() {
               ))}
               <div className="gt-bk-row gt-bk-row--total">
                 <dt>{t("bookingSuccess.totalLabel")}</dt>
-                <dd>₾{booking.totalPrice}</dd>
+                <dd>{formatMoney(booking.totalPrice, booking.currency)}</dd>
               </div>
             </dl>
 

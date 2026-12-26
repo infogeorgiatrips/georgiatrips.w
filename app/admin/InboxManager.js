@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../lib/apiClient";
+import { preparePhotoForChat } from "../lib/imageUpload";
 import { REPLY_WINDOW_MS, WA_CONNECT_STATE } from "../lib/whatsappConfig";
 import { listAllBookingsAdmin } from "../lib/bookingsFirestore";
 import { STATUS_CONFIG } from "../lib/bookingModel";
@@ -73,6 +74,25 @@ const formatTime = (ms) =>
     ? new Date(ms).toLocaleString("ka-GE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
     : "";
 
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const MAX_PHOTOS = 10;
+
+// The emoji of a stored reaction ("👍 რეაქცია"); "" when it was taken back.
+const reactionEmoji = (m) => (m.text.startsWith("რეაქცია") ? "" : m.text.replace(/ რეაქცია$/, ""));
+
+// Reactions belong on the message they are about. One whose message is not
+// loaded (too old) stays in the thread as a line of its own.
+function withReactions(messages) {
+  const ids = new Set(messages.map((m) => m.id));
+  const reactions = {};
+  const thread = messages.filter((m) => {
+    if (m.type !== "reaction" || !ids.has(m.replyTo)) return true;
+    (reactions[m.replyTo] ||= {})[m.direction] = reactionEmoji(m);
+    return false;
+  });
+  return { thread, reactions };
+}
+
 const tourName = (title) => (title && typeof title === "object" ? title.ka || title.en || "" : title || "");
 
 function ChannelBadge({ channel }) {
@@ -106,6 +126,28 @@ export default function InboxManager() {
     if (new URLSearchParams(window.location.search).get("state") === WA_CONNECT_STATE) setSettingsOpen(true);
   }, []);
 
+  // WhatsApp: the message being answered, photos waiting to be sent
+  // ({ file, url }), and the message whose emoji row is open.
+  const [replyTo, setReplyTo] = useState(null);
+  const [photos, setPhotos] = useState([]);
+  const [emojiFor, setEmojiFor] = useState("");
+  const fileInput = useRef(null);
+  const replyBox = useRef(null);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  const clearPhotos = () => {
+    photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
+    setPhotos([]);
+  };
+  // They belong to one chat: opening another drops them.
+  useEffect(() => {
+    setReplyTo(null);
+    setEmojiFor("");
+    return clearPhotos;
+  }, [selected?.channel, selected?.id]);
+
+  const { thread, reactions } = useMemo(() => withReactions(messages), [messages]);
+
   const showMsg = (type, text) => {
     setMessage({ type, text });
     setTimeout(() => setMessage(null), 8000);
@@ -128,6 +170,10 @@ export default function InboxManager() {
   const onThreadScroll = (e) => {
     const box = e.currentTarget;
     atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  };
+  // A photo gets its height only once it has loaded: stay at the bottom then too.
+  const onMediaLoad = (e) => {
+    if (atBottom.current) e.currentTarget.scrollTop = e.currentTarget.scrollHeight;
   };
   useEffect(() => {
     const box = threadEnd.current?.parentElement;
@@ -232,27 +278,85 @@ export default function InboxManager() {
 
   // A suggested reply is shown until anything newer is written in the chat.
   // The assistant pauses for 3 hours after the team writes in a chat (inboxAi.js).
-  const lastTeamAt = Math.max(0, ...messages.filter((m) => m.direction === "out" && m.source !== "ai").map((m) => m.timestamp));
+  const lastTeamAt = Math.max(0, ...messages.filter((m) => m.direction === "out" && m.source !== "ai" && m.type !== "reaction").map((m) => m.timestamp));
   const aiPausedUntil = lastTeamAt + AI_PAUSE_MS > Date.now() ? lastTeamAt + AI_PAUSE_MS : 0;
 
   const aiDraft = current?.aiDraft && current.aiDraftAt >= current.lastMessageAt ? current.aiDraft : "";
+
+  const addPhotos = (files) => {
+    const images = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+    if (!images.length) return;
+    const room = MAX_PHOTOS - photos.length;
+    if (images.length > room) showMsg("error", `ერთად მაქსიმუმ ${MAX_PHOTOS} ფოტო იგზავნება.`);
+    setPhotos((prev) => [...prev, ...images.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  };
+  const removePhoto = (photo) => {
+    URL.revokeObjectURL(photo.url);
+    setPhotos((prev) => prev.filter((p) => p !== photo));
+  };
+
+  // One by one, the text as the first photo's caption. A photo leaves the list
+  // once it is sent, so after an error only the rest are sent again.
+  const sendPhotos = async (caption) => {
+    for (const [i, photo] of photos.entries()) {
+      const form = new FormData();
+      form.set("to", current.id);
+      form.set("file", await preparePhotoForChat(photo.file));
+      if (i === 0 && caption) form.set("caption", caption);
+      if (i === 0 && replyTo) form.set("replyTo", replyTo.id);
+      const res = await adminFetch(info.sendUrl, { method: "POST", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "ფოტო ვერ გაიგზავნა.");
+      if (i === 0) {
+        setDraft("");
+        setReplyTo(null);
+      }
+      removePhoto(photo);
+    }
+  };
+
+  const react = async (m, emoji) => {
+    setEmojiFor("");
+    try {
+      const res = await adminFetch(info.sendUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "react", to: current.id, messageId: m.id, emoji: reactions[m.id]?.out === emoji ? "" : emoji }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "რეაქცია ვერ გაიგზავნა.");
+      await refresh();
+    } catch (err) {
+      showMsg("error", err.message);
+    }
+  };
 
   // `fromAiDraft`: the AI's draft sent as it is (stays marked "AI", so it
   // does not pause the assistant in this chat).
   const handleSend = async (e, override, { fromAiDraft = false } = {}) => {
     e.preventDefault();
     const text = (override ?? draft).trim();
-    if (!text || !current) return;
+    const withPhotos = override === undefined && photos.length > 0;
+    if (sending || (!text && !withPhotos) || !current) return;
     setSending(true);
+    atBottom.current = true; // what was just sent must be visible
     try {
+      if (withPhotos) {
+        await sendPhotos(text);
+        await refresh();
+        return;
+      }
       const res = await adminFetch(info.sendUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send", channel: current.channel, to: current.id, text, fromAiDraft }),
+        body: JSON.stringify({ action: "send", channel: current.channel, to: current.id, text, fromAiDraft, ...(override === undefined && replyTo ? { replyTo: replyTo.id } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      if (override === undefined) setDraft("");
+      if (override === undefined) {
+        setDraft("");
+        setReplyTo(null);
+      }
       await refresh();
     } catch (err) {
       showMsg("error", err.message);
@@ -260,6 +364,14 @@ export default function InboxManager() {
       setSending(false);
     }
   };
+
+  const canAct = whatsappOpen && canReply;
+  const quoteOf = (m) => (
+    <span className="wa-quote">
+      <strong>{m.direction === "out" ? "ჩვენ" : displayName(current)}</strong>
+      {m.text.length > 160 ? `${m.text.slice(0, 160)}…` : m.text}
+    </span>
+  );
 
   const matchedBookings = whatsappOpen ? bookingsByPhone?.[phoneKey(current.id)] || [] : [];
 
@@ -400,20 +512,69 @@ export default function InboxManager() {
                 </div>
               )}
 
-              <ol className="wa-messages" onScroll={onThreadScroll} onMouseUp={readSelection} onTouchEnd={readSelection} onKeyUp={readSelection}>
-                {messages.map((m) => {
+              <ol className="wa-messages" onScroll={onThreadScroll} onLoadCapture={onMediaLoad} onMouseUp={readSelection} onTouchEnd={readSelection} onKeyUp={readSelection}>
+                {thread.map((m) => {
                   const caption = messageCaption(m, Boolean(m.mediaUrl || m.mediaId));
+                  const reaction = reactions[m.id];
+                  const emojis = [reaction?.in, reaction?.out].filter(Boolean).join(" ");
+                  const quoted = m.replyTo && m.type !== "reaction" ? messages.find((x) => x.id === m.replyTo) : null;
                   return (
-                    <li key={m.id} className={`wa-msg is-${m.direction}`}>
+                    <li key={m.id} className={`wa-msg is-${m.direction}${emojis ? " has-reaction" : ""}`}>
+                      {quoted && quoteOf(quoted)}
                       <MessageMedia message={m} />
                       {caption && <span className="wa-msg-text">{caption}</span>}
-                      <small>
-                        {info.sources[m.source] && `${info.sources[m.source]} · `}
-                        {formatTime(m.timestamp)}
-                        {m.direction === "out" && STATUS_TICKS[m.status] && current.channel === "whatsapp" && (
-                          <span className={m.status === "read" ? "wa-read" : ""}> {STATUS_TICKS[m.status]}</span>
+                      <span className="wa-msg-foot">
+                        {canAct && m.type !== "reaction" && (
+                          <>
+                            <button
+                              type="button"
+                              className="wa-act"
+                              title="პასუხი ამ შეტყობინებაზე"
+                              aria-label="პასუხი ამ შეტყობინებაზე"
+                              onClick={() => {
+                                setReplyTo(m);
+                                replyBox.current?.focus();
+                              }}
+                            >
+                              ↩
+                            </button>
+                            <button
+                              type="button"
+                              className="wa-act"
+                              title="რეაქცია"
+                              aria-label="რეაქცია"
+                              aria-expanded={emojiFor === m.id}
+                              onClick={() => setEmojiFor(emojiFor === m.id ? "" : m.id)}
+                            >
+                              ☺
+                            </button>
+                          </>
                         )}
-                      </small>
+                        <small>
+                          {info.sources[m.source] && `${info.sources[m.source]} · `}
+                          {formatTime(m.timestamp)}
+                          {m.direction === "out" && STATUS_TICKS[m.status] && current.channel === "whatsapp" && (
+                            <span className={m.status === "read" ? "wa-read" : ""} title={m.error || undefined}> {STATUS_TICKS[m.status]}</span>
+                          )}
+                        </small>
+                      </span>
+                      {emojiFor === m.id && canAct && (
+                        <span className="wa-emoji" role="group" aria-label="აირჩიეთ რეაქცია">
+                          {REACTIONS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              className={reaction?.out === emoji ? "is-mine" : ""}
+                              aria-pressed={reaction?.out === emoji}
+                              title={reaction?.out === emoji ? "რეაქციის მოხსნა" : undefined}
+                              onClick={() => react(m, emoji)}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </span>
+                      )}
+                      {emojis && <span className="wa-reactions">{emojis}</span>}
                     </li>
                   );
                 })}
@@ -463,21 +624,70 @@ export default function InboxManager() {
               )}
 
               {canReply ? (
-                <form className="wa-reply" onSubmit={handleSend}>
-                  <textarea
-                    className="tpl-input"
-                    rows={current.channel === "email" ? 6 : 2}
-                    placeholder={current.channel === "email" ? "მეილის პასუხი (იმავე Gmail-ის მიმოწერაში წავა)..." : `პასუხი ${info.label}-ში...`}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) handleSend(e);
-                    }}
-                  />
-                  <button type="submit" className="admin-btn-primary" disabled={sending || !draft.trim()}>
-                    {sending ? "..." : "გაგზავნა"}
-                  </button>
-                </form>
+                <div className="wa-compose">
+                  {replyTo && (
+                    <div className="wa-compose-quote">
+                      {quoteOf(replyTo)}
+                      <button type="button" className="admin-btn-ghost" aria-label="პასუხის გაუქმება" onClick={() => setReplyTo(null)}>
+                        ✕
+                      </button>
+                    </div>
+                  )}
+                  {photos.length > 0 && (
+                    <div className="wa-photos">
+                      {photos.map((p) => (
+                        <span key={p.url} className="wa-photo">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.url} alt={p.file.name || "ფოტო"} />
+                          <button type="button" aria-label="ფოტოს მოშორება" disabled={sending} onClick={() => removePhoto(p)}>
+                            ✕
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <form className="wa-reply" onSubmit={handleSend}>
+                    {whatsappOpen && (
+                      <>
+                        <input
+                          ref={fileInput}
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          hidden
+                          onChange={(e) => {
+                            addPhotos(e.target.files);
+                            e.target.value = "";
+                          }}
+                        />
+                        <button type="button" className="wa-attach" title="ფოტოს დამატება" aria-label="ფოტოს დამატება" disabled={sending} onClick={() => fileInput.current?.click()}>
+                          📷
+                        </button>
+                      </>
+                    )}
+                    <textarea
+                      ref={replyBox}
+                      className="tpl-input"
+                      rows={current.channel === "email" ? 6 : 2}
+                      placeholder={current.channel === "email" ? "მეილის პასუხი (იმავე Gmail-ის მიმოწერაში წავა)..." : `პასუხი ${info.label}-ში...`}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onPaste={(e) => {
+                        // A copied screenshot or photo.
+                        if (whatsappOpen && e.clipboardData.files.length) {
+                          e.preventDefault();
+                          addPhotos(e.clipboardData.files);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) handleSend(e);
+                      }}
+                    />
+                    <button type="submit" className="admin-btn-primary" disabled={sending || (!draft.trim() && !photos.length)}>
+                      {sending ? "..." : "გაგზავნა"}
+                    </button>
+                  </form>
+                </div>
               ) : (
                 <p className="admin-hint wa-warn">
                   კლიენტის ბოლო შეტყობინებიდან 24 საათზე მეტი გავიდა — Meta საიტიდან წერის უფლებას აღარ იძლევა.{" "}

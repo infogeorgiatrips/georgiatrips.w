@@ -139,6 +139,13 @@ export async function deleteBookingsAdmin(docIds = []) {
 }
 
 /**
+ * Admin action: a platform's later mail about the booking was read (getYourGuide.js)
+ */
+export async function markPartnerUpdateSeen(docId) {
+  await updateDoc(doc(db, BOOKINGS_COLLECTION, docId), { "partnerUpdate.seen": true, updatedAt: serverTimestamp() });
+}
+
+/**
  * Admin action: Update internal admin notes on a booking
  */
 export async function updateBookingNotesAdmin(docId, notes) {

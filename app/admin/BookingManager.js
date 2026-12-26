@@ -7,16 +7,27 @@ import {
   updateBookingStatusAdmin,
   updateBookingNotesAdmin,
   deleteBookingsAdmin,
+  markPartnerUpdateSeen,
 } from "../lib/bookingsFirestore";
-import { BOOKING_STATUSES, STATUS_CONFIG } from "../lib/bookingModel";
+import { BOOKING_SOURCES, BOOKING_STATUSES, STATUS_CONFIG, bookingMoney, formatMoney } from "../lib/bookingModel";
+import { adminFetch } from "../lib/apiClient";
 import { useAuth } from "../lib/AuthContext";
 import { useCurrency } from "../lib/currency/CurrencyContext";
 import { customerMessage, whatsappToCustomer, GOOGLE_REVIEW_URL } from "../lib/customerMessages";
 import { VEHICLES } from "../lib/vehicles";
+import ManualBookingForm from "./ManualBookingForm";
 
-export default function BookingManager() {
+const sourceOf = (b) => {
+  const key = b.source?.utm_source || "";
+  return BOOKING_SOURCES[key]?.label || key;
+};
+
+export default function BookingManager({ tours = [] }) {
   const { user } = useAuth() ?? {};
-  const { format } = useCurrency();
+  const { rates } = useCurrency();
+  // GetYourGuide pays in dollars; totals and sorting compare in GEL (0 for a
+  // currency the site has no rate for).
+  const toGel = (amount, currency) => (rates[currency] ? amount / rates[currency].rate : 0);
 
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +52,10 @@ export default function BookingManager() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [listMessage, setListMessage] = useState(null);
+
+  // "tour" / "transfer": the form for a booking typed in by hand.
+  const [addingType, setAddingType] = useState(null);
+  const [importing, setImporting] = useState(false);
 
   // Real-time listener for bookings
   useEffect(() => {
@@ -92,6 +107,7 @@ export default function BookingManager() {
     let cancelled = 0;
     let completed = 0;
     let totalValue = 0;
+    let netValue = 0;
     let todayCount = 0;
 
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -104,7 +120,9 @@ export default function BookingManager() {
       else if (s === BOOKING_STATUSES.COMPLETED) completed++;
 
       if (s !== BOOKING_STATUSES.CANCELLED) {
-        totalValue += Number(b.pricing?.totalPrice) || Number(b.price) || 0;
+        const money = bookingMoney(b);
+        totalValue += toGel(money.total, money.currency);
+        netValue += toGel(money.netAmount, money.currency);
       }
 
       if (b.createdAtMillis) {
@@ -113,8 +131,8 @@ export default function BookingManager() {
       }
     });
 
-    return { total, pending, confirmed, cancelled, completed, totalValue, todayCount };
-  }, [bookings]);
+    return { total, pending, confirmed, cancelled, completed, totalValue: Math.round(totalValue), netValue: Math.round(netValue), todayCount };
+  }, [bookings, rates]);
 
   // Filtered & Sorted Bookings
   const filteredBookings = useMemo(() => {
@@ -150,13 +168,44 @@ export default function BookingManager() {
           return (a.trip?.date || a.date || "").localeCompare(b.trip?.date || b.date || "");
         }
         if (sortBy === "price_desc") {
-          const priceA = Number(a.pricing?.totalPrice) || Number(a.price) || 0;
-          const priceB = Number(b.pricing?.totalPrice) || Number(b.price) || 0;
-          return priceB - priceA;
+          const [moneyA, moneyB] = [bookingMoney(a), bookingMoney(b)];
+          return toGel(moneyB.total, moneyB.currency) - toGel(moneyA.total, moneyA.currency);
         }
         return 0;
       });
-  }, [bookings, statusFilter, searchQuery, sortBy]);
+  }, [bookings, statusFilter, searchQuery, sortBy, rates]);
+
+  // Bookings GetYourGuide mailed before this import existed, or that were missed.
+  const handleImport = async () => {
+    setImporting(true);
+    setListMessage(null);
+    try {
+      const res = await adminFetch("/api/admin/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import-getyourguide" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "GetYourGuide-ის მეილები ვერ წავიკითხე.");
+      const parts = [`დაემატა ${data.created} ჯავშანი`];
+      if (data.existing) parts.push(`${data.existing} უკვე იყო`);
+      if (data.past) parts.push(`${data.past} გასული თარიღისაა`);
+      if (data.unreadable.length) parts.push(`ვერ წავიკითხე, დაამატეთ ხელით: ${data.unreadable.join(", ")}`);
+      setListMessage({ type: data.unreadable.length ? "error" : "success", text: `GetYourGuide: ${parts.join(" · ")}` });
+    } catch (err) {
+      setListMessage({ type: "error", text: err.message });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleUpdateSeen = async () => {
+    try {
+      await markPartnerUpdateSeen(selectedBooking.id);
+    } catch {
+      setActionMessage({ type: "error", text: "ვერ შეინახა" });
+    }
+  };
 
   // Handle Status Update Actions
   const handleUpdateStatus = async (newStatus, reason = null) => {
@@ -248,6 +297,7 @@ export default function BookingManager() {
         <div className="bk-status bk-status--total">
           <span className="bk-status-label">ჯამური ღირებულება</span>
           <strong>₾{metrics.totalValue.toLocaleString()}</strong>
+          {metrics.netValue !== metrics.totalValue && <span className="bk-net">გვრჩება ₾{metrics.netValue.toLocaleString()}</span>}
         </div>
       </div>
 
@@ -266,6 +316,23 @@ export default function BookingManager() {
           marginBottom: "1.25rem",
         }}
       >
+        <div className="bk-add">
+          <button type="button" className="admin-btn-primary" onClick={() => setAddingType("tour")}>
+            + ჯავშანი
+          </button>
+          <button type="button" className="admin-btn-primary" onClick={() => setAddingType("transfer")}>
+            + ტრანსფერი
+          </button>
+          <button
+            type="button"
+            className="admin-btn-add"
+            onClick={handleImport}
+            disabled={importing}
+            title="ბოლო 60 დღის GetYourGuide-ის მეილებიდან დაემატება მომავალი ტურები, რომლებიც სიაში ჯერ არ არის. ახალი ჯავშნები თავისით ემატება."
+          >
+            {importing ? "მეილები იკითხება..." : "GetYourGuide-ის მეილების შემოტანა"}
+          </button>
+        </div>
         {/* Search & Sort Controls */}
         <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
           <input
@@ -417,9 +484,9 @@ export default function BookingManager() {
                 filteredBookings.map((b) => {
                   const s = b.status || BOOKING_STATUSES.PENDING;
                   const sConf = STATUS_CONFIG[s] || STATUS_CONFIG.pending;
-                  const price = Number(b.pricing?.totalPrice) || Number(b.price) || 0;
+                  const money = bookingMoney(b);
                   const phone = b.customer?.phone || b.phone || "";
-                  const utmSource = b.source?.utm_source || "";
+                  const utmSource = sourceOf(b);
 
                   return (
                     <tr
@@ -463,6 +530,11 @@ export default function BookingManager() {
                           <span>{sConf.icon}</span>
                           <span>{sConf.labelKa}</span>
                         </span>
+                        {b.partnerUpdate && !b.partnerUpdate.seen && (
+                          <span className="bk-update-flag" title={b.partnerUpdate.subject}>
+                            ⚠️ ახალი მეილი
+                          </span>
+                        )}
                       </td>
 
                       <td style={{ padding: "0.85rem 1rem", fontWeight: 600, color: "#1f2d3d", maxWidth: "190px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -471,6 +543,7 @@ export default function BookingManager() {
 
                       <td style={{ padding: "0.85rem 1rem", color: "#475569" }}>
                         {b.trip?.date || b.date || "—"}
+                        {b.trip?.time && <small style={{ display: "block" }}>{b.trip.time}</small>}
                       </td>
 
                       <td style={{ padding: "0.85rem 1rem", fontWeight: 600, color: "#1f2d3d" }}>
@@ -491,7 +564,8 @@ export default function BookingManager() {
                       </td>
 
                       <td style={{ padding: "0.85rem 1rem", fontWeight: 800, color: "#2a6592" }}>
-                        ₾{price}
+                        {formatMoney(money.total, money.currency)}
+                        {money.commissionAmount > 0 && <span className="bk-net">გვრჩება {formatMoney(money.netAmount, money.currency)}</span>}
                       </td>
 
                       <td style={{ padding: "0.85rem 1rem", fontSize: "0.8rem", color: "#64748b" }}>
@@ -627,6 +701,19 @@ export default function BookingManager() {
                 </div>
               )}
 
+              {selectedBooking.partnerUpdate && !selectedBooking.partnerUpdate.seen && (
+                <div className="bk-update">
+                  <div>
+                    <strong>⚠️ GetYourGuide-მა ამ ჯავშანზე ახალი მეილი გამოგზავნა</strong>
+                    <span>„{selectedBooking.partnerUpdate.subject}“</span>
+                    <span>შეიძლება ჯავშანი შეიცვალა ან გაუქმდა. ნახეთ მეილი და საჭიროების შემთხვევაში შეცვალეთ სტატუსი.</span>
+                  </div>
+                  <button type="button" className="admin-btn-ghost" onClick={handleUpdateSeen}>
+                    ვნახე
+                  </button>
+                </div>
+              )}
+
               {/* Status Row with Quick Actions */}
               <div
                 style={{
@@ -712,7 +799,7 @@ export default function BookingManager() {
               </div>
 
               {/* Grid of Sections */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "1.5rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "1.5rem", marginBottom: "1.5rem" }}>
                 {/* Customer Information */}
                 <div style={{ background: "#f8fafc", padding: "1.2rem", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
                   <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem", color: "#1f2d3d", fontWeight: 800 }}>
@@ -722,8 +809,8 @@ export default function BookingManager() {
                     <div><strong>სახელი:</strong> {selectedBooking.customer?.fullName || selectedBooking.name || "—"}</div>
                     <div><strong>ტელეფონი:</strong> <a href={`tel:${selectedBooking.customer?.phone || selectedBooking.phone}`} style={{ color: "#2a6592" }}>{selectedBooking.customer?.phone || selectedBooking.phone || "—"}</a></div>
                     <div><strong>მესინჯერი:</strong> {selectedBooking.customer?.messengerPref || selectedBooking.channel || "WhatsApp"}</div>
-                    <div><strong>ენა:</strong> {selectedBooking.customer?.language || selectedBooking.language || "ka"}</div>
-                    {selectedBooking.customer?.email && <div><strong>ელ.ფოსტა:</strong> {selectedBooking.customer.email}</div>}
+                    <div><strong>ენა:</strong> {selectedBooking.partner?.customerLanguage || selectedBooking.customer?.language || selectedBooking.language || "ka"}</div>
+                    {selectedBooking.customer?.email && <div><strong>ელ.ფოსტა:</strong> <a href={`mailto:${selectedBooking.customer.email}`} style={{ color: "#2a6592", overflowWrap: "anywhere" }}>{selectedBooking.customer.email}</a></div>}
                   </div>
                 </div>
 
@@ -734,16 +821,43 @@ export default function BookingManager() {
                   </h4>
                   <div style={{ display: "grid", gap: "0.5rem", fontSize: "0.88rem" }}>
                     <div><strong>ტური:</strong> {selectedBooking.tourTitle}</div>
+                    {selectedBooking.partner?.option && <div><strong>ვარიანტი:</strong> {selectedBooking.partner.option}</div>}
+                    {selectedBooking.source?.source && selectedBooking.source.source !== "website" && (
+                      <div>
+                        <strong>წყარო:</strong> {BOOKING_SOURCES[selectedBooking.source.source]?.label || selectedBooking.source.source}
+                        {selectedBooking.partner?.reference && ` · ${selectedBooking.partner.reference}`}
+                      </div>
+                    )}
                     <div><strong>თარიღი:</strong> {selectedBooking.trip?.date || selectedBooking.date}{selectedBooking.trip?.time ? `, ${selectedBooking.trip.time}` : ""}</div>
-                    {selectedBooking.trip?.pickup && <div><strong>საიდან:</strong> {selectedBooking.trip.pickup}</div>}
+                    {selectedBooking.trip?.pickup && <div><strong>{selectedBooking.type === "transfer" ? "საიდან" : "აყვანის ადგილი"}:</strong> {selectedBooking.trip.pickup}</div>}
                     {selectedBooking.trip?.dropoff && <div><strong>სად:</strong> {selectedBooking.trip.dropoff}</div>}
                     {selectedBooking.trip?.distanceKm && <div><strong>მანძილი:</strong> ~{selectedBooking.trip.distanceKm} კმ</div>}
                     <div><strong>ტიპი:</strong> {selectedBooking.tourType === "group" ? "ჯგუფური" : "ინდივიდუალური"}</div>
                     {selectedBooking.trip?.vehicle && (
                       <div><strong>ავტომობილი:</strong> {VEHICLES[selectedBooking.trip.vehicle]?.nameKa || selectedBooking.trip.vehicle}</div>
                     )}
-                    <div><strong>მგზავრები:</strong> {selectedBooking.trip?.totalPeople || selectedBooking.people} ადამიანი</div>
-                    <div><strong>ფასი:</strong> <strong style={{ color: "#2a6592", fontSize: "1.1rem" }}>₾{selectedBooking.pricing?.totalPrice || selectedBooking.price} GEL</strong></div>
+                    <div><strong>მგზავრები:</strong> {selectedBooking.trip?.totalPeople || selectedBooking.people} ადამიანი{selectedBooking.trip?.participants ? ` (${selectedBooking.trip.participants})` : ""}</div>
+                    {selectedBooking.trip?.tourLanguage && <div><strong>ტურის ენა:</strong> {selectedBooking.trip.tourLanguage}</div>}
+                    {(() => {
+                      const money = bookingMoney(selectedBooking);
+                      return (
+                        <>
+                          <div>
+                            <strong>ფასი:</strong> <strong style={{ color: "#2a6592", fontSize: "1.1rem" }}>{formatMoney(money.total, money.currency)}</strong>
+                            {selectedBooking.pricing?.prepaid && " · უკვე გადახდილია"}
+                          </div>
+                          {money.commissionAmount > 0 && (
+                            <>
+                              <div><strong>საკომისიო ({money.commissionPercent}%):</strong> −{formatMoney(money.commissionAmount, money.currency)}</div>
+                              <div>
+                                <strong>გვრჩება:</strong> <strong style={{ color: "#236b48", fontSize: "1.1rem" }}>{formatMoney(money.netAmount, money.currency)}</strong>
+                                {money.currency !== "GEL" && rates[money.currency] && ` (≈ ₾${Math.round(toGel(money.netAmount, money.currency))})`}
+                              </div>
+                            </>
+                          )}
+                        </>
+                      );
+                    })()}
                     {selectedBooking.pricing?.priceCheck?.status === "mismatch" && (
                       <div style={{ color: "#b45309" }}>
                         <strong>⚠️ ფასის შემოწმება:</strong> სერვერის გამოთვლით {selectedBooking.pricing.priceCheck.serverPrice ?? "?"} ₾
@@ -925,6 +1039,23 @@ export default function BookingManager() {
             </div>
           </div>
         </div>
+      )}
+
+      {addingType && (
+        <ManualBookingForm
+          type={addingType}
+          tours={tours}
+          onClose={() => setAddingType(null)}
+          onSaved={({ bookingId, waiting }) => {
+            setAddingType(null);
+            setListMessage({
+              type: "success",
+              text: waiting
+                ? `${bookingId} შენახულია, მაგრამ ბაზა დროებით მიუწვდომელია: სიაში ცოტა ხანში გამოჩნდება.`
+                : `ჯავშანი ${bookingId} დაემატა`,
+            });
+          }}
+        />
       )}
 
       {/* ── CONFIRMATION MODAL ────────────────────────────────── */}

@@ -54,6 +54,52 @@ export const STATUS_CONFIG = {
   },
 };
 
+// ── Where a booking came from, and what is left of its price ─────────
+
+export const BOOKING_CURRENCIES = { GEL: "₾", USD: "$", EUR: "€", GBP: "£" };
+
+// Share of the price GetYourGuide keeps, in percent.
+export const GETYOURGUIDE_COMMISSION = 30;
+
+// Sources the admin can pick for a booking added by hand. `platform`: the
+// customer pays there, and it may keep a commission.
+export const BOOKING_SOURCES = {
+  phone: { label: "ტელეფონი" },
+  whatsapp: { label: "WhatsApp" },
+  facebook: { label: "Facebook / Messenger" },
+  instagram: { label: "Instagram" },
+  office: { label: "ადგილზე / ნაცნობი" },
+  partner: { label: "პარტნიორი / სასტუმრო" },
+  getyourguide: { label: "GetYourGuide", platform: true, commission: GETYOURGUIDE_COMMISSION },
+  viator: { label: "Viator", platform: true },
+  tripadvisor: { label: "Tripadvisor", platform: true },
+  bookingcom: { label: "Booking.com", platform: true },
+  other: { label: "სხვა" },
+};
+
+const cents = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+/** What the platform keeps of `total` and what is left for us. */
+export function splitCommission(total, percent) {
+  const share = Math.min(100, Math.max(0, Number(percent) || 0));
+  const commissionAmount = cents((cents(total) * share) / 100);
+  return { commissionPercent: share, commissionAmount, netAmount: cents(cents(total) - commissionAmount) };
+}
+
+/** "₾250", "$110", "$77.50" */
+export function formatMoney(amount, currency = "GEL") {
+  const value = cents(amount).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const symbol = BOOKING_CURRENCIES[currency];
+  return symbol ? `${symbol}${value}` : `${value} ${currency}`;
+}
+
+/** A booking's price, commission and what is left, in the booking's own currency. */
+export function bookingMoney(booking) {
+  const pricing = booking?.pricing || {};
+  const total = Number(pricing.totalPrice) || Number(booking?.price) || 0;
+  return { total, currency: pricing.currency || "GEL", ...splitCommission(total, pricing.commissionPercent) };
+}
+
 export function getStatusLabel(status, lang = "ka") {
   const conf = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
   if (lang === "en") return conf.labelEn;

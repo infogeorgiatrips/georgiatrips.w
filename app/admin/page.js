@@ -2333,7 +2333,7 @@ export default function AdminPage() {
 
           {/* TAB 7: BOOKINGS MANAGEMENT */}
           {activeTab === "bookings" && (
-            <BookingManager />
+            <BookingManager tours={existingTours} />
           )}
 
           {/* TAB: INBOX (WhatsApp, Messenger and Instagram chats together) */}

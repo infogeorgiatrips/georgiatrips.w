@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
-import { STATUS_CONFIG, getStatusLabel } from "../../lib/bookingModel";
+import { STATUS_CONFIG, formatMoney, getStatusLabel } from "../../lib/bookingModel";
 import { WA_LINK, WA_NUMBER, PHONE_DISPLAY } from "../../lib/shared";
 import { useLanguage } from "../../lib/i18n/LanguageContext";
 
@@ -257,7 +257,7 @@ export default function BookingStatusPage() {
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: "0.5rem", borderBottom: "1px solid #f1f5f9" }}>
                 <span style={{ color: "#64748b", fontSize: "0.9rem" }}>{t("bookingStatus.price") || "ფასი:"}</span>
-                <strong style={{ color: "var(--gt-primary)", fontSize: "1.1rem" }}>₾{bookingResult.totalPrice} GEL</strong>
+                <strong style={{ color: "var(--gt-primary)", fontSize: "1.1rem" }}>{formatMoney(bookingResult.totalPrice, bookingResult.currency)}</strong>
               </div>
             </div>
 

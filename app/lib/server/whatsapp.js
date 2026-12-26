@@ -230,12 +230,13 @@ export async function alertNewMessages(alerts) {
 
 // ── Graph API ────────────────────────────────────────────────────────
 
-export async function graph(path, { token, method = "GET", body } = {}) {
+// `form`: a multipart upload (FormData) instead of a JSON body.
+export async function graph(path, { token, method = "GET", body, form } = {}) {
   const res = await fetch(`${GRAPH}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(15000),
+    body: form || (body ? JSON.stringify(body) : undefined),
+    signal: AbortSignal.timeout(form ? 40000 : 15000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) {
@@ -369,32 +370,108 @@ export async function getConnectionStatus() {
 
 const OUTSIDE_WINDOW_CODES = new Set([131047, 131026]);
 
-// `source` is "site" for the admin, "ai" for the inbox assistant.
-export async function sendText({ to, text, source = "site" }) {
-  const phone = digits(to);
-  const body = String(text || "").trim();
-  if (!phone || !body) throw new WhatsAppError("ნომერი ან ტექსტი ცარიელია.", 400);
-  if (body.length > 4096) throw new WhatsAppError("ტექსტი ძალიან გრძელია (მაქს. 4096 სიმბოლო).", 400);
-
+async function connectedConfig() {
   const cfg = await loadConfig();
   if (!cfg.token || !cfg.phoneNumberId) throw new WhatsAppError("WhatsApp ჯერ არ არის მიერთებული.", 409);
+  return cfg;
+}
 
-  let data;
+// Sends one message; returns its id. `replyTo`: the message it quotes.
+async function sendMessage(cfg, phone, content, replyTo) {
   try {
-    data = await graph(`/${cfg.phoneNumberId}/messages`, {
+    const data = await graph(`/${cfg.phoneNumberId}/messages`, {
       token: cfg.token,
       method: "POST",
-      body: { messaging_product: "whatsapp", recipient_type: "individual", to: phone, type: "text", text: { preview_url: false, body } },
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: phone,
+        ...(replyTo ? { context: { message_id: replyTo } } : {}),
+        ...content,
+      },
     });
+    return data.messages?.[0]?.id;
   } catch (err) {
     if (OUTSIDE_WINDOW_CODES.has(err.code)) {
       throw new WhatsAppError("კლიენტის ბოლო შეტყობინებიდან 24 საათზე მეტი გავიდა — უპასუხეთ ტელეფონის WhatsApp-იდან.", 409, err.code);
     }
     throw err;
   }
+}
 
-  const record = { id: data.messages?.[0]?.id, direction: "out", source, type: "text", text: body, timestamp: Date.now(), status: "sent" };
+const messageId = (value) => String(value || "").trim().slice(0, 300);
+
+// `source` is "site" for the admin, "ai" for the inbox assistant.
+export async function sendText({ to, text, source = "site", replyTo }) {
+  const phone = digits(to);
+  const body = String(text || "").trim();
+  if (!phone || !body) throw new WhatsAppError("ნომერი ან ტექსტი ცარიელია.", 400);
+  if (body.length > 4096) throw new WhatsAppError("ტექსტი ძალიან გრძელია (მაქს. 4096 სიმბოლო).", 400);
+
+  const cfg = await connectedConfig();
+  const quoted = messageId(replyTo);
+  const id = await sendMessage(cfg, phone, { type: "text", text: { preview_url: false, body } }, quoted);
+  const record = clean({ id, direction: "out", source, type: "text", text: body, timestamp: Date.now(), status: "sent", replyTo: quoted || undefined });
   if (record.id) await saveMessages([{ phone, record }]);
+  return record;
+}
+
+// WhatsApp takes photos as JPEG or PNG, up to 5 MB (the admin panel converts
+// every photo first: imageUpload.js preparePhotoForChat).
+const PHOTO_TYPES = { "image/jpeg": "photo.jpg", "image/png": "photo.png" };
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+// Sends a photo (a File / Blob) with an optional caption.
+export async function sendPhoto({ to, file, caption, source = "site", replyTo }) {
+  const phone = digits(to);
+  const text = String(caption || "").trim();
+  if (!phone || !file || typeof file === "string" || !file.size) throw new WhatsAppError("ნომერი ან ფოტო ცარიელია.", 400);
+  if (!PHOTO_TYPES[file.type]) throw new WhatsAppError("WhatsApp-ში მხოლოდ JPG ან PNG ფოტო იგზავნება.", 415);
+  if (file.size > PHOTO_MAX_BYTES) throw new WhatsAppError("ფოტო ძალიან დიდია (მაქს. 5 MB).", 413);
+  if (text.length > 1024) throw new WhatsAppError("ფოტოს ტექსტი ძალიან გრძელია (მაქს. 1024 სიმბოლო).", 400);
+
+  const cfg = await connectedConfig();
+  const form = new FormData();
+  form.set("messaging_product", "whatsapp");
+  form.set("type", file.type);
+  form.set("file", file, PHOTO_TYPES[file.type]);
+  const { id: mediaId } = await graph(`/${cfg.phoneNumberId}/media`, { token: cfg.token, method: "POST", form });
+  if (!mediaId) throw new WhatsAppError("Meta-მ ფოტო არ მიიღო.", 502);
+
+  const image = clean({ id: mediaId, caption: text || undefined });
+  const quoted = messageId(replyTo);
+  const id = await sendMessage(cfg, phone, { type: "image", image }, quoted);
+  const record = clean({
+    id,
+    direction: "out",
+    source,
+    type: "image",
+    text: messageText({ type: "image", image }),
+    timestamp: Date.now(),
+    mediaId,
+    status: "sent",
+    replyTo: quoted || undefined,
+  });
+  if (record.id) await saveMessages([{ phone, record }]);
+  return record;
+}
+
+// Reacts to a message with one emoji; an empty one takes the reaction back.
+export async function sendReaction({ to, messageId: target, emoji, source = "site" }) {
+  const phone = digits(to);
+  const replyTo = messageId(target);
+  const symbol = String(emoji || "").trim();
+  if (!phone || !replyTo) throw new WhatsAppError("შეტყობინება არ არის არჩეული.", 400);
+  if (symbol && !/^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]{0,10}$/u.test(symbol)) {
+    throw new WhatsAppError("რეაქცია ერთი ემოჯი უნდა იყოს.", 400);
+  }
+  const cfg = await connectedConfig();
+  const reaction = { message_id: replyTo, emoji: symbol };
+  const id = await sendMessage(cfg, phone, { type: "reaction", reaction });
+  const record = { id, direction: "out", source, type: "reaction", text: messageText({ type: "reaction", reaction }), timestamp: Date.now(), status: "sent", replyTo };
+  // Not a message of its own: the chat list keeps the last real one, so an
+  // unanswered customer does not look answered.
+  if (record.id) await saveMessages([{ phone, record }], { summary: false });
   return record;
 }
 

@@ -40,6 +40,7 @@
 // was connected: its older mail is left alone.
 
 import { answerNewMessages, generate } from "./inboxAi";
+import { importPartnerMails, isFromGetYourGuide } from "./getYourGuide";
 import { aiReady } from "../ai/json.ts";
 import { sendTelegram } from "./notifyBooking";
 import { SITE_URL } from "../siteConfig";
@@ -267,8 +268,9 @@ function htmlToText(html) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 }
 
-// The mail's text: its text/plain part, or its HTML without the tags.
-function bodyText(payload) {
+// The mail's text: its text/plain part and its HTML without the tags (the
+// ones it has, in this order).
+function bodyTexts(payload) {
   let plain = "";
   let html = "";
   const walk = (part) => {
@@ -279,12 +281,15 @@ function bodyText(payload) {
     (part.parts || []).forEach(walk);
   };
   walk(payload);
-  return (plain.trim() || htmlToText(html))
+  return [plain, htmlToText(html)].map(tidy).filter(Boolean);
+}
+
+const tidy = (text) =>
+  text
     .replace(/[ \t ​-‍﻿]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
 
 const attachmentNames = (payload, out = []) => {
   if (payload?.filename) out.push(payload.filename);
@@ -297,6 +302,7 @@ function parseMessage(message) {
   const from = header("from");
   const match = /^\s*"?([^"<]*)"?\s*<([^>]+)>/.exec(from);
   const labels = message.labelIds || [];
+  const texts = bodyTexts(message.payload);
   return {
     id: message.id,
     threadId: message.threadId,
@@ -304,9 +310,12 @@ function parseMessage(message) {
     fromName: (match?.[1] || "").trim(),
     fromEmail: (match?.[2] || from).trim(),
     subject: header("subject"),
-    text: bodyText(message.payload) || message.snippet || "",
+    text: texts[0] || message.snippet || "",
+    texts,
     attachments: attachmentNames(message.payload),
     folder: labels.includes("SPAM") ? "Spam" : labels.includes("CATEGORY_PROMOTIONS") ? "Promotions" : "Inbox",
+    // Gmail's own verdict on the sender (the topmost header is Gmail's).
+    auth: header("authentication-results"),
     // For a reply in the same thread (gmailApi.js).
     messageId: header("message-id"),
     references: header("references"),
@@ -538,6 +547,10 @@ async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
       // Gmail's "after:" is a hint; the mail's own time decides.
       .filter((mail) => mail.receivedAt >= onlyAfter);
 
+    // GetYourGuide's booking mails become confirmed bookings, without a model
+    // (getYourGuide.js); the summaries below are written as before.
+    const booked = await importPartnerMails(fetched, account);
+
     // Bulk mail in Spam or Promotions: kept out of sight, without a model call.
     const mails = [];
     for (const mail of fetched) {
@@ -595,7 +608,8 @@ async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
             console.error("[mail] not put in the inbox:", mail.id, err?.message || err);
           }
         }
-        if (!hidden && importance === 3 && Date.now() - mail.receivedAt < 24 * 60 * 60 * 1000) {
+        // A booking added to the site was already told about, in full.
+        if (!hidden && importance === 3 && !booked.has(mail.id) && Date.now() - mail.receivedAt < 24 * 60 * 60 * 1000) {
           await sendTelegram(
             `📧 ${KIND_TITLES[kind]} — ${mail.fromName || mail.fromEmail}\n` +
               `${several && account ? `მეილი: ${account}\n` : ""}` +
@@ -619,6 +633,30 @@ async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
   } finally {
     await releaseLock(lock).catch(() => {});
   }
+}
+
+// GetYourGuide's booking mails of the last two months, from every mailbox: the
+// upcoming tours that are not in the admin panel yet are added (the admin's
+// button; new mails are added by syncAccount as they arrive).
+export async function importGetYourGuide() {
+  const total = { created: 0, existing: 0, past: 0, unreadable: [] };
+  const query = "{from:getyourguide.com from:notification.getyourguide.com} subject:booking newer_than:60d";
+  let mailboxes = 0;
+  for (const key of await accountKeys()) {
+    if (!(await storedToken(key))) continue;
+    mailboxes++;
+    const token = await accessToken(key);
+    const account = String((await getConfig(key))?.email || "").toLowerCase();
+    const { messages = [] } = await gmail(token, `/messages?maxResults=100&q=${encodeURIComponent(query)}`);
+    const mails = [];
+    for (let i = 0; i < messages.length; i += 10) {
+      const part = await Promise.all(messages.slice(i, i + 10).map(({ id }) => gmail(token, `/messages/${id}?format=full`)));
+      mails.push(...part.map(parseMessage).filter(isFromGetYourGuide));
+    }
+    await importPartnerMails(mails, account, { upcomingOnly: true, notify: false, total });
+  }
+  if (!mailboxes) throw Object.assign(new Error("Gmail არ არის დაკავშირებული (ტაბი „მეილები“)."), { status: 409 });
+  return total;
 }
 
 // What the admin panel shows.

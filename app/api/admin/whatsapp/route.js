@@ -6,6 +6,8 @@ import {
   connectWithToken,
   getConnectionStatus,
   retrySync,
+  sendPhoto,
+  sendReaction,
   sendText,
 } from "../../../lib/server/whatsapp";
 
@@ -14,8 +16,12 @@ import {
 //   POST { action: "connect", code, redirectUri, wabaId? }   finish Embedded Signup
 //   POST { action: "connect-token", token, wabaId, phoneNumberId }   own number, system-user token
 //   POST { action: "sync" }              re-request contacts + chat history
-//   POST { action: "send", to, text }     reply to a customer
+//   POST { action: "send", to, text, replyTo? }     reply to a customer (replyTo: the message it quotes)
+//   POST { action: "react", to, messageId, emoji }  react to a message ("" takes it back)
+//   POST multipart: to, file, caption?, replyTo?    send a photo (JPG / PNG)
 export const dynamic = "force-dynamic";
+// A photo goes to Meta twice: the upload, then the message.
+export const maxDuration = 60;
 
 function fail(err) {
   if (!(err instanceof WhatsAppError)) console.error("[admin whatsapp]", err);
@@ -36,8 +42,14 @@ export async function POST(request) {
   const admin = await requireAdmin(request);
   if (admin.error) return NextResponse.json({ error: admin.error }, { status: admin.status });
 
-  const payload = await request.json().catch(() => ({}));
   try {
+    if ((request.headers.get("content-type") || "").startsWith("multipart/form-data")) {
+      const form = await request.formData();
+      return NextResponse.json(
+        await sendPhoto({ to: form.get("to"), file: form.get("file"), caption: form.get("caption"), replyTo: form.get("replyTo") })
+      );
+    }
+    const payload = await request.json().catch(() => ({}));
     if (payload.action === "connect") {
       return NextResponse.json(await connectWhatsApp(payload));
     }
@@ -51,7 +63,10 @@ export async function POST(request) {
       // An AI draft the admin sent unchanged stays marked "ai": it does not
       // pause the assistant in that chat, and it is not "learned" as the team's.
       const source = payload.fromAiDraft === true ? "ai" : "site";
-      return NextResponse.json(await sendText({ to: payload.to, text: payload.text, source }));
+      return NextResponse.json(await sendText({ to: payload.to, text: payload.text, source, replyTo: payload.replyTo }));
+    }
+    if (payload.action === "react") {
+      return NextResponse.json(await sendReaction({ to: payload.to, messageId: payload.messageId, emoji: payload.emoji }));
     }
     return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   } catch (err) {

@@ -160,7 +160,8 @@ const query = async (text, params = []) => (await db()).query(text, params);
 // arrive twice) and keeps each conversation's summary up to date. Items are
 // { conversationId, profileName?, record }; returns the ones that were new.
 // `live` marks real-time customer messages, the only ones that count as unread.
-export async function saveMessages(channel, items, { live = false } = {}) {
+// `summary: false` leaves the conversation as it is (our own reactions).
+export async function saveMessages(channel, items, { live = false, summary = true } = {}) {
   const valid = items.filter((item) => item.conversationId && item.record?.id);
   if (!valid.length) return [];
 
@@ -195,6 +196,8 @@ export async function saveMessages(channel, items, { live = false } = {}) {
     );
     part.forEach((item, j) => inserted[j].length && fresh.push(item));
   }
+
+  if (!summary) return fresh;
 
   const byConversation = new Map();
   for (const item of fresh) {
@@ -420,6 +423,7 @@ export async function listTeamReplies(limit = 400) {
                 order by i.timestamp desc limit 3) q) as question
      from inbox_messages o
      where o.direction = 'out' and coalesce(o.source, '') <> 'ai' and coalesce(o.text, '') <> ''
+       and coalesce(o.type, '') <> 'reaction'
      order by o.timestamp desc
      limit $1`,
     [limit]
@@ -439,7 +443,7 @@ export async function listTeamReplies(limit = 400) {
 // Every reply the team wrote itself is read once, oldest first; "ai".learnedUpTo
 // is the timestamp of the last one read.
 
-const TEAM_TEXT = `direction = 'out' and coalesce(source, '') <> 'ai' and coalesce(text, '') <> ''`;
+const TEAM_TEXT = `direction = 'out' and coalesce(source, '') <> 'ai' and coalesce(text, '') <> '' and coalesce(type, '') <> 'reaction'`;
 
 export async function listTeamMessagesAfter(after, limit = 15) {
   const rows = await query(
