@@ -33,6 +33,30 @@ mock.module(at("server/notifyBooking.js"), {
   exports: { notifyNewBooking: async (b, note) => void alerts.push({ b, note }), sendTelegram: async (t) => void telegram.push(t) },
 });
 
+let inbox = [];
+const none = () => {};
+const names = (list) => Object.fromEntries(list.split(" ").map((n) => [n, none]));
+mock.module(at("server/gmailApi.js"), {
+  exports: {
+    ...names("envToken forgetAccessToken keyForAddress tokenRequest"),
+    PRIMARY: "mail",
+    READ_SCOPE: "",
+    SEND_SCOPE: "",
+    accountKeys: async () => ["mail"],
+    storedToken: async () => "t",
+    accessToken: async () => "t",
+    gmail: async (_t, path) => (path.startsWith("/messages?") ? { messages: inbox.map(({ id }) => ({ id })) } : inbox.find((m) => path.includes(`/${m.id}?`))),
+  },
+});
+mock.module(at("server/inboxStore.js"), {
+  exports: {
+    ...names("claimLock knownMailIds listMailDigests releaseLock saveMailDigest saveMessages setConfig setEmailMeta setMailDone clearMailDigests"),
+    getConfig: async () => ({ email: "us@example.com" }),
+  },
+});
+mock.module(at("server/inboxAi.js"), { exports: names("answerNewMessages generate") });
+
+const { htmlToText, importGetYourGuide } = await import("../../app/lib/server/mailReader.js");
 const { importPartnerMails, isFromGetYourGuide, isNewBookingMail, parseBookingText, parseDate, parsePrice } = await import("../../app/lib/server/getYourGuide.js");
 const { parseManualBooking } = await import("../../app/lib/server/newBookings.js");
 const { customerMessage } = await import("../../app/lib/customerMessages.js");
@@ -134,6 +158,68 @@ test("every detail of the mail is read", () => {
   assert.deepEqual([table.adults, table.children, table.total, table.currency], [2, 1, 1110.5, "EUR"]);
   assert.equal(parseBookingText("Hello"), null);
   assert.equal(parseBookingText(COPIED.replace("$ 110.00", "soon")), null);
+});
+
+// A mail as Gmail's API gives it: HTML in a table, whose source breaks lines
+// in the middle of a sentence and writes spaces and signs as entities.
+const row = (label, value) => `<tr><td width="24"><img alt="icon" src="x"></td><td><span>${label}</span></td><td>${value}</td></tr>`;
+const htmlMail = ({ wrap = "\n      ", price = "&#x24;&#xA0;110.00", booked = "Your offer has been booked:", label = (s) => s, extra = "" } = {}) => `<html><head><style>p{}</style></head><body>
+<!--[if mso]><table><tr><td>Price</td></tr></table><![endif]--><header>GetYourGuide</header><table><tr><td><p>Hi Supply Partner, great news!</p><p>${booked}</p></td></tr>
+<tr><td><a href="x">Goderdzi Pass &amp;${wrap}Mountain Tour</a></td></tr><tr><td>Shared Group Tour</td></tr>
+${row(label(`Reference${wrap}number`), `<a href="x">${REF}</a>`)}${row(label("Date"), `December${wrap}28, 2099, 10:00&#8239;AM`)}
+${row(label(`Number of${wrap}participants`), "2 x Adults (Age 18 - 99)")}${row(label(`Main${wrap}customer`), `Jane${wrap}Price<br/>customer-abc123@reply.getyourguide.com<br/>Phone: +27600000000<br/>Language: English`)}
+${row(label("Tour language"), "English (Driver)")}${row(label("Pickup"), "Test Hotel")}${row(label("Price"), price)}</table>${extra}</body></html>`;
+const b64 = (s) => Buffer.from(s, "utf8").toString("base64url");
+const gmailMessage = (html, plain) => ({
+  id: "g1",
+  threadId: "t1",
+  internalDate: "1000",
+  labelIds: ["INBOX"],
+  payload: {
+    mimeType: "multipart/alternative",
+    headers: [
+      { name: "From", value: "GetYourGuide <do-not-reply@notification.getyourguide.com>" },
+      { name: "Subject", value: `Booking - S761815 - ${REF}` },
+      { name: "Authentication-Results", value: AUTH },
+    ],
+    parts: [...(plain ? [{ mimeType: "text/plain", body: { data: b64(plain) } }] : []), { mimeType: "text/html", body: { data: b64(html) } }],
+  },
+});
+
+test("the button reads the HTML mail itself, however its source is written", async () => {
+  for (const [name, html, plain] of [
+    ["wrapped source", htmlMail()],
+    ["tidy source", htmlMail({ wrap: " ", price: "$ 110.00" })],
+    ["capital labels", htmlMail({ label: (s) => s.toUpperCase() })],
+    ["named entities", htmlMail({ wrap: "&nbsp;", price: "&dollar;110.00" })],
+    ["useless plain part", htmlMail(), "View this e-mail in your browser"],
+    ["help text below", htmlMail({ extra: "<p>Price</p><p>Questions? Date changes are free.</p>" })],
+  ]) {
+    docs.clear();
+    inbox = [gmailMessage(html, plain)];
+    assert.deepEqual(await importGetYourGuide(), { created: 1, existing: 0, past: 0, unreadable: [] }, name);
+    const b = docs.get(REF);
+    assert.deepEqual(
+      [b.tourTitle, b.customer.fullName, b.customer.phone, b.trip.date, b.trip.time, b.trip.adults, b.trip.pickup, b.pricing.totalPrice, b.pricing.currency, b.pricing.netAmount],
+      ["Goderdzi Pass & Mountain Tour", "Jane Price", "+27600000000", "2099-12-28", "10:00", 2, "Test Hotel", 110, "USD", 77],
+      name
+    );
+    assert.equal(b.partner.option, "Shared Group Tour", name);
+  }
+});
+
+test("no tour name: the product number; no price: what is missing is said", async () => {
+  inbox = [gmailMessage(htmlMail({ booked: "Good news" }))];
+  await importGetYourGuide();
+  assert.equal(docs.get(REF).tourTitle, "GetYourGuide S761815");
+  docs.clear();
+  inbox = [gmailMessage(htmlMail({ price: "soon" }))];
+  assert.deepEqual((await importGetYourGuide()).unreadable, [`${REF} (არ ჩანს: ფასი)`]);
+  assert.equal(docs.size, 0);
+});
+
+test("HTML becomes the lines seen on the screen", () => {
+  assert.equal(htmlToText("<b>a\n b</b><br>c &amp;lt; &#xe9;&#99999999;").replace(/ +/g, " ").trim(), "a b \nc &lt; é");
 });
 
 test("prices and dates in the forms they come in", () => {

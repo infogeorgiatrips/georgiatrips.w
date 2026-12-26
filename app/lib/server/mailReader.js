@@ -255,17 +255,24 @@ export async function disconnectMail(key = PRIMARY) {
 
 const decode = (data) => Buffer.from(String(data || ""), "base64url").toString("utf8");
 
-function htmlToText(html) {
+const ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", dollar: "$", euro: "€", pound: "£", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", zwnj: "", zwj: "", shy: "" };
+
+function decodeEntity(entity, name) {
+  if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? entity;
+  const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+}
+
+// Lines come from the tags, as on the screen: a line break in the HTML's own
+// source is only a space.
+export function htmlToText(html) {
   return html
-    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/<br\b[^>]*>|<\/?(p|div|table|tr|td|th|ul|ol|li|h\d)\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+    .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity);
 }
 
 // The mail's text: its text/plain part and its HTML without the tags (the

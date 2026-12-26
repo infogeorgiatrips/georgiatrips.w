@@ -48,7 +48,7 @@ const NOT_NEW = /cancel|chang|modif|updat|reschedul|refund|remind|question|messa
 export function isNewBookingMail(mail) {
   const subject = String(mail.subject || "");
   if (!REFERENCE.test(subject) || NOT_NEW.test(subject)) return false;
-  const opening = String(mail.texts?.[0] || mail.text || "").split("Reference number")[0];
+  const opening = String(mail.texts?.[0] || mail.text || "").split(START)[0];
   return /booking/i.test(subject) && !/\bcancel/i.test(opening);
 }
 
@@ -102,36 +102,62 @@ export function parseDate(text) {
   return { date: `${year}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`, time };
 }
 
+// What a mail must have to become a booking, and its test.
+const REQUIRED = {
+  "Reference number": (s) => REFERENCE.test(s),
+  Date: (s) => Boolean(parseDate(s)),
+  Price: (s) => Boolean(parsePrice(s)),
+};
+const START = /Reference\s+number/i;
+
 // The text between the mail's labels. Labels on lines of their own are tried
 // first: a tour's name or a hotel may contain "Price" or "Date" too.
 function sections(text) {
-  const start = text.indexOf("Reference number");
+  const start = text.search(START);
   if (start < 0) return null;
   const body = text.slice(start);
-  const names = LABELS.join("|");
+  const names = LABELS.map((l) => l.replace(" ", "\\s+")).join("|");
   for (const pattern of [`^[ \\t]*(${names})[ \\t]*:?[ \\t]*$`, `^[ \\t]*(${names})\\b[ \\t]*:?`, `\\b(${names})\\b:?`]) {
     const found = {};
-    const marks = [...body.matchAll(new RegExp(pattern, "gm"))];
+    const marks = [...body.matchAll(new RegExp(pattern, "gim"))];
     marks.forEach((m, i) => {
-      found[m[1]] ??= body.slice(m.index + m[0].length, marks[i + 1]?.index ?? body.length);
+      const label = LABELS.find((l) => l.toLowerCase() === m[1].replace(/\s+/g, " ").toLowerCase());
+      const value = body.slice(m.index + m[0].length, marks[i + 1]?.index ?? body.length);
+      // The first one, or the first that is really a date, a price...
+      if (found[label] === undefined || (REQUIRED[label] && !REQUIRED[label](found[label]))) found[label] = value;
     });
-    if (REFERENCE.test(found["Reference number"] || "") && parseDate(found.Date) && parsePrice(found.Price)) {
+    if (Object.entries(REQUIRED).every(([label, ok]) => ok(found[label] || ""))) {
       return { ...found, head: text.slice(0, start) };
     }
   }
   return null;
 }
 
+// Why a mail could not be read, for the admin: what is not in its text.
+function missingFrom(texts) {
+  if (!texts.length) return "მეილის ტექსტი ცარიელია";
+  const all = texts.join("\n");
+  if (!START.test(all)) return "არ ჩანს „Reference number“";
+  const missing = [
+    !parseDate(all) && "თარიღი",
+    !parsePrice(all) && "ფასი",
+    !/Main\s+customer/i.test(all) && "კლიენტი",
+  ].filter(Boolean);
+  return missing.length ? `არ ჩანს: ${missing.join(", ")}` : "უცნობი განლაგება";
+}
+
 /** The details of a booking mail's text, or null when it cannot be read for sure. */
 export function parseBookingText(text) {
   const s = sections(String(text || ""));
   if (!s) return null;
-  const head = lines(s.head.split(/has been booked\s*[:!.]?/i).pop());
+  // Without this phrase the top of the mail is no tour name.
+  const [, booked = ""] = s.head.split(/has\s+been\s+booked\s*[:!.]?/i);
+  const head = lines(booked);
   const [title, ...rest] = [...new Set(head)];
   const customer = lines(s["Main customer"]);
   const customerText = customer.join("\n");
   const name = customer.find((l) => !/@/.test(l) && !/^(phone|language|e-?mail)\b/i.test(l)) || "";
-  if (!title || !name) return null;
+  if (!name) return null;
 
   let adults = 0;
   let children = 0;
@@ -143,7 +169,7 @@ export function parseBookingText(text) {
   const language = /Language:\s*([^\n(]+)/i.exec(customerText)?.[1].trim() || "";
   return {
     reference: REFERENCE.exec(s["Reference number"])[0],
-    title,
+    title: title || "",
     option: rest.join(" · "),
     ...parseDate(s.Date),
     participants,
@@ -162,11 +188,12 @@ export function parseBookingText(text) {
 const clip = (value, max) => String(value || "").slice(0, max);
 
 function toBooking(details, mail, account) {
+  const productId = /\bS\d{3,}\b/.exec(mail.subject)?.[0] || "";
   return buildBooking({
     bookingId: details.reference,
     status: BOOKING_STATUSES.CONFIRMED,
     type: "tour",
-    tourTitle: clip(details.title, 300),
+    tourTitle: clip(details.title, 300) || `GetYourGuide ${productId}`.trim(),
     tourType: /private/i.test(details.option || details.title) ? "private" : "group",
     customer: {
       fullName: clip(details.name, 120),
@@ -188,7 +215,7 @@ function toBooking(details, mail, account) {
     partner: {
       name: "getyourguide",
       reference: details.reference,
-      productId: /\bS\d{3,}\b/.exec(mail.subject)?.[0] || "",
+      productId,
       option: clip(details.option, 300),
       customerLanguage: clip(details.language, 60),
       mailId: mail.id,
@@ -229,12 +256,14 @@ export async function importPartnerMails(mails, account, { upcomingOnly = false,
         await markUpdate(reference, mail);
         continue;
       }
-      const details = (mail.texts?.length ? mail.texts : [mail.text]).map(parseBookingText).find((d) => d?.reference === reference);
+      const texts = (mail.texts?.length ? mail.texts : [mail.text]).filter(Boolean);
+      const details = texts.map(parseBookingText).find((d) => d?.reference === reference);
       if (!details || !GYG_REFERENCE.test(reference)) {
-        total?.unreadable.push(reference);
+        const reason = missingFrom(texts);
+        total?.unreadable.push(`${reference} (${reason})`);
         if (notify) {
           await sendTelegram(
-            `⚠️ GetYourGuide-ის ჯავშანი ${reference} ავტომატურად ვერ წავიკითხე. ნახეთ მეილი და დაამატეთ ხელით: ${SITE_URL}/admin → „ჯავშნები“.`,
+            `⚠️ GetYourGuide-ის ჯავშანი ${reference} ავტომატურად ვერ წავიკითხე (${reason}). ნახეთ მეილი და დაამატეთ ხელით: ${SITE_URL}/admin → „ჯავშნები“.`,
             "getyourguide"
           );
         }
