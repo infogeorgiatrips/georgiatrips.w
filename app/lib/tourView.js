@@ -100,7 +100,6 @@ export function toTourView(raw, lang = "en", places = [], badges = null) {
     title: tour.title,
     desc: tour.desc,
     img: tour.img,
-    photoCount: Array.isArray(tour.gallery) ? tour.gallery.length : 0,
     region: regions[0] || "",
     regions,
     duration: translateDuration(tour.duration, lang),

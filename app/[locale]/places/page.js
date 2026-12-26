@@ -7,6 +7,7 @@ import PlacesCatalogClient from "../../components/places/PlacesCatalogClient";
 import { headerPhoto } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import { placePath } from "../../lib/slugs";
+import { toMetaDescription } from "../../lib/seo/titles";
 import "./places.css";
 
 const COPY = {
@@ -51,7 +52,8 @@ export default async function PlacesPage({ params }) {
           "item": {
             "@type": "TouristAttraction",
             "name": asLocalizedText(place.title, lang) || asLocalizedText(place.title, "ka") || place.title,
-            "description": asLocalizedText(place.desc, lang) || asLocalizedText(place.desc, "ka") || place.desc,
+            // Short here (this list is on every read of the page); in full on the place's own page.
+            "description": toMetaDescription(asLocalizedText(place.desc, lang) || asLocalizedText(place.desc, "ka")),
             "image": place.img || `${SITE_URL}/tbilisi.webp`,
             "url": `${SITE_URL}/${lang}${placePath(place)}`,
           },
@@ -67,7 +69,7 @@ export default async function PlacesPage({ params }) {
         dangerouslySetInnerHTML={jsonLdHtml(placesJsonLd)}
       />
       <Suspense fallback={<div className="places-state">...</div>}>
-        <PlacesCatalogClient heroImage={headerPhoto("places")} initialPlaces={places.map((place) => placeCardPayload(place, { descLang: lang }))} />
+        <PlacesCatalogClient heroImage={headerPhoto("places")} initialPlaces={places.map((place) => placeCardPayload(place, lang, { search: true }))} />
       </Suspense>
     </>
   );

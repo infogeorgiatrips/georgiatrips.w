@@ -2,8 +2,8 @@ import React, { Suspense } from "react";
 import { jsonLdHtml } from "../../../lib/jsonLd";
 import { notFound } from "next/navigation";
 import { asLocalizedText, extractImageUrl, isMultiDayTour, tourDurationDays } from "../../../lib/toursShared";
-import { getCachedTourBySlugOrId, getCachedToursForRelated, getCachedPlacesForRelated, getCachedReviews, serializeForClient } from "../../../lib/server/cachedData";
-import { placesLinkedFrom, tourCardPayload } from "../../../lib/server/clientPayload";
+import { getCachedTourBySlugOrId, getCachedToursForRelated, getCachedPlacesForRelated, getCachedReviews } from "../../../lib/server/cachedData";
+import { placesLinkedFrom, tourCardPayload, tourPagePayload } from "../../../lib/server/clientPayload";
 import { getContentSlug, placePath, tourPath } from "../../../lib/slugs";
 import TourDetailClient from "../../../components/tours/TourDetailClient";
 import { visibleReviews } from "../../../components/site/ReviewsSection";
@@ -61,12 +61,12 @@ const BREADCRUMB_COPY = {
 // titles) and a handful of other tours for the "other tours" cards.
 const OTHER_TOUR_CANDIDATES = 6;
 
-function otherTourCandidates(currentTour, tours) {
+function otherTourCandidates(currentTour, tours, lang) {
   return (tours || [])
     .filter((tour) => tour?.id && tour.id !== currentTour.id)
     .sort((a, b) => Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular)))
     .slice(0, OTHER_TOUR_CANDIDATES)
-    .map((tour) => tourCardPayload(tour));
+    .map((tour) => tourCardPayload(tour, lang));
 }
 
 // Pre-render the current tours at build time; tours added later are rendered
@@ -119,9 +119,6 @@ export default async function TourDetailPage({ params }) {
 
   if (!rawTour) notFound();
 
-  const cleanTour = serializeForClient(rawTour);
-  const cleanAllTours = serializeForClient(allTours);
-  const cleanPlaces = serializeForClient(places);
   // Company-wide guest reviews (the newest three), trimmed to what the section renders.
   const reviews = visibleReviews(rawReviews, 3).map(({ id, name, rating, text, source }) => ({ id, name, rating, text, source }));
 
@@ -216,9 +213,9 @@ export default async function TourDetailPage({ params }) {
       )}
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>
         <TourDetailClient
-          initialTour={cleanTour}
-          initialAllTours={otherTourCandidates(rawTour, cleanAllTours)}
-          initialPlaces={placesLinkedFrom([rawTour], cleanPlaces)}
+          initialTour={tourPagePayload(rawTour, lang, places)}
+          initialAllTours={otherTourCandidates(rawTour, allTours, lang)}
+          initialPlaces={placesLinkedFrom([rawTour], places, lang)}
           reviews={reviews}
         />
       </Suspense>

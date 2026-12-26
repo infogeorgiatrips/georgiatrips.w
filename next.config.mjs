@@ -37,7 +37,9 @@ const nextConfig = {
     formats: ["image/avif", "image/webp"],
     // Capped at 2560px: full-bleed heroes sit under a dark scrim, so 3840px
     // variants (8MB+ of source detail) only cost LCP on high-DPR screens.
-    deviceSizes: [640, 750, 828, 1080, 1200, 1600, 1920, 2560],
+    // Every width is one more URL per photo in every page (750 and 1600 were
+    // dropped 2026-12: page size is what Vercel's ISR reads are billed by).
+    deviceSizes: [640, 828, 1080, 1200, 1920, 2560],
     // Next 16 requires an explicit allowlist; 60 is used for scrimmed heroes.
     qualities: [60, 75],
     minimumCacheTTL: 60 * 60 * 24 * 30,

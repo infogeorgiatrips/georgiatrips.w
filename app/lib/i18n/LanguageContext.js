@@ -1,12 +1,17 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, use, useContext, useEffect, useState, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { isRtlLanguage, SUPPORTED_LANGUAGES } from "./locale";
-import { lookup, mergeMessages } from "./translateCore";
+import { lookup } from "./translateCore";
 
-// Only the current language's messages are sent with the page (the "messages"
-// prop from the root layout). Another language is fetched when the visitor
-// switches, so the five dictionaries are not part of every page bundle.
+// Each language's messages are a file of their own under /_next/static, never a
+// prop from the root layout: as a prop they were written into the HTML of every
+// page (46-94 KB, half of a place page), and Vercel bills each read of a cached
+// page by its size (2026-12: 1M ISR reads used up in about two weeks). A static
+// file is not an ISR read, and browsers keep it from page to page.
+// Every language has every key (tests/seo/payload.test.mjs), so no language
+// needs the Georgian file as well.
 const LOCALE_LOADERS = {
   ka: () => import("./locales/ka").then((m) => m.ka),
   en: () => import("./locales/en").then((m) => m.en),
@@ -15,9 +20,37 @@ const LOCALE_LOADERS = {
   ar: () => import("./locales/ar").then((m) => m.ar),
 };
 
-async function loadMessages(lang) {
-  const [base, own] = await Promise.all([LOCALE_LOADERS.ka(), LOCALE_LOADERS[lang]()]);
-  return lang === "ka" ? base : mergeMessages(base, own);
+// Renders nothing. next/dynamic puts a preload link for the file in the HTML,
+// so it downloads together with the page's other scripts, not after them.
+const Nothing = () => null;
+const PRELOAD = {
+  ka: dynamic(() => import("./locales/ka").then(() => Nothing)),
+  en: dynamic(() => import("./locales/en").then(() => Nothing)),
+  ru: dynamic(() => import("./locales/ru").then(() => Nothing)),
+  tr: dynamic(() => import("./locales/tr").then(() => Nothing)),
+  ar: dynamic(() => import("./locales/ar").then(() => Nothing)),
+};
+
+const loaded = new Map(); // lang -> messages
+const loading = new Map(); // lang -> promise of messages
+
+function loadMessages(lang) {
+  if (!loading.has(lang)) {
+    loading.set(
+      lang,
+      LOCALE_LOADERS[lang]().then(
+        (messages) => {
+          loaded.set(lang, messages);
+          return messages;
+        },
+        (err) => {
+          loading.delete(lang); // the next call tries again
+          throw err;
+        }
+      )
+    );
+  }
+  return loading.get(lang);
 }
 
 const LanguageContext = createContext(null);
@@ -58,18 +91,17 @@ function getInitialLanguage(fallback = "ka") {
   return fallback;
 }
 
-export function LanguageProvider({ children, initialLang = "ka", messages }) {
+export function LanguageProvider({ children, initialLang = "ka" }) {
+  // Waits for the page's language, on the server and while hydrating (the
+  // visitor sees the server's HTML meanwhile), so no text is ever a bare key.
+  const initialMessages = loaded.get(initialLang) ?? use(loadMessages(initialLang));
   const [lang, setLangState] = useState(initialLang);
   const [hydrated, setHydrated] = useState(false);
-  const [catalog, setCatalog] = useState({ lang: initialLang, messages });
-
-  // A navigation to another locale re-renders the root layout with new props.
-  if (messages !== undefined && catalog.lang === initialLang && catalog.messages !== messages) {
-    setCatalog({ lang: initialLang, messages });
-  }
+  const [catalog, setCatalog] = useState({ lang: initialLang, messages: initialMessages });
+  const Preload = PRELOAD[initialLang];
 
   useEffect(() => {
-    if (catalog.lang === lang && catalog.messages) return;
+    if (catalog.lang === lang) return;
     let cancelled = false;
     loadMessages(lang)
       .then((loaded) => {
@@ -158,7 +190,12 @@ export function LanguageProvider({ children, initialLang = "ka", messages }) {
     isArabic: lang === "ar",
   };
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return (
+    <LanguageContext.Provider value={value}>
+      <Preload />
+      {children}
+    </LanguageContext.Provider>
+  );
 }
 
 export function useLanguage() {

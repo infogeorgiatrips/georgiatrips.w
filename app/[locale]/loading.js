@@ -1,9 +1,12 @@
+"use client";
+
 // Brand loader: the real logo (public/logo.webp, 243×250) paints itself in
 // like its brush strokes — the blue bar sweeps to the plane, the teal stroke
 // runs down, the gold arrowhead appears — then a shine passes over it and the
 // loop starts again. Each part is revealed by an animated mask shape.
 // CSS animations only (styles/motion.css, .gt-loader): SMIL would stay frozen
 // until the streamed document finishes loading.
+// A client component, so each page's data holds a reference, not the drawing.
 export default function Loading() {
   return (
     <div className="gt-loader" role="status" aria-live="polite">

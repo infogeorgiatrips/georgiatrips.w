@@ -9,6 +9,25 @@ import CouponTicket from "./CouponTicket";
 
 const CLAIMED_KEY = "gt_welcome_ip_claimed";
 
+// Whether this visitor's IP already took the coupon. Asked once per tab (the
+// answer cannot change while they browse), and only when the pop-up is about to
+// open: each check is a server call, and it used to run for every visitor and
+// bot on their first page, the site's most expensive function (2026-12).
+async function alreadyClaimed() {
+  let claimed = null;
+  try {
+    claimed = sessionStorage.getItem(CLAIMED_KEY);
+  } catch (_) {}
+  if (claimed === null) {
+    const res = await fetch("/api/coupons/welcome");
+    claimed = res.ok && (await res.json()).claimed ? "1" : "0";
+    try {
+      sessionStorage.setItem(CLAIMED_KEY, claimed);
+    } catch (_) {}
+  }
+  return claimed === "1";
+}
+
 // Welcome coupon for visitors who are not signed in.
 //
 // The previous version showed a 30-minute countdown that silently restarted
@@ -45,8 +64,12 @@ export default function WelcomeCouponPopup() {
 
     const show = (delayMs) => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (!cancelled) setIsOpen(true);
+      timer = window.setTimeout(async () => {
+        try {
+          if (!(await alreadyClaimed()) && !cancelled) setIsOpen(true);
+        } catch (err) {
+          console.warn("Coupon popup error:", err);
+        }
       }, delayMs);
     };
 
@@ -55,34 +78,10 @@ export default function WelcomeCouponPopup() {
       show(1500);
     };
 
-    (async () => {
-      try {
-        // Asked once per tab, not on every page change: the answer cannot
-        // change while the visitor browses, and each check is a server call.
-        let claimed = null;
-        try {
-          claimed = sessionStorage.getItem(CLAIMED_KEY);
-        } catch (_) {}
-        if (claimed === null) {
-          const res = await fetch("/api/coupons/welcome");
-          claimed = res.ok && (await res.json()).claimed ? "1" : "0";
-          try {
-            sessionStorage.setItem(CLAIMED_KEY, claimed);
-          } catch (_) {}
-        }
-        if (claimed === "1" || cancelled) return;
-
-        // Never on top of the cookie banner: if it is still open, wait until
-        // the visitor answers it, then show the coupon shortly after.
-        if (readConsent()) {
-          show(6000);
-        } else {
-          window.addEventListener(CONSENT_EVENT, onConsent);
-        }
-      } catch (err) {
-        console.warn("Coupon popup error:", err);
-      }
-    })();
+    // Never on top of the cookie banner: if it is still open, wait until the
+    // visitor answers it, then show the coupon shortly after.
+    if (readConsent()) show(6000);
+    else window.addEventListener(CONSENT_EVENT, onConsent);
 
     return () => {
       cancelled = true;

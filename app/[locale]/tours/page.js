@@ -7,6 +7,7 @@ import ToursCatalogClient from "../../components/tours/ToursCatalogClient";
 import { headerPhoto, routePhotos } from "../../lib/seasonPhotos";
 import { SITE_URL, getRequestLocale, buildLocalizedMetadata } from "../../lib/siteConfig";
 import { tourPath } from "../../lib/slugs";
+import { toMetaDescription } from "../../lib/seo/titles";
 import "./tours.css";
 
 const COPY = {
@@ -36,7 +37,7 @@ export default async function ToursPage({ params }) {
   const lang = getRequestLocale(locale);
   const rawTours = await getCachedTours();
   // Cards, filters and text search read only these fields (see clientPayload.js).
-  const tours = (serializeForClient(rawTours) || []).map((tour) => tourCardPayload(tour, { descLang: lang }));
+  const tours = (serializeForClient(rawTours) || []).map((tour) => tourCardPayload(tour, lang, { search: true }));
   const c = COPY[lang] || COPY.en;
 
   // JSON-LD: the catalog as an ItemList, plus the breadcrumb trail the other
@@ -56,7 +57,8 @@ export default async function ToursPage({ params }) {
         "item": {
           "@type": "TouristTrip",
           "name": title,
-          "description": desc,
+          // Short here (this list is on every read of the page); in full on the tour's own page.
+          "description": toMetaDescription(desc),
           "image": tour.img || `${SITE_URL}/hero.webp`,
           "url": `${SITE_URL}/${lang}${tourPath(tour)}`,
           // Only a real price is published; "0" would advertise a free tour.

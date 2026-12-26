@@ -137,6 +137,7 @@ export const BLOCKED_BOTS = [
   "barkrowler",       // Babbar
   "seekport",         // Seekport
   "serpstatbot",      // Serpstat
+  "serankingbacklinksbot", // SE Ranking
   "censysinspect",    // Security scanner
   "zgrab",            // Scanner
   "masscan",          // Port/HTTP scanner

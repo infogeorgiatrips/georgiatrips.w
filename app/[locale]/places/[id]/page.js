@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import { jsonLdHtml } from "../../../lib/jsonLd";
 import { notFound } from "next/navigation";
 import { getCachedPlaceBySlugOrId, getCachedPlacesForRelated, getCachedToursForRelated, loadTransferPrices } from "../../../lib/server/cachedData";
-import { placeCardPayload } from "../../../lib/server/clientPayload";
+import { inPageLanguage, placeCardPayload, placePagePayload } from "../../../lib/server/clientPayload";
 import { getContentSlug, placePath } from "../../../lib/slugs";
 import { asLocalizedText } from "../../../lib/toursFirestore";
 import { formatRegionName } from "../../../lib/placesMeta";
@@ -26,19 +26,26 @@ const BREADCRUMB_COPY = {
 // passing every place and tour made each place page ~2 MB of HTML.
 const RELATED_LIMIT = 3;
 
-function relatedPlacesFor(place, places) {
+function relatedPlacesFor(place, places, lang) {
   const others = (places || []).filter((item) => item?.id && item.id !== place.id);
   const similar = others.filter((item) => item.region === place.region).slice(0, RELATED_LIMIT);
   const popular = others.filter((item) => item.isPopular).slice(0, RELATED_LIMIT);
-  const picked = new Map([...similar, ...popular].map((item) => [item.id, placeCardPayload(item)]));
+  const picked = new Map([...similar, ...popular].map((item) => [item.id, placeCardPayload(item, lang)]));
   return [...picked.values()];
 }
 
-function toursStoppingAt(place, tours) {
+function toursStoppingAt(place, tours, lang) {
   return (tours || [])
     .filter((tour) => (tour.itinerary || []).some((stop) => stop?.placeId === place.id))
     .slice(0, RELATED_LIMIT)
-    .map(({ id, slug, title, img, duration }) => ({ id, slug, title, img, duration, itinerary: [{ placeId: place.id }] }));
+    .map((tour) => ({
+      id: tour.id,
+      slug: getContentSlug(tour),
+      title: inPageLanguage(tour.title, lang),
+      img: tour.img,
+      duration: inPageLanguage(tour.duration, lang),
+      itinerary: [{ placeId: place.id }],
+    }));
 }
 
 // Pre-render the current places at build time; new ones render on first request.
@@ -66,7 +73,7 @@ export async function generateMetadata({ params }) {
       name: title,
       region,
       lang,
-      hasTours: toursStoppingAt(place, tours).length > 0,
+      hasTours: toursStoppingAt(place, tours, lang).length > 0,
       inGeorgia: asLocalizedText(place.region, "ka") !== "თურქეთი",
     }),
     description: toMetaDescription(desc),
@@ -133,9 +140,9 @@ export default async function PlaceDetailPage({ params }) {
       )}
       <Suspense fallback={<div style={{ padding: "4rem", textAlign: "center", color: "#0c2740" }}>...</div>}>
         <PlaceDetailClient
-          initialPlace={place}
-          initialAllPlaces={relatedPlacesFor(place, places)}
-          initialTours={toursStoppingAt(place, tours)}
+          initialPlace={placePagePayload(place, lang)}
+          initialAllPlaces={relatedPlacesFor(place, places, lang)}
+          initialTours={toursStoppingAt(place, tours, lang)}
           transfers={transfers && (
             <div className="place-transfers">
               <h2 className="gt-h2">{transfers.title}</h2>

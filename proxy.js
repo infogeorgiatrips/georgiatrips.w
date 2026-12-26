@@ -6,7 +6,6 @@ import {
   isStaticAssetRequest,
   logSecurityEvent,
 } from "./app/lib/security";
-import { checkDistributedRateLimit } from "./app/lib/server/distributedRateLimit";
 
 // "/" has no language of its own: send each visitor to their browser
 // language, falling back to English (the hreflang x-default). A temporary
@@ -261,6 +260,8 @@ export async function proxy(request) {
       return tooManyRequests(apiRetryAfter || 60, rateLimitMax);
     }
     // Shared limits for the costly endpoints (Upstash Redis; no-op without it).
+    // Imported here, so a cold start for a page URL does not load the Redis client.
+    const { checkDistributedRateLimit } = await import("./app/lib/server/distributedRateLimit");
     const shared = await checkDistributedRateLimit(pathname, getClientIp(request));
     if (shared.limited) {
       logSecurityEvent("rate_limited", request, { scope: "distributed", rule: shared.rule });

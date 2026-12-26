@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import TourPrice from "../TourPrice";
@@ -31,6 +31,8 @@ const labelStyle = (code) => {
   };
 };
 
+const noChanges = () => () => {};
+
 // Georgia as a raised model. The chosen region lifts out in gold and the panel
 // shows one of its tours, or how to ask for a private trip there. The region
 // names are the controls: on the map on wide screens, a swipeable row under it
@@ -41,6 +43,9 @@ export default function GeorgiaMap({ regions = [] }) {
   const [active, setActive] = useState(regions[0]?.code);
   const shown = byCode[active];
   const names = useRef(null);
+  // The outlines are 43 KB of decoration, written into the page they would be a
+  // sixth of it. The browser draws them; the names and links are in the HTML.
+  const inBrowser = useSyncExternalStore(noChanges, () => true, () => false);
 
   // On phones the names are a swipeable row: bring the chosen one into view.
   const choose = (code) => {
@@ -74,33 +79,37 @@ export default function GeorgiaMap({ regions = [] }) {
     <>
       <div className="gt-land-map">
         <svg viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} className="gt-land-svg" aria-hidden="true">
-          <path d={LAND} className="gt-land-slab" />
-          <g>
-            {Object.entries(REGION_PATHS).map(([code, d]) => {
-              const info = byCode[code];
-              return (
-                <path
-                  key={code}
-                  d={d}
-                  className={`gt-land-region${info ? " is-open" : ""}${info?.tourCount > 0 ? " has-tours" : ""}`}
-                  onClick={info ? () => choose(code) : undefined}
-                />
-              );
-            })}
-          </g>
-          <path key={active} d={REGION_PATHS[active]} className="gt-land-raised" />
-          {locations.map((loc) => (
-            <circle
-              key={loc.id}
-              cx={loc.x}
-              cy={loc.y}
-              r="3.6"
-              className={`gt-land-pin${loc.region === active ? " is-raised" : ""}`}
-              onClick={() => choose(loc.region)}
-            >
-              <title>{loc.label}</title>
-            </circle>
-          ))}
+          {inBrowser && (
+            <>
+              <path d={LAND} className="gt-land-slab" />
+              <g>
+                {Object.entries(REGION_PATHS).map(([code, d]) => {
+                  const info = byCode[code];
+                  return (
+                    <path
+                      key={code}
+                      d={d}
+                      className={`gt-land-region${info ? " is-open" : ""}${info?.tourCount > 0 ? " has-tours" : ""}`}
+                      onClick={info ? () => choose(code) : undefined}
+                    />
+                  );
+                })}
+              </g>
+              <path key={active} d={REGION_PATHS[active]} className="gt-land-raised" />
+              {locations.map((loc) => (
+                <circle
+                  key={loc.id}
+                  cx={loc.x}
+                  cy={loc.y}
+                  r="3.6"
+                  className={`gt-land-pin${loc.region === active ? " is-raised" : ""}`}
+                  onClick={() => choose(loc.region)}
+                >
+                  <title>{loc.label}</title>
+                </circle>
+              ))}
+            </>
+          )}
         </svg>
 
         <div ref={names} className="gt-land-names" role="group" aria-label={t("homepage.mapHint")} data-active={active}>
