@@ -117,7 +117,8 @@ const wants = (patch = {}) => ({ language: "English", reply: "Sure! We will send
 const says = (patch) => ({ photos: "none", cars: [], relay: false, request: 1, reply: "", decision: "other", ...patch });
 const toManager = () => texts.filter((t) => t.to === MANAGER).map((t) => t.text);
 const toCustomers = () => texts.filter((t) => t.to !== MANAGER);
-const plates = () => [...new Set(photos.map((p) => p.file.split("/")[2]))];
+const plates = (to) => [...new Set(photos.filter((p) => !to || p.to === to).map((p) => p.file.split("/")[2]))];
+const captions = () => photos.filter((p) => p.to === MANAGER && p.caption).map((p) => p.caption);
 const askedFor = async (id, patch) => {
   answers = [wants(patch)];
   await write(id, "Can you send me a photo of the car please?");
@@ -192,7 +193,7 @@ test("two customers wait: a bare answer is never guessed", async () => {
   assert.deepEqual([plates(), photos[0].to], [["gt-999-rp"], ANNA]);
 });
 
-test("the manager's own request: his jeep at once, two sedans are asked about", async () => {
+test("the manager's own request: his jeep at once, of two sedans he sees both and picks", async () => {
   await askedFor(ANNA);
   answers = [says({ photos: "car", cars: ["GL-017-SH"] })];
   await write(MANAGER, "გაუგზავნე ამ კლიენტს ჩემი ჯიპის ფოტოები გთხოვ");
@@ -201,10 +202,69 @@ test("the manager's own request: his jeep at once, two sedans are asked about", 
   // The model picks one of two sedans by itself: not accepted.
   answers = [says({ photos: "car", cars: ["GT-999-RP"], request: 0 })];
   await write(MANAGER, "Anna-ს გაუგზავნე სედანის ფოტოები");
-  assert.equal(photos.length, 0);
+  assert.deepEqual([plates(ANNA), plates(MANAGER)], [[], ["nk-019-sh", "gt-999-rp"]]);
   assert.match(toManager().at(-1), /1\. NK-019-SH.*\n2\. GT-999-RP/);
   await write(MANAGER, "2");
-  assert.deepEqual([plates(), photos[0].to], [["gt-999-rp"], ANNA]);
+  assert.deepEqual(plates(ANNA), ["gt-999-rp"]);
+});
+
+test("the manager asks for a car's photos: they go to him at once, without a word or a model", async () => {
+  for (const [words, expected] of [
+    ["ჩემი ჯიპის ფოტოები გამომიგზავნე", ["gl-017-sh"]],
+    ["ნიკუშას მანქანის ფოტოები", ["nk-019-sh"]],
+    ["ვიტოს სურათები მინდა", ["gl-700-sh"]],
+    ["სედანის ფოტოები ჩამიგდე რა", ["nk-019-sh", "gt-999-rp"]],
+    ["send me photos of the sprinter", ["gt-888-rp"]],
+    ["gamomigzavne camry", ["gt-999-rp"]],
+  ]) {
+    photos = [];
+    await write(MANAGER, words);
+    assert.deepEqual(plates(MANAGER), expected, words);
+    assert.equal(captions().length, expected.length, words);
+  }
+  photos = [];
+  await write(MANAGER, "მანქანების ფოტოები გამომიგზავნე");
+  assert.equal(plates(MANAGER).length, CARS.length);
+  assert.equal(photos.length, 3 * CARS.length);
+  assert.deepEqual([texts, modelCalls], [[], []]);
+});
+
+test("photos for himself while a customer waits: the customer gets none, the question stays open", async () => {
+  await askedFor(ANNA);
+  await askedFor(JOHN);
+  const before = texts.length;
+  await write(MANAGER, "ჯერ მე გამომიგზავნე ქემრის ფოტოები");
+  assert.deepEqual([plates(MANAGER), plates(ANNA), plates(JOHN)], [["gt-999-rp"], [], []]);
+  assert.equal(texts.length, before);
+  const first = chat(MANAGER).messages.find((m) => m.direction === "out");
+  await write(MANAGER, { text: "ნიკუშასი", replyTo: first.id });
+  assert.deepEqual(plates(ANNA), ["nk-019-sh"]);
+});
+
+test("for a customer, but which one is unknown: no question, the photos come to him; a name sends them on", async () => {
+  await askedFor(ANNA);
+  await askedFor(JOHN);
+  answers = [says({ photos: "car", cars: ["GL-017-SH"], request: 0 })];
+  await write(MANAGER, "გაუგზავნე კლიენტს ჩემი ჯიპის ფოტოები");
+  assert.deepEqual([plates(MANAGER), plates(ANNA), plates(JOHN)], [["gl-017-sh"], [], []]);
+  assert.match(toManager().at(-1), /კლიენტთან არ წასულა/);
+  assert.doesNotMatch(toManager().at(-1), /[?]|რომელ/);
+  await write(MANAGER, "ანას");
+  assert.deepEqual([plates(ANNA), plates(JOHN)], [["gl-017-sh"], []]);
+});
+
+test("words about photos that ask for none are left to the model", async () => {
+  for (const words of ["ჯიპის ფოტოები უკვე გავუგზავნე", "ჯიპის ფოტოები არ მინდა"]) {
+    answers = [says({ request: 0 })];
+    await write(MANAGER, words);
+  }
+  assert.deepEqual([photos, texts, modelCalls.length], [[], [], 2]);
+});
+
+test("photos to the manager that fail are told to him", async () => {
+  photoError = "შეცდომა 131000";
+  await write(MANAGER, "ჯიპის ფოტოები გამომიგზავნე");
+  assert.match(toManager()[0], /⚠️.*131000/);
 });
 
 test("a photo with an instruction is passed on, by name or number", async () => {

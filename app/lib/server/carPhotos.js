@@ -2,7 +2,8 @@
 // manager is asked which car goes (every car on its own line), and only the
 // car they confirm is sent. The customer never hears about that question.
 // The manager may also ask for it themselves ("send them my jeep's photos"),
-// or send a photo to be passed on. inboxAi.js decides when; this file knows
+// or send a photo to be passed on. Photos they want for themselves, or for a
+// customer we cannot tell, go into their own chat without a question. inboxAi.js decides when; this file knows
 // the cars, sends the photos and remembers what was asked.
 //
 // Cars and photos: scripts/import-cars.mjs → cars.json + public/car-photos/.
@@ -96,6 +97,13 @@ export const wantsAll = (text) => ALL.test(String(text || ""));
 export const isNumber = (text) => /^\s*\d{1,2}\s*[.)]?\s*$/.test(String(text || ""));
 export const isYes = (text) => YES.test(String(text || "").trim());
 
+// Whom the photos are for, in the manager's words: "გამომიგზავნე" (send me),
+// "გაუგზავნე" (send them).
+const TO_ME = /მომიგზავნ|მომიგდ|ჩამიგდ|ჩამიყარ|მომიყარ|მომაწოდ|მომეც|მაჩვენ|მანახ|(?:ga(?:d)?mo|mo)migzavn|chamigd|machven|manax|\bsend me\b|\bshow me\b|пришли(?:те)?\s+мне|скинь(?:те)?\s+мне|мне\s+(?:пришли|скинь|отправь)/iu;
+const TO_CUSTOMER = /უგზავნ|უგდ|უყარ|გადაეც|აჩვენოთ|კლიენტ|ugzavn|klient|client|customer|\bsend (?:him|her|them)\b|отправь(?:те)? (?:ему|ей|им)|клиент/iu;
+export const wantsForSelf = (text) => TO_ME.test(String(text || ""));
+export const wantsForCustomer = (text) => !wantsForSelf(text) && TO_CUSTOMER.test(String(text || ""));
+
 const PHOTO_WORDS = /photo|picture|\bpics?\b|фот|снимк|картинк|ფოტო|სურათ|\bfoto|\bsurat|fotoğraf|resim|resmi|صور|תמונ/iu;
 const CAR_WORDS = /\bcars?\b|vehicle|sedan|mini ?van|minibus|\bvan\b|jeep|sprinter|машин|авто|седан|минив[эе]н|джип|მანქან|სედან|მინივენ|ჯიპ|სპრინტერ|manqan|araba|\baraç|سيار|רכב|מכונית/iu;
 export const mentionsPhotos = (text) => PHOTO_WORDS.test(String(text || ""));
@@ -135,7 +143,7 @@ async function sendPhotos({ channel, id, languageCode = "en" }, photos) {
     return photos.length;
   }
   const one = async (p) =>
-    channel === "whatsapp" ? sendWhatsAppPhoto({ to: id, file: await p.load(), source: "ai" }) : sendPagePhoto({ to: id, url: p.url, channel, source: "ai" });
+    channel === "whatsapp" ? sendWhatsAppPhoto({ to: id, file: await p.load(), source: "ai", ...(p.caption ? { caption: p.caption } : {}) }) : sendPagePhoto({ to: id, url: p.url, channel, source: "ai" });
   let sent = 0;
   let failure = null;
   for (let i = 0; i < photos.length; i += 4) {
@@ -151,11 +159,13 @@ async function sendPhotos({ channel, id, languageCode = "en" }, photos) {
   return sent;
 }
 
-export function sendCar(target, car) {
-  const photos = Array.from({ length: car.photos }, (_, i) => {
+// `caption` (under the first photo) is only for the manager.
+export function sendCar(target, car, { caption = "", most = Infinity } = {}) {
+  const photos = Array.from({ length: Math.min(car.photos, most) }, (_, i) => {
     const url = `${SITE_URL}/car-photos/${car.plate.toLowerCase()}/${i + 1}.jpg`;
     return {
       url,
+      caption: i === 0 ? caption : "",
       load: async () => {
         const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (!res.ok) throw new Error(`ფოტო ვერ ჩაიტვირთა (${res.status})`);
@@ -164,6 +174,11 @@ export function sendCar(target, car) {
     };
   });
   return sendPhotos(target, photos);
+}
+
+// Into the manager's own chat, each car with its name. Many cars: a few each.
+export async function sendCarsToManager(managerId, list) {
+  for (const car of list) await sendCar({ channel: "whatsapp", id: managerId }, car, { caption: carLabel(car), most: list.length > 2 ? 3 : Infinity });
 }
 
 export const forwardMedia = (target, mediaIds) =>
@@ -232,7 +247,10 @@ export async function askWhichCar({ channel, id, languageCode, summary = "", opt
   const details = withoutContacts(summary).split(/;\s*/).filter(Boolean).join("\n");
   const type = TYPE_NAMES[String(wanted).toLowerCase()];
   const text =
-    (byCustomer ? `🚗 კლიენტი ითხოვს მანქანის ფოტოებს${type ? ` (${type})` : ""}.` : "🚗 რამდენიმე მანქანა შეესაბამება.") +
+    !byCustomer
+      ? // The manager has just got the photos of all of these.
+        `🚗 კლიენტს გავუგზავნი იმას, რომლის ნომერსაც მომწერთ:\n${numbered(options.map(carLabel))}`
+      : `🚗 კლიენტი ითხოვს მანქანის ფოტოებს${type ? ` (${type})` : ""}.` +
     (details ? `\n\n${details}` : "") +
     (options.length > 1
       ? `\n\nრომელი მანქანის ფოტოები გავუგზავნო?\n${numbered(options.map(carLabel))}\n\nმომწერეთ ნომერი ან სახელი.`
@@ -259,6 +277,13 @@ export async function askWhichCustomer({ targets, plates = [], media = [] }) {
   if (!result.ok) return;
   const kept = targets.slice(0, 6).map(({ channel, id, summary, languageCode }) => ({ channel, id, summary, languageCode }));
   await setConfig(KEY, { choice: { messageId: result.messageId, targets: kept, plates, media, at: Date.now() } });
+}
+
+// The photos went to the manager, who had meant them for a customer we could
+// not tell: said once, and a name or number they then write is enough.
+export async function noteNotSent(plates) {
+  const result = await sendToManager("📷 ფოტოები აქ გამოგიგზავნეთ, კლიენტთან არ წასულა. თუ კლიენტსაც უნდა, მომწერეთ მისი სახელი ან ტელეფონი.");
+  if (result.ok) await setConfig(KEY, { choice: { messageId: result.messageId, targets: [], plates, media: [], at: Date.now() } });
 }
 
 export const clearChoice = () => setConfig(KEY, { choice: null });

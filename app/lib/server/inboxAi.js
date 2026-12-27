@@ -105,6 +105,10 @@ import {
   sendCar,
   setAsk,
   wantsAll,
+  noteNotSent,
+  sendCarsToManager,
+  wantsForCustomer,
+  wantsForSelf,
 } from "./carPhotos";
 import { asksForPrice, buildOffer, hasPlaceholder, listsCars, offerMessage, offerTextFor, optionsText, priceFrom, vehicleChoice, vehiclesIn } from "../ai/offer.ts";
 import { carsFor, checkOffer } from "./offerCheck";
@@ -1106,10 +1110,10 @@ Decide:
 // answer's shape only when there is something about photos to decide.
 const PHOTO_RULES = `
 
-Photos. The manager can have photos of a car, or a photo they sent us themselves, sent to a customer:
-- "photos": "car" when they confirm or ask for photos of one of our cars (an answer to our question which car goes, or on their own: "გაუგზავნე ჩემი ჯიპის ფოტოები"); "attached" when a photo they sent in this chat is to be passed on to a customer ("ეს ფოტო გაუგზავნე", also when the photo came in an earlier message); "other_car" when they answer our question by saying they will find another car or will send other photos; otherwise "none". A price, an "ok" to a price or a message about something else is "none".
+Photos. The manager can ask to see photos of a car themselves, or have them, or a photo they sent us, sent to a customer:
+- "photos": "car" when they confirm or ask for photos of one of our cars (an answer to our question which car goes, or on their own: "გაუგზავნე ჩემი ჯიპის ფოტოები", or for themselves: "გამომიგზავნე ჩემი ჯიპის ფოტოები"); "attached" when a photo they sent in this chat is to be passed on to a customer ("ეს ფოტო გაუგზავნე", also when the photo came in an earlier message); "other_car" when they answer our question by saying they will find another car or will send other photos; otherwise "none". A price, an "ok" to a price or a message about something else is "none".
 - "cars": with "car", the plate numbers from the list below that fit their words. All that fit when several do; never pick one yourself.
-- "request" is the customer who gets the photos; 0 if the message does not tell which.
+- "request" is the customer who gets the photos; 0 if the message does not tell which, or the manager wants them for themselves. We never ask the manager about it.
 - For the photos alone "relay" is false and "reply" is empty: they go out by themselves. Only if the manager also says something else for the customer, write that in "reply" with "relay" true, without whose car it is or its plate number.
 Our cars ("შენი" = the manager's own; when the manager says "ჩემი", it is these):
 {CARS}`;
@@ -1141,7 +1145,10 @@ function managerPhotos(messages, fresh, forwarded) {
 async function passPhotosOn(managerId, target, { cars = [], media = [], all = false }) {
   if (!media.length && cars.length !== 1 && !all) {
     await clearChoice();
-    await askWhichCar({ channel: target.channel, id: target.id, languageCode: target.languageCode, summary: target.summary, options: cars.length ? cars : CARS });
+    const options = cars.length ? cars : CARS;
+    if (await photosToManager(managerId, options)) {
+      await askWhichCar({ channel: target.channel, id: target.id, languageCode: target.languageCode, summary: target.summary, options });
+    }
     return;
   }
   const lock = `car_photos_lock:${target.channel}:${target.id}`;
@@ -1173,6 +1180,23 @@ async function passPhotosOn(managerId, target, { cars = [], media = [], all = fa
   await sendTelegram(`📷 ${how}\n${CHANNEL_LABELS[target.channel]}, ${name}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
 }
 
+// The manager wants to see a car's photos: straight into their chat, without a
+// question or a word about it. → whether they went
+async function photosToManager(managerId, cars) {
+  try {
+    await sendCarsToManager(managerId, cars.length ? cars : CARS);
+    return true;
+  } catch (err) {
+    console.error("[inbox ai] photos not sent to the manager:", err?.message || err);
+    await sendWhatsApp({ to: managerId, text: `⚠️ ფოტოები ვერ გამოგიგზავნეთ: ${err?.message || err}`, source: "ai" }).catch(() => {});
+    return false;
+  }
+}
+
+// More than a request for photos in the manager's words, or not one at all
+// ("უკვე გავუგზავნე", "200 ლარი უთხარი"): the model reads those.
+const MORE_THAN_PHOTOS = /(?<!\p{L})(არ|აღარ|ნუ|ვერ|უკვე|უთხარ\p{L}*)(?!\p{L})|ლარ|₾|\bgel\b/iu;
+
 // What the manager's message says about photos when that is certain without a
 // model: the number of a car or a customer, "კი" to a single car, a photo
 // alone. True when it was handled.
@@ -1180,7 +1204,21 @@ async function photosWithoutModel(managerId, { state, fresh, words, media, targe
   const answers = (id) => Boolean(id) && (fresh.some((m) => m.replyTo === id) || (lastOut?.id === id && !fresh.some((m) => m.replyTo)));
   const freshPhotos = fresh.some((m) => m.type === "image");
 
+  const waiting = state.items.filter((a) => a.status === "waiting");
   const { choice } = state;
+  const wanted = matchCars(words);
+  const forSelf = wantsForSelf(words);
+  if (words && !freshPhotos && !quoted && !MORE_THAN_PHOTOS.test(words) && words.split(/\s+/).length <= 12) {
+    const asks = mentionsPhotos(words) ? forSelf || wanted.length > 0 : forSelf && wanted.length > 0;
+    // Without "send me" it may be the answer to a question of ours, or about a
+    // customer they name.
+    if (asks && (forSelf || (!waiting.length && !choice && !wantsForCustomer(words) && !(await findNamed()).length))) {
+      const asked = waiting.length === 1 && !wantsAll(words) ? waiting[0].options.map(carByPlate).filter(Boolean) : [];
+      await photosToManager(managerId, wanted.length ? wanted : asked);
+      return true;
+    }
+  }
+
   if (choice && answers(choice.messageId) && words) {
     const named = await findNamed();
     const target = isNumber(words) ? choice.targets[Number.parseInt(words, 10) - 1] : isYes(words) && choice.targets.length === 1 ? choice.targets[0] : named.length === 1 ? named[0] : null;
@@ -1191,7 +1229,6 @@ async function photosWithoutModel(managerId, { state, fresh, words, media, targe
     }
   }
 
-  const waiting = state.items.filter((a) => a.status === "waiting");
   if (words && !freshPhotos) {
     // "ნიკუშასი" names a car even when another question of ours came after it;
     // a bare number or "კი" only answers the latest one.
@@ -1220,8 +1257,9 @@ async function photosWithoutModel(managerId, { state, fresh, words, media, targe
 // The model's reading of the manager's words about photos, carried out.
 async function photosFromModel(managerId, out, { state, words, media, targets, target, findNamed }) {
   const named = target?.quoted ? [] : await findNamed();
-  const to = named.length === 1 ? named[0] : named.length ? null : target;
   const choices = named.length > 1 ? named : targets;
+  const forCustomer = wantsForCustomer(words);
+  const to = named.length === 1 ? named[0] : named.length ? null : target || (forCustomer && targets.length === 1 ? targets[0] : null);
   const ask = to && state.items.find((a) => sameChat(a, to) && a.status !== "sent");
   if (out.photos === "other_car") {
     const waiting = ask || (state.items.filter((a) => a.status === "waiting").length === 1 && state.items.find((a) => a.status === "waiting"));
@@ -1243,13 +1281,20 @@ async function photosFromModel(managerId, out, { state, words, media, targets, t
   const fromModel = [...new Set((out.cars || []).map(carByPlate).filter(Boolean))];
   const inWords = [options, CARS].map((list) => (list.length ? matchCars(words, list) : [])).find((found) => found.length) || [];
   const cars = !inWords.length || /(?<!\p{L})(არა|ნუ|გარდა)(?!\p{L})/u.test(words) ? fromModel : inWords;
-  if (!to) await askWhichCustomer({ targets: choices, plates: cars.map((c) => c.plate) });
+  // For a customer only when the manager says so or answers our question about
+  // one; otherwise the photos are for the manager. No "for which booking?".
+  const request = mentionsPhotos(words) || forCustomer;
+  if (wantsForSelf(words) || (request && !(to && (forCustomer || ask || named.length || target?.quoted)))) {
+    const shown = cars.length ? cars : options.length ? options : (state.choice?.plates || []).map(carByPlate).filter(Boolean);
+    if ((await photosToManager(managerId, shown)) && forCustomer) await noteNotSent(shown.map((c) => c.plate));
+  } else if (!to) await askWhichCustomer({ targets: choices, plates: cars.map((c) => c.plate) });
   else await passPhotosOn(managerId, to, { cars: cars.length ? cars : options, all: cars.length > 1 && wantsAll(words) });
 }
 
 async function relayManagerReply(managerId, settings) {
   const conversation = await getConversation("whatsapp", managerId);
-  const messages = await listMessages("whatsapp", managerId, 40);
+  // Photos we sent the manager must not push the words out of the history.
+  const messages = (await listMessages("whatsapp", managerId, 100)).filter((m) => !(m.direction === "out" && m.type === "image")).slice(-40);
   const last = messages[messages.length - 1];
   if (!conversation || !last || last.direction !== "in") return;
   const since = conversation.aiHandledAt || 0;
@@ -1269,7 +1314,7 @@ async function relayManagerReply(managerId, settings) {
     state.items.some((a) => a.status === "waiting") ||
     Boolean(state.choice) ||
     (media.length > 0 && /გაუგზავნ|გადაუგზავნ|gaugzavn|send|отправ/i.test(words)) ||
-    (/გაუგზავნ|gaugzavn|send|отправ/i.test(words) && matchCars(words).length > 0);
+    ((wantsForSelf(words) || /გაუგზავნ|gaugzavn|send|отправ/i.test(words)) && matchCars(words).length > 0);
   // Customers we asked a car for, without a full request, can be meant too.
   const asked = aboutPhotos ? state.items.filter((a) => !requests.some((r) => sameChat(r, a))) : [];
   const open = [...requests, ...asked.map((a) => ({ channel: a.channel, id: a.id, summary: a.summary, language: "", languageCode: a.languageCode, messageIds: [], at: a.at }))];
@@ -1344,7 +1389,8 @@ async function relayManagerReply(managerId, settings) {
   const number = quotedIndex >= 0 ? quotedIndex + 1 : Number(out.request) || 0;
   // "დაადასტურე" with one request open can only mean that one.
   const lastWord = finalWord(managerText);
-  const target = open[number - 1] || (lastWord && open.length === 1 ? open[0] : undefined);
+  // So can an answer for "the customer": nobody is asked which one.
+  const target = open[number - 1] || (open.length === 1 && (lastWord || (out.relay && reply)) ? open[0] : undefined);
   const managerLabel = settings.forward?.name || "მენეჯერი";
 
   if (aboutPhotos && ["car", "attached", "other_car"].includes(out.photos)) {
