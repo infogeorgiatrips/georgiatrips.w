@@ -62,7 +62,8 @@ export async function POST(request) {
   // Answered at once (Pub/Sub would retry a slow answer); the mail is read after.
   after(async () => {
     const ready = await mailReady().catch(() => ({}));
-    if (!ready.gmail || !ready.gemini) return;
+    // Without a model GetYourGuide's bookings are still read.
+    if (!ready.gmail) return;
     // A mail read or archived: nothing to do.
     if (!(await newMailSince(historyId, emailAddress))) return;
     // Only the mailbox the mail came to.

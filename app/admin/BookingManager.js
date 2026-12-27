@@ -17,6 +17,10 @@ import { customerMessage, whatsappToCustomer, GOOGLE_REVIEW_URL } from "../lib/c
 import { VEHICLES } from "../lib/vehicles";
 import ManualBookingForm from "./ManualBookingForm";
 
+// When this browser last looked for GetYourGuide's new mails by itself.
+const AUTO_IMPORT_MS = 2 * 60 * 1000;
+let lastAutoImport = 0;
+
 const sourceOf = (b) => {
   const key = b.source?.utm_source || "";
   return BOOKING_SOURCES[key]?.label || key;
@@ -174,6 +178,23 @@ export default function BookingManager({ tours = [] }) {
         return 0;
       });
   }, [bookings, statusFilter, searchQuery, sortBy, rates]);
+
+  // GetYourGuide's new mails, by itself as the bookings open. Quiet unless
+  // something was added; the list above updates on its own.
+  useEffect(() => {
+    if (Date.now() - lastAutoImport < AUTO_IMPORT_MS) return;
+    lastAutoImport = Date.now();
+    adminFetch("/api/admin/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "import-getyourguide", auto: true }),
+    })
+      .then((res) => (res.ok ? res.json() : {}))
+      .then(({ created }) => {
+        if (created) setListMessage({ type: "success", text: `GetYourGuide: თავისით დაემატა ${created} ჯავშანი` });
+      })
+      .catch(() => {});
+  }, []);
 
   // Bookings GetYourGuide mailed before this import existed, or that were missed.
   const handleImport = async () => {
@@ -336,7 +357,7 @@ export default function BookingManager({ tours = [] }) {
             className="admin-btn-add"
             onClick={handleImport}
             disabled={importing}
-            title="ბოლო 60 დღის GetYourGuide-ის მეილებიდან დაემატება მომავალი ტურები, რომლებიც სიაში ჯერ არ არის. ახალი ჯავშნები თავისით ემატება."
+            title="ბოლო 60 დღის GetYourGuide-ის მეილებიდან დაემატება მომავალი ტურები, რომლებიც სიაში ჯერ არ არის. ახალი ჯავშნები თავისით ემატება, ღილაკი მხოლოდ სათადარიგოა."
           >
             {importing ? "მეილები იკითხება..." : "GetYourGuide-ის მეილების შემოტანა"}
           </button>

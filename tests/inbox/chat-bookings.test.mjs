@@ -130,7 +130,8 @@ test("confirmed: the transfer is stored, the phones, the owner and the manager a
   assert.equal(b.source.source, "whatsapp");
   assert.deepEqual([b.customer.fullName, b.customer.phone], ["Ann", `+${CUSTOMER}`]);
   assert.deepEqual(pushed, [b.bookingId]);
-  assert.deepEqual(toCustomer, ["Your trip is confirmed."]);
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0], /^Your booking is confirmed!/);
   const said = toManager.join("\n");
   assert.match(said, new RegExp(b.bookingId));
   assert.match(said, new RegExp(`7 თებერვალი ${NEXT_YEAR}`));
@@ -168,7 +169,8 @@ test("the customer agreed and the offer still waits: the confirmation books, the
   answers = [relay({ decision: "approve" }), read()];
   await manager("დადასტურებულია");
   assert.equal(stored().length, 1);
-  assert.deepEqual(toCustomer, ["Your trip is confirmed."]);
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0], /^Your booking is confirmed!/);
   assert.equal(config.manager_requests.items[0].offer.status, "sent");
 });
 
@@ -210,8 +212,9 @@ test("the database refuses it: the manager and the owner hear that it is not sav
   answers = [relay(), read()];
   await manager("დადასტურებულია");
   assert.match(toManager.at(-1), /ვერ მოხერხდა/);
-  assert.match(telegram.at(-1), /დაამატეთ ხელით/);
-  assert.deepEqual(toCustomer, ["Your trip is confirmed."]);
+  assert.match(telegram.join("\n"), /დაამატეთ ხელით/);
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0], /^Your booking is confirmed!/);
 });
 
 test("the form's list holds the orders that are not booked yet", async () => {

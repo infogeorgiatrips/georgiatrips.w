@@ -38,6 +38,9 @@
 // summary and a customer's chat remember the mailbox ("account"), and the
 // reply goes out from it. A mailbox added later is read from the moment it
 // was connected: its older mail is left alone.
+//
+// GetYourGuide's bookings do not wait for any of this: importNewGetYourGuide
+// looks for them by itself, in every folder and without a model.
 
 import { answerNewMessages, generate } from "./inboxAi";
 import { importPartnerMails, isFromGetYourGuide } from "./getYourGuide";
@@ -490,6 +493,8 @@ async function summarize(mails) {
 export async function syncMail({ budgetMs = 45000, key } = {}) {
   const ready = await mailReady();
   if (!ready.gmail) throw new Error("Gmail არ არის დაკავშირებული.");
+  // First, and whatever happens to the rest.
+  const { booked } = await importNewGetYourGuide({ key });
   if (!ready.gemini) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   const keys = [];
@@ -508,7 +513,7 @@ export async function syncMail({ budgetMs = 45000, key } = {}) {
     const left = budgetMs - (Date.now() - started);
     if (left < 5000) break;
     try {
-      const run = await syncAccount(k, { budgetMs: left, ourAddresses, toAnswer });
+      const run = await syncAccount(k, { budgetMs: left, ourAddresses, toAnswer, booked });
       if (run.busy) busy++;
       for (const f of Object.keys(total)) total[f] += run[f] || 0;
     } catch (err) {
@@ -523,7 +528,8 @@ export async function syncMail({ budgetMs = 45000, key } = {}) {
   return { ...total, ...(busy && busy === keys.length ? { busy: true } : {}), toAnswer: toAnswer.length };
 }
 
-async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
+// `booked`: ids of GetYourGuide's mails that are bookings on the site already.
+async function syncAccount(key, { budgetMs, ourAddresses, toAnswer, booked }) {
   const lock = key === PRIMARY ? LOCK : `${LOCK}:${key}`;
   if (!(await claimLock(lock, 110 * 1000))) return { added: 0, remaining: 0, busy: true };
   const started = Date.now();
@@ -559,10 +565,6 @@ async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
       .map(parseMessage)
       // Gmail's "after:" is a hint; the mail's own time decides.
       .filter((mail) => mail.receivedAt >= onlyAfter);
-
-    // GetYourGuide's booking mails become confirmed bookings, without a model
-    // (getYourGuide.js); the summaries below are written as before.
-    const booked = await importPartnerMails(fetched, account);
 
     // Bulk mail in Spam or Promotions: kept out of sight, without a model call.
     const mails = [];
@@ -648,12 +650,65 @@ async function syncAccount(key, { budgetMs, ourAddresses, toAnswer }) {
   }
 }
 
+// GetYourGuide's new mails → bookings (getYourGuide.js), as if the admin had
+// pressed the button: on every Gmail push, every 10 minutes (api/cron/offers)
+// and when the admin opens the bookings. Every folder is searched: a mail that
+// a Gmail filter archived or labelled is found too. Each mail is read once
+// (inbox_config "gyg_mails:<mailbox>"); one that could not be stored is tried
+// again. `key`: only that mailbox. Never throws.
+// → { created, booked: ids of the mails that are bookings now }
+const GYG_FROM = "{from:getyourguide.com from:notification.getyourguide.com}";
+const GYG_DAYS = 7;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export async function importNewGetYourGuide({ key: only } = {}) {
+  const booked = new Set();
+  const total = { created: 0, existing: 0, past: 0, unreadable: [] };
+  const keys = await accountKeys().catch(() => []);
+  for (const key of keys) {
+    if (only && key !== only) continue;
+    const lock = `gyg_lock:${key}`;
+    let locked = false;
+    try {
+      if (!(await storedToken(key))) continue;
+      // Another run may have looked just before this mail came: wait for it.
+      for (let i = 0; i < 4 && !(locked = await claimLock(lock, 60 * 1000)); i++) await pause(2000);
+      if (!locked) continue;
+      const state = `gyg_mails:${key}`;
+      const seen = (await getConfig(state))?.seen || {};
+      const token = await accessToken(key);
+      const { messages = [] } = await gmail(token, `/messages?maxResults=50&q=${encodeURIComponent(`${GYG_FROM} newer_than:${GYG_DAYS}d`)}`);
+      const fresh = messages.map((m) => m.id).filter((id) => !seen[id] || seen[id].failed);
+      if (fresh.length) {
+        const mails = [];
+        for (let i = 0; i < fresh.length; i += 10) {
+          const part = await Promise.all(fresh.slice(i, i + 10).map((id) => gmail(token, `/messages/${id}?format=full`)));
+          mails.push(...part.map(parseMessage));
+        }
+        const account = String((await getConfig(key))?.email || "").toLowerCase();
+        const failed = new Set();
+        const told = new Set(fresh.filter((id) => seen[id]?.failed));
+        const now = await importPartnerMails(mails, account, { upcomingOnly: true, total, failed, told });
+        for (const id of fresh) seen[id] = { at: Date.now(), ...(now.has(id) ? { booked: true } : {}), ...(failed.has(id) ? { failed: true } : {}) };
+        // Mails the search no longer returns are forgotten.
+        const keep = Date.now() - (GYG_DAYS + 3) * DAY;
+        await setConfig(state, { seen: Object.fromEntries(Object.entries(seen).filter(([, s]) => s.at > keep)) });
+      }
+      for (const [id, s] of Object.entries(seen)) if (s.booked) booked.add(id);
+    } catch (err) {
+      console.error("[mail] GetYourGuide:", err?.message || err);
+    } finally {
+      if (locked) await releaseLock(lock).catch(() => {});
+    }
+  }
+  return { created: total.created, booked };
+}
+
 // GetYourGuide's booking mails of the last two months, from every mailbox: the
 // upcoming tours that are not in the admin panel yet are added (the admin's
-// button; new mails are added by syncAccount as they arrive).
+// button; new mails are added by importNewGetYourGuide as they arrive).
 export async function importGetYourGuide() {
   const total = { created: 0, existing: 0, past: 0, unreadable: [] };
-  const query = "{from:getyourguide.com from:notification.getyourguide.com} subject:booking newer_than:60d";
+  const query = `${GYG_FROM} subject:booking newer_than:60d`;
   let mailboxes = 0;
   for (const key of await accountKeys()) {
     if (!(await storedToken(key))) continue;

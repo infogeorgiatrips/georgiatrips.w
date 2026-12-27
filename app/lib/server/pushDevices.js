@@ -103,7 +103,7 @@ function bookingMessage(booking, event) {
 
 /** A booking that has just been saved. `by`: the admin who typed it in; their own phone stays quiet. */
 export async function pushNewBooking(booking) {
-  return safely([{ kind: "booking", id: String(booking.bookingId), by: booking.admin?.createdBy || "", ...bookingMessage(booking, "ახალი") }]);
+  return safely([{ kind: "booking", id: String(booking.bookingId), by: booking.admin?.createdBy || "", status: String(booking.status || ""), ...bookingMessage(booking, "ახალი") }]);
 }
 
 /** A booking an admin has just confirmed: `id` and `booking` of its document. `at` lets a phone that already knows stay quiet. */

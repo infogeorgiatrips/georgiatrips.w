@@ -17,6 +17,7 @@ import { isValidPhone } from "../bookingModel";
 import { extractAmounts } from "../ai/validator.ts";
 import { listsCars } from "../ai/offer.ts";
 import { georgianDate } from "../ai/tripFacts.ts";
+import { bookingConfirmedText } from "../ai/bookingConfirmed.ts";
 import { chatLanguage } from "../ai/language.ts";
 import { getCachedTours } from "./cachedData";
 import { claimLock, getConfig, getConversation, listContacts, listConversations, listMessages, releaseLock, setConfigEntry } from "./inboxStore";
@@ -204,6 +205,8 @@ export async function readChatBooking({ channel, id, generate, managerText = "",
   return {
     ...checked(out || {}, { channel, id, conversation, contacts, tours, messages, request, managerText, language, told }),
     confirmed: Boolean(managerText) && out?.confirmed === true,
+    // The customer's language, also one the site has no pages in.
+    code,
   };
 }
 
@@ -217,9 +220,12 @@ export async function savedFromChat(channel, id) {
     .sort((a, b) => b.at - a.at);
 }
 
-/** Remembers a stored booking of a chat; the request no longer waits for one. */
-export async function noteChatBooking(channel, id, { bookingId, type, date, title }) {
-  const entry = { bookingId: str(bookingId, 60), type: type === "transfer" ? "transfer" : "tour", date: str(date, 10), title: str(title, 200), at: Date.now() };
+/**
+ * Remembers a stored booking of a chat; the request no longer waits for one.
+ * `told`: the customer has read that it is confirmed (never told twice).
+ */
+export async function noteChatBooking(channel, id, { bookingId, type, date, title, told }) {
+  const entry = { bookingId: str(bookingId, 60), type: type === "transfer" ? "transfer" : "tour", date: str(date, 10), title: str(title, 200), told: told === true, at: Date.now() };
   await setConfigEntry(KEY, "list", `${channel}:${id}:${entry.bookingId}`, entry);
   await updateRequest(channel, id, { bookingMissing: null }).catch(() => {});
   await setConfigEntry(KEY, "waiting", `${channel}:${id}`, null).catch(() => {});
@@ -265,12 +271,14 @@ const describe = (booking, forManager = false) => {
 /**
  * The manager confirmed this customer's booking: it is stored, the team's
  * phones and Telegram are told, and `tellManager(text)` answers the manager,
- * without the customer's name or number. `sure`: the words are certain
+ * without the customer's name or number. `tellCustomer(text)` (→ whether it
+ * went) sends the one confirmation with all details, once the booking is
+ * complete; never for a booking the customer was told about. `sure`: the words are certain
  * (finalWord), the model only fills in the form. `by: "team"`: our own team
  * confirmed it to the customer. Never throws.
  * → "created", "waiting", "exists", "missing", "unsure", "busy" or "failed"
  */
-export async function bookFromChat({ channel, id, generate, managerText, managerBefore, tellManager, by = "manager", sure = false }) {
+export async function bookFromChat({ channel, id, generate, managerText, managerBefore, tellManager, tellCustomer, by = "manager", sure = false }) {
   const byTeam = by === "team";
   const lock = `booking_lock:${channel}:${id}`;
   let who = CHANNEL_LABELS[channel];
@@ -280,7 +288,7 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
     locked = await claimLock(lock, 100 * 1000);
     if (!locked) return "busy";
     const waits = byTeam ? await confirmationWaits(channel, id) : null;
-    const { form, missing, confirmed } = await readChatBooking({ channel, id, generate, managerText: [waits?.text, managerText].filter(Boolean).join("\n"), managerBefore, by });
+    const { form, missing, confirmed, code } = await readChatBooking({ channel, id, generate, managerText: [waits?.text, managerText].filter(Boolean).join("\n"), managerBefore, by });
     who = `${CHANNEL_LABELS[channel]}, ${form.name}`;
     if (!confirmed && !sure && !waits) {
       // Most of the team's messages confirm nothing: no word about them.
@@ -295,13 +303,23 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
       }
       return "missing";
     }
+    // The customer's one message has the price in it. Asked for once; the
+    // manager who confirms again without one has none to give.
+    if (!byTeam && !form.price) {
+      const asked = (await findOpenRequest(channel, id).catch(() => null))?.bookingMissing || [];
+      if (missing.length || !asked.includes("ფასი")) missing.push("ფასი");
+    }
     if (missing.length) {
       await updateRequest(channel, id, { bookingMissing: missing });
-      await tellManager(`📅 ჯავშნებში ჯერ ვერ ჩავწერე, აკლია: ${missing.join(", ")}. გთხოვთ, მომწეროთ და ჩავწერ.`);
-      await team(`📅 მენეჯერმა დაადასტურა, მაგრამ ჯავშანი ჯერ არ ჩაწერილა — ${who}\nაკლია: ${missing.join(", ")}`);
+      await tellManager(`📅 ჯავშნებში ჯერ ვერ ჩავწერე, აკლია: ${missing.join(", ")}. გთხოვთ, მომწეროთ, ჩავწერ და კლიენტს დავუდასტურებ.`);
+      await team(`📅 მენეჯერმა დაადასტურა, მაგრამ ჯავშანი ჯერ არ ჩაწერილა და კლიენტისთვის არ მიგვიწერია — ${who}\nაკლია: ${missing.join(", ")}`);
       return "missing";
     }
-    if (await alreadyBooked(channel, id, form)) {
+    const confirmation = () => tellCustomer?.(bookingConfirmedText(form, code)).catch(() => false);
+    const saved = await alreadyBooked(channel, id, form);
+    if (saved) {
+      // Added by hand in the admin before: the customer has not read it yet.
+      if (saved.told === false && !byTeam && (await confirmation())) await noteChatBooking(channel, id, { ...saved, told: true }).catch(() => {});
       if (waits) await setConfigEntry(KEY, "waiting", `${channel}:${id}`, null).catch(() => {});
       return "exists";
     }
@@ -312,7 +330,8 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
     );
     const result = await storeNewBooking(booking);
     if (result === "exists") return "exists";
-    await noteChatBooking(channel, id, { bookingId: booking.bookingId, type: booking.type, date: booking.trip.date, title: booking.tourTitle }).catch((err) =>
+    const told = byTeam || (await confirmation()) === true;
+    await noteChatBooking(channel, id, { bookingId: booking.bookingId, type: booking.type, date: booking.trip.date, title: booking.tourTitle, told }).catch((err) =>
       console.error("[chat booking] not noted:", booking.bookingId, err?.message || err)
     );
     await Promise.all([

@@ -5,13 +5,16 @@ import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const at = (p) => new URL(`../../app/lib/${p}`, import.meta.url).href;
-let docs, down, backup, alerts, telegram;
+let docs, down, backup, alerts, telegram, config, queries, locks;
 beforeEach(() => {
   docs = new Map();
   backup = new Map();
   alerts = [];
   telegram = [];
   down = false;
+  config = { mail: { email: "us@example.com" } };
+  queries = [];
+  locks = 0;
 });
 
 const up = () => {
@@ -45,18 +48,23 @@ mock.module(at("server/gmailApi.js"), {
     accountKeys: async () => ["mail"],
     storedToken: async () => "t",
     accessToken: async () => "t",
-    gmail: async (_t, path) => (path.startsWith("/messages?") ? { messages: inbox.map(({ id }) => ({ id })) } : inbox.find((m) => path.includes(`/${m.id}?`))),
+    gmail: async (_t, path) => (queries.push(decodeURIComponent(path)), path.startsWith("/messages?") ? { messages: inbox.map(({ id }) => ({ id })) } : inbox.find((m) => path.includes(`/${m.id}?`))),
   },
 });
 mock.module(at("server/inboxStore.js"), {
   exports: {
-    ...names("claimLock knownMailIds listMailDigests releaseLock saveMailDigest saveMessages setConfig setEmailMeta setMailDone clearMailDigests"),
-    getConfig: async () => ({ email: "us@example.com" }),
+    ...names("knownMailIds listMailDigests saveMailDigest saveMessages setEmailMeta setMailDone clearMailDigests"),
+    claimLock: async () => locks-- <= 0,
+    releaseLock: async () => {},
+    getConfig: async (key) => config[key] || null,
+    setConfig: async (key, patch) => void (config[key] = { ...config[key], ...patch }),
   },
 });
 mock.module(at("server/inboxAi.js"), { exports: names("answerNewMessages generate") });
 
-const { htmlToText, importGetYourGuide } = await import("../../app/lib/server/mailReader.js");
+mock.module(at("server/pushDevices.js"), { exports: { pushNewBooking: async () => {} } });
+
+const { htmlToText, importGetYourGuide, importNewGetYourGuide } = await import("../../app/lib/server/mailReader.js");
 const { importPartnerMails, isFromGetYourGuide, isNewBookingMail, parseBookingText, parseDate, parsePrice } = await import("../../app/lib/server/getYourGuide.js");
 const { parseManualBooking } = await import("../../app/lib/server/newBookings.js");
 const { customerMessage } = await import("../../app/lib/customerMessages.js");
@@ -297,6 +305,42 @@ test("Firestore down: kept in the backup, told once", async () => {
   await importPartnerMails([mail()], "");
   assert.ok(backup.has(REF));
   assert.equal(alerts.length, 1);
+});
+
+// A mail as Gmail's API returns it.
+const raw = (id, subject, text) => ({
+  id, threadId: id, internalDate: String(Date.now()), labelIds: ["CATEGORY_UPDATES"],
+  payload: {
+    mimeType: "text/plain", body: { data: Buffer.from(text).toString("base64url") },
+    headers: [{ name: "From", value: "GetYourGuide <do-not-reply@notification.getyourguide.com>" }, { name: "Subject", value: subject }, { name: "Authentication-Results", value: AUTH }],
+  },
+});
+
+test("a new mail becomes a booking by itself: any folder, once, no model, tried again after a failure", async () => {
+  inbox = [raw("a1", `Booking - S761815 - ${REF}`, COPIED)];
+  const first = await importNewGetYourGuide();
+  assert.equal(first.created, 1);
+  assert.deepEqual([...first.booked], ["a1"]);
+  assert.equal(docs.get(REF).status, "confirmed");
+  assert.equal(alerts.length, 1);
+  assert.doesNotMatch(queries[0], /in:inbox/);
+  // Nothing new: one look at the list, no mail opened, and no second booking
+  // even if the admin has deleted it since.
+  docs.clear();
+  queries = [];
+  const second = await importNewGetYourGuide();
+  assert.deepEqual([second.created, [...second.booked], queries.length, docs.size], [0, ["a1"], 1, 0]);
+
+  // The database was down when the cancellation came: read again next time.
+  docs.set(REF, { status: "confirmed" });
+  inbox.push(raw("a2", `Booking canceled - S761815 - ${REF}`, "cancelled"));
+  down = true;
+  await importNewGetYourGuide();
+  down = false;
+  assert.equal(docs.get(REF).partnerUpdate, undefined);
+  await importNewGetYourGuide();
+  assert.match(docs.get(REF).partnerUpdate.subject, /canceled/);
+  inbox = [];
 });
 
 test("the button adds upcoming tours only and tells what happened", async () => {

@@ -21,6 +21,10 @@ mock.module(new URL("../../app/lib/ai/orchestrator.ts", import.meta.url).href, {
   },
 });
 let offerRuns = 0;
+let gmailLooks = 0;
+mock.module(new URL("../../app/lib/server/mailReader.js", import.meta.url).href, {
+  exports: { importNewGetYourGuide: async () => (gmailLooks++, { created: 0, booked: new Set() }) },
+});
 mock.module(new URL("../../app/lib/server/inboxAi.js", import.meta.url).href, {
   exports: { sendDueOffers: async () => ({ sent: 0, run: ++offerRuns }) },
 });
@@ -141,6 +145,8 @@ test("cron: open offers URL does real work at most once a minute", async () => {
 
 test("cron: with CRON_SECRET the scheduled call is never throttled", async () => {
   process.env.CRON_SECRET = "test-secret-123";
+  // Gmail is looked at only for our own scheduler.
+  assert.equal(gmailLooks, 0);
   const withSecret = () => new Request(`${SITE}/api/cron/offers`, { headers: { authorization: "Bearer test-secret-123" } });
   for (let i = 0; i < 3; i++) {
     const res = await offers.GET(withSecret());

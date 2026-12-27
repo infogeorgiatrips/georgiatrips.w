@@ -241,9 +241,11 @@ async function markUpdate(reference, mail) {
 /**
  * Adds the bookings among `mails` (parsed by mailReader.js); returns the ids
  * of the mails that became a booking. One bad mail never stops the others.
- * `total` collects what happened, for the admin's button.
+ * `total` collects what happened, for the admin's button. `failed` collects
+ * the ids of the mails to try again (the database was down); the team was
+ * told about the ones in `told` already.
  */
-export async function importPartnerMails(mails, account, { upcomingOnly = false, notify = true, total } = {}) {
+export async function importPartnerMails(mails, account, { upcomingOnly = false, notify = true, total, failed, told } = {}) {
   const booked = new Set();
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
   // Oldest first, so a change comes after the booking it is about.
@@ -278,6 +280,8 @@ export async function importPartnerMails(mails, account, { upcomingOnly = false,
       try {
         result = await storeNewBooking(booking);
       } catch {
+        failed?.add(mail.id);
+        if (told?.has(mail.id)) continue;
         // Saved nowhere: the team still gets every detail.
         await notifyNewBooking(booking, "⚠️ GetYourGuide-ის ჯავშანი ვერ შეინახა! დაამატეთ ხელით ადმინში.");
         total?.unreadable.push(reference);
@@ -293,6 +297,7 @@ export async function importPartnerMails(mails, account, { upcomingOnly = false,
         await pushNewBooking(booking);
       }
     } catch (err) {
+      failed?.add(mail.id);
       console.error("[getyourguide]", reference, err?.message || err);
     }
   }

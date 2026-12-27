@@ -80,6 +80,7 @@ mock.module(at("ai/json.ts"), {
 });
 
 const { answerNewMessages, noteTeamMessages } = await import("../../app/lib/server/inboxAi.js");
+const { bookingConfirmedText, besidesConfirmation } = await import("../../app/lib/ai/bookingConfirmed.ts");
 const { finalWord, mayConfirm } = await import("../../app/lib/server/chatBookings.js");
 
 const realTimeout = globalThis.setTimeout;
@@ -181,10 +182,61 @@ test("„დაადასტურე ტური“ once is enough: booked w
   assert.equal(stored()[0].pricing.totalPrice, 50);
   assert.deepEqual([stored()[0].trip.date, stored()[0].trip.time, stored()[0].trip.totalPeople], [TOMORROW, "15:30", 3]);
   assert.equal(toCustomer.length, 1);
-  assert.match(toCustomer[0], /დადასტურებულია/);
+  assert.match(toCustomer[0], /^თქვენი ჯავშანი დადასტურდა! ✅\n\n• ტრანსფერი: ბათუმის აეროპორტი → ჰილტონი ბათუმი\n• თარიღი: \d+ [ა-ჰ]+ 20\d\d, 15:30\n• ადამიანების რაოდენობა: 3\n• მანქანა: სედანი\n• ფასი: 50 ₾\n\nგმადლობთ/);
   assert.equal(toManager.length, 1);
   assert.match(toManager[0], /გადავეცით[\s\S]*ჩავწერე[\s\S]*ფასი: 50 ₾/);
   assert.equal(count(toManager[0], "📅"), 1);
+});
+
+test("confirmed again in other words: the customer has one confirmation and is never asked to confirm", async () => {
+  await orders();
+  toCustomer.length = 0;
+  const again = "ტური დადასტურებულია: 28 დეკემბერი, 3 ადამიანი, მანქანა Jeep, ფასი 50 ₾. გთხოვთ, დაადასტუროთ.";
+  answers = [{ relay: true, request: 1, reply: again, decision: "other", booked: true }, form()];
+  await manager("კი დადასტურებულია 28 ში 3 კაცი");
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0], /^თქვენი ჯავშანი დადასტურდა!/);
+  assert.doesNotMatch(toCustomer[0], /გთხოვთ|Jeep/);
+
+  toManager.length = 0;
+  answers = [{ relay: true, request: 1, reply: again, decision: "other", booked: true }, form()];
+  await manager("სედანი 50 ლარი დადასტურებულია");
+  assert.equal(toCustomer.length, 1);
+  assert.deepEqual(toManager, ["✅ ეს ჯავშანი უკვე ჩაწერილია და კლიენტსაც დადასტურებული აქვს."]);
+
+  // Something new still goes, without the question to confirm.
+  answers = [{ relay: true, request: 1, reply: "მძღოლი ტერმინალის გასასვლელთან დაგხვდებათ. გთხოვთ, დაადასტუროთ.", decision: "other", booked: false }];
+  await manager("მძღოლი გასასვლელთან იქნება");
+  assert.equal(toCustomer[1], "მძღოლი ტერმინალის გასასვლელთან დაგხვდებათ.");
+  assert.equal(stored().length, 1);
+});
+
+test("no price yet: the manager is asked for it, then the customer gets everything in one message", async () => {
+  add(CUSTOMER, { direction: "in", source: "customer", text: "გოდერძის ტური ხვალ, 3 ადამიანი, ჰილტონიდან" });
+  config.manager_requests = { items: [{ channel: "whatsapp", id: CUSTOMER, summary: "გოდერძის ტური", language: "Georgian", at: Date.now(), messageIds: [] }] };
+  const tour = (patch) => form({ kind: "tour", route: "გოდერძი", from: "Hilton Batumi", to: "", time: "", vehicle: "", ...patch });
+  answers = [{ relay: true, request: 1, reply: "ტური დადასტურებულია.", decision: "other", booked: true }, tour()];
+  await manager("დადასტურებულია");
+  assert.deepEqual(toCustomer, []);
+  assert.match(toManager.at(-1), /აკლია: ფასი/);
+  // Whatever the model makes of the answer, it completes the booking.
+  answers = [{ relay: true, request: 1, reply: "ფასი 500 ₾. გთხოვთ, დაადასტუროთ.", decision: "new_price", price: 500, booked: false }, tour({ confirmed: false, vehicle: "jeep", price: 500 })];
+  await manager("ჯიპი 500 ლარი");
+  assert.equal(stored().length, 1);
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0], /დადასტურდა! ✅\n\n• ტური: გოდერძი\n[\s\S]*• აყვანა: Hilton Batumi\n• მანქანა: ჯიპი 4x4\n• ფასი: 500 ₾\n/);
+});
+
+test("the confirmation in every language", () => {
+  const trip = { type: "tour", tourTitle: "Goderdzi", pickup: "Hilton", vehicle: "jeep", date: "2026-12-28", time: "10:00", adults: 2, children: 1, price: 500, currency: "GEL" };
+  for (const code of ["ka", "en", "ru", "uk", "tr", "ar", "he"]) {
+    const text = bookingConfirmedText(trip, code);
+    assert.match(text, /2026/);
+    assert.match(text, /500 ₾/);
+    assert.doesNotMatch(text, /undefined|null|[?؟]/);
+  }
+  assert.match(bookingConfirmedText({ ...trip, currency: "USD" }, "de"), /^Your booking is confirmed! ✅\n\n• Tour: Goderdzi\n• Date: 28 December 2026, 10:00\n• People: 3\n• Pickup: Hilton\n• Car: 4x4 jeep\n• Price: 500 \$/);
+  assert.equal(besidesConfirmation("Your trip is confirmed. Please take warm clothes."), "Please take warm clothes.");
 });
 
 test("the customer writes on while the answer is being written: only the newer message is answered", async () => {

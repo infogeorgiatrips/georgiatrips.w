@@ -113,6 +113,7 @@ import { badGeorgian, mixedScript, polish } from "../ai/polish.ts";
 import { asksFor, asksTrip, missingQuestion, onlyAsks, tripFacts } from "../ai/tripFacts.ts";
 import { choicesOf, matchTours, tourMessage, tourPrice, toursIn, toursNamed } from "../ai/tourOffer.ts";
 import { tourCatalog } from "./tourCatalog";
+import { besidesConfirmation, withoutAsking } from "../ai/bookingConfirmed.ts";
 import { confirmedText, followUpText, GEORGIAN_PHRASES, looksUnfinished, greetingWithIntro, holdingText, isFollowUpText, isHoldingText, isReceivedText, languageCode, quickReply, requestReceivedText } from "../ai/quick.ts";
 import { chatLanguage, languageName, replyMatchesLanguage } from "../ai/language.ts";
 import { extractAmounts, validateReply } from "../ai/validator.ts";
@@ -1095,11 +1096,11 @@ const RELAY_RULES = `You are the virtual assistant of Georgia Trips, a tour and 
 Decide:
 - "relay": true if the manager's message answers a customer's request or is meant for the customer: a price or offer, a confirmation, "no free seats" or "not possible", another tour, date, time or vehicle, the pickup time, or a question the customer must answer (e.g. children's ages, hotel name). false for messages that are not for a customer: "ok", "კარგი", "მივიღე", thanks, an answer to the assistant's test message, or a question to the company itself.
 - "request": the number of the open request below that the manager answers. {QUOTED}If several requests are open and nothing in the message (the place, date, number of people, vehicle) tells which one, write 0. Never guess between two customers.
-- "reply": the message to that customer, in the customer's language (given with each request), written as the Georgia Trips team ("we"). Pass on exactly what the manager said: the same prices with currency, dates, times, conditions and options, nothing added, nothing left out, nothing invented, no price changed. Short and warm, 1-5 sentences, plain text, no markdown, no greeting or introduction. If the manager confirmed, say the trip is confirmed with the details; if they offer something else, offer it; if they ask a question, ask the customer; end with one short question when the customer must answer (e.g. whether the offer suits them). Never mention "the manager", a partner, their name or number, commissions, cost prices or internal remarks; leave out anything that is clearly only for the company.
+- "reply": the message to that customer, in the customer's language (given with each request), written as the Georgia Trips team ("we"). Pass on exactly what the manager said: the same prices with currency, dates, times, conditions and options, nothing added, nothing left out, nothing invented, no price changed. Short and warm, 1-5 sentences, plain text, no markdown, no greeting or introduction. If they offer something else, offer it; if they ask a question, ask the customer; end with one short question when the customer must answer (e.g. whether the offer suits them). Never ask the customer to confirm a trip the manager has confirmed, and never tell them again what our latest messages in that chat already say. Never mention "the manager", a partner, their name or number, commissions, cost prices or internal remarks; leave out anything that is clearly only for the company.
 - "answer": when the manager asks US something about a request or about our own messages ("240 ლარი რისი ფასია?", "რომელი მანქანა?", "რომელ საათზე?"), answer the manager in 1-2 short, correct Georgian sentences, using only the facts of the request below and our earlier messages: the route, date, people, car and what each price is for. Then "relay" is false and "decision" is "other". If the facts do not answer it, leave "answer" empty. Never write the customer's name or number. In every other case "answer" is empty.
 - "note": one short line in Georgian for the owner (what was passed on, or why not).
 - "decision": some requests below show "Proposed price ... waiting for your OK": we asked the manager whether we may offer that price. For such a request: "approve" when the manager agrees ("კი", "ok", "კარგი", "თანახმა ვარ", 👍); "new_price" with "price" when they give another price for it (e.g. "250", "250 ლარი იყოს"); "reject" when they say no or that it is not possible (then also write "relay"/"reply" as usual, so the customer hears why or what else is offered); "other" for anything else. With approve or new_price, "relay" may be false: the customer gets the price from us. For requests without a waiting price, "decision" is "other".
-- "booked": true only when the manager's own words say that this customer's trip is finally settled ("დადასტურებულია", "ჯავშანი დადასტურდა", "ჩავწერე", "ვსო, მიმყავს") or tell us to confirm it ("დაადასტურე", "დაადასტურე ტური", "დაუდასტურე", also with typing mistakes), or when they plainly say yes to our message that the customer has agreed. The booking is then written into our list, so when in doubt it is false: approving or naming a price, "possible", "there are seats", an offer, a question or a condition is not a final confirmation. A request marked "confirmed by you, not saved yet" becomes true again when the message gives what was missing. A trip marked as saved already is not booked again. With "booked" true, "relay" is true and "reply" tells the customer the trip is confirmed, unless we already told them.`;
+- "booked": true only when the manager's own words say that this customer's trip is finally settled ("დადასტურებულია", "ჯავშანი დადასტურდა", "ჩავწერე", "ვსო, მიმყავს") or tell us to confirm it ("დაადასტურე", "დაადასტურე ტური", "დაუდასტურე", also with typing mistakes), or when they plainly say yes to our message that the customer has agreed. The booking is then written into our list, so when in doubt it is false: approving or naming a price, "possible", "there are seats", an offer, a question or a condition is not a final confirmation. A request marked "confirmed by you, not saved yet" becomes true again when the message gives what was missing. A trip marked as saved already is not booked again. With "booked" true the customer gets one full confirmation from us by itself, so "reply" holds only what else the manager says for the customer (e.g. "take warm clothes", the driver's name), without the confirmation and without the date, people, car or price; usually there is nothing else: then "relay" is false and "reply" is empty.`;
 
 // Photos in the manager's chat (carPhotos.js): added to the rules and the
 // answer's shape only when there is something about photos to decide.
@@ -1366,31 +1367,18 @@ async function relayManagerReply(managerId, settings) {
   // booking, not only an OK to a price the customer has not seen yet.
   // "დაადასტურე ტური" is that word too, whatever the model made of it (on
   // 2026-12-27 it was only passed on, and the manager had to say it twice).
+  // They were asked for what the confirmed booking lacks: a number is the answer.
+  const completes = Boolean(target?.bookingMissing?.length) && /\d/.test(managerText) && !/[?？]/.test(managerText);
   const book =
     target && out.decision !== "reject" &&
-    ((out.booked === true && (target.offer?.status !== "waiting" || out.decision === "other" || (out.decision === "approve" && CUSTOMER_ANSWER.test(target.summary)))) ||
+    (completes || (out.booked === true && (target.offer?.status !== "waiting" || out.decision === "other" || (out.decision === "approve" && CUSTOMER_ANSWER.test(target.summary)))) ||
       (lastWord && target.offer?.status !== "waiting"));
   // One message to the manager: what the customer was told and what was saved.
   let passedOn = "";
   const tellManager = async (text) => {
-    await sendWhatsApp({ to: managerId, text: passedOn ? `${passedOn}\n\n${text}` : text, source: "ai" }).catch(() => {});
+    await sendWhatsApp({ to: managerId, text: [passedOn, text].filter(Boolean).join("\n\n"), source: "ai" }).catch(() => {});
     passedOn = "";
   };
-  const saveBooking = () =>
-    bookFromChat({
-      channel: target.channel,
-      id: target.id,
-      generate,
-      managerText,
-      managerBefore: before,
-      sure: lastWord,
-      tellManager,
-    });
-  // Confirmed in a word the model did not take for one: the customer hears it.
-  if (book && out.booked !== true && (!out.relay || !reply)) {
-    reply = confirmedText(target.languageCode || target.language);
-    out.relay = true;
-  }
   if (book && target.offer?.status === "waiting") {
     const settled = { status: "sent", price: target.offer.total, by: "approved", sentAt: Date.now() };
     await updateOffer(target.channel, target.id, settled).catch(() => {});
@@ -1417,11 +1405,9 @@ async function relayManagerReply(managerId, settings) {
     await updateOffer(offerTarget.channel, offerTarget.id, { status: out.decision === "reject" ? "rejected" : "held", by: "manager" }).catch(() => {});
   }
 
-  if (book && (!out.relay || !reply)) {
-    await saveBooking();
-    return;
-  }
-  if (!out.relay || !reply) {
+  // Confirmed already: the customer is not asked to confirm it once more.
+  if (!book && target && booked[open.indexOf(target)]?.length) reply = withoutAsking(reply);
+  if (!book && (!out.relay || !reply)) {
     // The manager asked us something: they get an answer, not silence.
     const answer = polish(String(out.answer || "").trim());
     const facts = new Set(extractAmounts(`${list}\n${before}\n${managerText}`));
@@ -1446,42 +1432,72 @@ async function relayManagerReply(managerId, settings) {
     return;
   }
 
-  const name = (await getConversation(target.channel, target.id).catch(() => null))?.profileName || (target.channel === "whatsapp" ? `+${target.id}` : "მომხმარებელი");
-  let how;
-  const relayMode = await chatMode(settings, target.channel, target.id);
-  try {
-    if (relayMode === "auto") {
-      await sendToChat(target.channel, target.id, reply);
-      how = "გაეგზავნა კლიენტს";
-    } else {
-      await setAiDraft(target.channel, target.id, reply);
-      how = "მონახაზად ჩაიწერა კლიენტის ჩატში";
+  // Sends the customer `text` and tells the owner; → whether it went.
+  const deliver = async (text) => {
+    const name = (await getConversation(target.channel, target.id).catch(() => null))?.profileName || (target.channel === "whatsapp" ? `+${target.id}` : "მომხმარებელი");
+    let how;
+    const relayMode = await chatMode(settings, target.channel, target.id);
+    try {
+      if (relayMode === "auto") {
+        await sendToChat(target.channel, target.id, text);
+        how = "გაეგზავნა კლიენტს";
+      } else {
+        await setAiDraft(target.channel, target.id, text);
+        how = "მონახაზად ჩაიწერა კლიენტის ჩატში";
+      }
+    } catch (err) {
+      how = `ვერ გაეგზავნა კლიენტს: ${err.message}`;
     }
-  } catch (err) {
-    how = `ვერ გაეგზავნა კლიენტს: ${err.message}`;
-  }
-  const ok = !how.startsWith("ვერ");
-  if (ok) {
-    await markRequestAnswered(target.channel, target.id).catch(() => {});
-    // A draft has not reached the customer yet, so the manager is not told it did.
-    if (relayMode === "auto") {
-      if (book) passedOn = "✅ კლიენტს გადავეცით.";
-      else await tellManager("✅ თქვენი პასუხი კლიენტს გადავეცით. მისი პასუხი რომ მოვა, მოგწერთ.");
+    const ok = !how.startsWith("ვერ");
+    if (ok) {
+      await markRequestAnswered(target.channel, target.id).catch(() => {});
+      // A draft has not reached the customer yet, so the manager is not told it did.
+      if (relayMode === "auto") {
+        if (book) passedOn = "✅ კლიენტს გადავეცით.";
+        else await tellManager("✅ თქვენი პასუხი კლიენტს გადავეცით. მისი პასუხი რომ მოვა, მოგწერთ.");
+      }
     }
+    await sendTelegram(
+      `${ok ? "↩️" : "⚠️"} ${managerLabel}-ის პასუხი ${how} — ${CHANNEL_LABELS[target.channel]}, ${name}\n\n` +
+        `მოთხოვნა: ${target.summary}\n\n${managerLabel}: ${clip(managerText, 1000)}\n\nკლიენტს: ${text}` +
+        (out.note ? `\n\nშენიშვნა: ${out.note}` : "") +
+        `\n\nადმინი: ${SITE_URL}/admin`,
+      "inbox-ai"
+    );
+    return ok;
+  };
+  if (!book) {
+    await deliver(reply);
+    return;
   }
-  await sendTelegram(
-    `${ok ? "↩️" : "⚠️"} ${managerLabel}-ის პასუხი ${how} — ${CHANNEL_LABELS[target.channel]}, ${name}\n\n` +
-      `მოთხოვნა: ${target.summary}\n\n${managerLabel}: ${clip(managerText, 1000)}\n\nკლიენტს: ${reply}` +
-      (out.note ? `\n\nშენიშვნა: ${out.note}` : "") +
-      `\n\nადმინი: ${SITE_URL}/admin`,
-    "inbox-ai"
-  );
-  // Last: the customer's answer does not wait for it.
-  if (book) {
-    await saveBooking();
-    // Booked before, or nothing to add: the manager still hears that it went.
-    if (passedOn) await sendWhatsApp({ to: managerId, text: passedOn, source: "ai" }).catch(() => {});
+
+  // Confirmed: the customer gets one message, with every detail of the booking
+  // as it was stored (bookFromChat), and whatever else the manager said.
+  const extra = out.relay && !lastWord ? besidesConfirmation(reply) : "";
+  const withExtra = (text) => [text, extra].filter(Boolean).join("\n\n");
+  let delivered = false;
+  const status = await bookFromChat({
+    channel: target.channel,
+    id: target.id,
+    generate,
+    managerText,
+    managerBefore: before,
+    sure: lastWord || completes,
+    tellManager,
+    tellCustomer: async (text) => (delivered = await deliver(withExtra(text))),
+  });
+  if (status === "failed") {
+    // Not stored (the team was told and adds it), but confirmed all the same.
+    if (!delivered) await deliver(withExtra(confirmedText(target.languageCode || target.language)));
+    return;
   }
+  if (!delivered && extra) delivered = await deliver(extra);
+  if (status === "unsure") {
+    await tellManager("❓ დავუდასტურო კლიენტს ეს ჯავშანი? თუ კი, მომწერეთ: „დაადასტურე“.");
+  } else if (status === "exists" && !passedOn) {
+    await tellManager("✅ ეს ჯავშანი უკვე ჩაწერილია და კლიენტსაც დადასტურებული აქვს.");
+  }
+  if (passedOn) await tellManager("");
 }
 
 /** The booking form filled from a chat, for the admin to check and save (ManualBookingForm.js). */

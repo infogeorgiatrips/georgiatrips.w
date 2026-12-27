@@ -194,6 +194,8 @@ const T: Record<string, Words> = {
     ifOk: "אם זה מתאים לכם, אנא כתבו לנו:", ok: "האם הטיול הזה מתאים לכם?", which: "איזה טיול תעדיפו?", cars: { sedan: "סדאן", minivan: "מיניוואן", jeep: "ג'יפ 4x4", sprinter: "מיניבוס Sprinter" },
   },
 };
+/** Our cars in the customers' languages. */
+export const CAR_NAMES: Record<string, Record<VehicleKey, string>> = Object.fromEntries(Object.entries(T).map(([code, t]) => [code, t.cars]));
 const INTL: Record<string, string> = { ka: "ka-GE", en: "en-GB", ru: "ru-RU", uk: "uk-UA", tr: "tr-TR", ar: "ar-u-nu-latn", he: "he-IL" };
 const KA_DATE = ["იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი", "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"];
 const dayText = (iso: string, code: string) =>
