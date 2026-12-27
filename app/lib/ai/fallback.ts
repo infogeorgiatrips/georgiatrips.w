@@ -91,7 +91,13 @@ function rest(err: ProviderError, now = Date.now()) {
   else overloaded.delete(key);
 }
 
+// Models that hung a moment ago: the next customer's request waits for them
+// only a third of the usual time before the next model is asked too.
+const slow = new Map<string, number>();
+const SLOW_MS = 5 * 60_000;
+
 export function resetResting() {
+  slow.clear();
   resting.clear();
   overloaded.clear();
 }
@@ -128,12 +134,13 @@ export async function generateWithFallback(
     // Time a provider leaves for the ones after it, so slow timeouts of the
     // first never use up the whole budget.
     keepForNextMs?: number;
-    // The first `models` of this provider (its best) are not left at the first
-    // 503: when one fails the next of them is asked at once, and the overloaded
-    // ones again after the pause, all before a weaker one. They do not rest for
-    // it and have a time limit of their own. One that has not answered after
-    // `hedgeMs` gets company: the next best is asked too, the first answer wins.
-    hold?: { provider: ProviderName; models: number; timeoutMs: number; hedgeMs?: number };
+    // This provider's models are asked best first, and nobody waits for one that
+    // hangs (askInTurn). The first `models` of them are its best: when they are
+    // overloaded they are asked again after the pause, before any weaker one, and
+    // they have a time limit of their own. A model that has not answered after
+    // `hedgeMs` gets company, the next one after `nextMs` more, and so on down to
+    // the last; the first answer wins.
+    hold?: { provider: ProviderName; models: number; timeoutMs: number; hedgeMs?: number; nextMs?: number };
     now?: () => number;
     wait?: (ms: number) => Promise<void>;
   }
@@ -151,7 +158,7 @@ export async function generateWithFallback(
       ? keepForNextMs
       : 0;
 
-  // One model call; null when it failed (the attempt is recorded).
+  // One model call: the answer, or how it failed (the attempt is recorded).
   const held = (name: ProviderName, provider: Provider, model: string) => hold?.provider === name && provider.models.indexOf(model) < hold.models;
   const tryModel = async (name: ProviderName, provider: Provider, model: string, sent: GenerateRequest, { keep = 0, retry = false, late = () => false }: { keep?: number; retry?: boolean; late?: () => boolean } = {}): Promise<FallbackResult | FailureKind> => {
     const compact = sent !== req;
@@ -175,43 +182,94 @@ export async function generateWithFallback(
     }
   };
 
-  // The best models, one after another without a pause; two at a time only when
-  // the first is slow. The first answer, or which of them were overloaded.
-  const askBest = (name: ProviderName, provider: Provider, models: string[], keep: number, retry = false) =>
-    new Promise<{ result?: FallbackResult; busy: string[]; refused: boolean }>((resolve) => {
-      const busy: string[] = [];
+  // All models of the `hold` provider, best first; null when none answered.
+  // 27 December 2026: helium and hydrogen hung for 22 s each, which used up the
+  // whole budget, and customers got no answer while the lite models were free.
+  const askInTurn = (name: ProviderName, provider: Provider, keep: number) =>
+    new Promise<FallbackResult | null>((resolve) => {
+      type Turn = { model: string; retry?: boolean };
+      const isBest = (model: string) => held(name, provider, model);
+      const busyBefore = (model: string) => isResting(name, model, now());
+      const usable = provider.models.filter((m) => requestFor(name, m, req) && (!busyBefore(m) || overloaded.has(restKey(name, m))));
+      let best: Turn[] = usable.filter(isBest).map((model) => ({ model }));
+      const others = usable.filter((m) => !isBest(m));
+      let weaker: Turn[] = [...others.filter((m) => !busyBefore(m)), ...others.filter(busyBefore)].map((model) => ({ model }));
+      let busyBest: Turn[] = [];
+      let busyWeaker: Turn[] = [];
       const running = new Map<string, number>();
-      const queue = [...models];
+      // The best were given their time: the weaker ones may answer as well.
+      let open = false;
+      let paused = false;
       let refused = false;
       let done = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const finish = (result?: FallbackResult) => {
+
+      const finish = (result: FallbackResult | null) => {
         done = true;
         clearTimeout(timer);
-        const slow = [...running].map(([model, t0]) => ({ provider: name, model, ok: false, superseded: true, latencyMs: now() - t0, ...(retry ? { retry } : {}) }));
+        const late = [...running].map(([model, t0]) => {
+          slow.set(restKey(name, model), now() + SLOW_MS);
+          return { provider: name, model, ok: false, superseded: true, latencyMs: now() - t0 };
+        });
         // The answer stays the last attempt.
-        if (slow.length) attempts.splice(attempts.length - 1, 0, ...slow);
-        resolve({ result, busy, refused });
+        if (late.length) attempts.splice(attempts.length - 1, 0, ...late);
+        resolve(result);
       };
-      const next = () => {
-        clearTimeout(timer);
-        const model = refused || timeLeft(keep) < MIN_CALL_MS || (!retry && tried >= maxAttempts) ? undefined : queue.shift();
-        if (!model) {
-          if (!running.size) finish();
+      const askAgain = (turns: Turn[]) => {
+        paused = true;
+        void wait(retryPauseMs).then(() => {
+          paused = false;
+          best = turns;
+          next();
+        });
+      };
+      const next = (waited = false) => {
+        if (done || paused) return;
+        const time = timeLeft(keep);
+        const mayAsk = !refused && time >= MIN_CALL_MS;
+        const mayPause = mayAsk && retryPauseMs > 0 && time >= retryPauseMs + MIN_CALL_MS;
+        let turn = mayAsk ? best.shift() : undefined;
+        if (!turn && mayAsk) {
+          const bestRunning = [...running.keys()].some(isBest);
+          open ||= waited;
+          // One of the best is still writing and has time left.
+          if (bestRunning && !open) return;
+          if (!bestRunning && busyBest.length && mayPause) {
+            const turns = busyBest;
+            busyBest = [];
+            return askAgain(turns);
+          }
+          turn = weaker.shift();
+          if (!turn && !running.size && busyWeaker.length && mayPause) {
+            const turns = busyWeaker.slice(0, RETRY_MODELS);
+            busyWeaker = [];
+            return askAgain(turns);
+          }
+        }
+        if (turn && !turn.retry && tried >= maxAttempts) turn = undefined;
+        if (!turn) {
+          if (!running.size) finish(null);
           return;
         }
+        const { model, retry = false } = turn;
         if (!retry) tried++;
+        const first = !running.size;
         running.set(model, now());
         void tryModel(name, provider, model, requestFor(name, model, req)!, { keep, retry, late: () => done }).then((r) => {
           if (done) return;
           running.delete(model);
           if (typeof r === "object") return finish(r);
+          if (r === "timeout") slow.set(restKey(name, model), now() + SLOW_MS);
           // A key the provider refuses fails for its other models too.
           if (r === "auth") refused = true;
-          if (r === "unavailable") busy.push(model);
+          if (r === "unavailable" && !retry) (isBest(model) ? busyBest : busyWeaker).push({ model, retry: true });
           next();
         });
-        if (hold?.hedgeMs && queue.length) timer = setTimeout(next, hold.hedgeMs);
+        if (hold?.hedgeMs) {
+          const known = (slow.get(restKey(name, model)) || 0) > now();
+          clearTimeout(timer);
+          timer = setTimeout(() => next(true), known ? hold.hedgeMs / 3 : first ? hold.hedgeMs : hold.nextMs || hold.hedgeMs);
+        }
       };
       next();
     });
@@ -226,20 +284,12 @@ export async function generateWithFallback(
     const again: string[] = [];
     let failedNow = false;
     let refused = false;
-    const best = provider.models.filter((m) => held(name, provider, m) && requestFor(name, m, req) && (!isResting(name, m, now()) || overloaded.has(restKey(name, m))));
-    if (best.length) {
-      const first = await askBest(name, provider, best, keep);
-      if (first.result) return first.result;
-      if (first.refused) continue;
-      if (first.busy.length && retryPauseMs && timeLeft(keep) >= retryPauseMs + MIN_CALL_MS) {
-        await wait(retryPauseMs);
-        const second = await askBest(name, provider, first.busy, keep, true);
-        if (second.result) return second.result;
-        if (second.refused) continue;
-      }
+    if (hold?.provider === name) {
+      const r = await askInTurn(name, provider, keep);
+      if (r) return r;
+      continue;
     }
     for (const model of provider.models) {
-      if (held(name, provider, model)) continue;
       if (tried >= maxAttempts) break;
       const sent = requestFor(name, model, req);
       if (!sent) continue;

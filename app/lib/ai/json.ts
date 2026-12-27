@@ -51,11 +51,13 @@ const BEST_ORDER: ProviderName[] = ["gemini", "openrouter"];
 const HOLD_BEST = 2;
 // They think a little before they write: a slow answer of theirs is better
 // than a quick one of a weaker model.
-const BEST_TIMEOUT_MS = 22000;
-// A customer does not wait for one slow model: the second best is asked as well
-// after this long, and the first answer is used. Not sooner: each request
-// counts against a free daily quota.
-const HEDGE_MS = 9000;
+const BEST_TIMEOUT_MS = 30000;
+// A customer does not wait for a slow model: after HEDGE_MS the second best is
+// asked as well, and every NEXT_MS after that one more, down to the lite ones;
+// the first answer is used. Not sooner: each request counts against a free
+// daily quota.
+const HEDGE_MS = 8000;
+const NEXT_MS = 4000;
 // An overloaded Gemini model is asked again after this pause (fallback.ts).
 const RETRY_PAUSE_MS = 1500;
 // Gemini's timeouts leave this much for the providers after it.
@@ -79,7 +81,13 @@ export function allModels(config: AiConfig = readConfig()): { provider: Provider
     .flatMap((p) => p.models.map((model) => ({ provider: p.name, model })));
 }
 
-export async function generateJson(req: JsonRequest, config: AiConfig = readConfig(), providers: Provider[] = providersFor(config)): Promise<JsonResult> {
+export async function generateJson(
+  req: JsonRequest,
+  config: AiConfig = readConfig(),
+  providers: Provider[] = providersFor(config),
+  // Tests only.
+  { hedgeMs = HEDGE_MS, nextMs = NEXT_MS } = {}
+): Promise<JsonResult> {
   const available = providers.filter((p) => p.configured).map((p) => p.name);
   const decision = route(req.turns, {
     defaultProvider: req.prefer || "auto",
@@ -102,7 +110,7 @@ export async function generateJson(req: JsonRequest, config: AiConfig = readConf
     { system: req.system, turns: req.turns, schema: req.schema, maxTokens, timeoutMs: config.timeoutMs, compact: req.compact },
     // Every free model once if need be: each has a free quota of its own.
     // Claude (paid) is held back as the reserve unless routed first.
-    { maxAttempts: Math.max(config.maxAttempts, models), budgetMs: req.budgetMs || 45000, reserve: decision.reserve, retryPauseMs: RETRY_PAUSE_MS, keepForNextMs: KEEP_FOR_NEXT_MS, hold: { provider: "gemini", models: HOLD_BEST, timeoutMs: Math.max(config.timeoutMs, BEST_TIMEOUT_MS), hedgeMs: HEDGE_MS } }
+    { maxAttempts: Math.max(config.maxAttempts, models), budgetMs: req.budgetMs || 45000, reserve: decision.reserve, retryPauseMs: RETRY_PAUSE_MS, keepForNextMs: KEEP_FOR_NEXT_MS, hold: { provider: "gemini", models: HOLD_BEST, timeoutMs: Math.max(config.timeoutMs, BEST_TIMEOUT_MS), hedgeMs, nextMs } }
   );
   if (!result.json) throw new AllProvidersFailed(attempts);
   return { json: result.json, provider: result.provider, model: result.model, compact, attempts };

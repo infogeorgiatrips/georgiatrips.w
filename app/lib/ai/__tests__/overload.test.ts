@@ -256,7 +256,7 @@ function timed(script: Record<string, [number, FailureKind | "ok"]>) {
   };
   return { provider, calls };
 }
-const fast = { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 5, hold: { provider: "gemini" as const, models: 2, timeoutMs: 20000, hedgeMs: 40 } };
+const fast = { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 5, hold: { provider: "gemini" as const, models: 2, timeoutMs: 20000, hedgeMs: 40, nextMs: 25 } };
 
 test("speed: a slow best model gets the second best beside it, never a weaker one; the first answer wins", async () => {
   const g = timed({ best: [400, "ok"], second: [10, "ok"], weak: [0, "ok"] });
@@ -280,7 +280,48 @@ test("speed: a best model that answers in time costs one request", async () => {
 
 test("speed: when the helper fails, the slow best model is still waited for", async () => {
   const g = timed({ best: [150, "ok"], second: [5, "unavailable"], weak: [0, "ok"] });
-  const r = await generateWithFallback([g.provider], ["gemini"], big, fast);
+  const r = await generateWithFallback([g.provider], ["gemini"], big, { ...fast, hold: { ...fast.hold, nextMs: 400 } });
   assert.equal(r.result.model, "best");
   assert.deepEqual(g.calls, ["best", "second"]);
+});
+
+test("speed: when the best models all hang, the lite one answers; nobody waits for the timeouts", async () => {
+  const g = timed({ best: [2000, "ok"], second: [2000, "ok"], full: [2000, "ok"], lite: [5, "ok"] });
+  const ask = async () => {
+    const t0 = Date.now();
+    g.calls.length = 0;
+    const r = await generateWithFallback([g.provider], ["gemini"], big, fast);
+    return { r, ms: Date.now() - t0 };
+  };
+  const one = await ask();
+  assert.equal(one.r.result.model, "lite");
+  assert.deepEqual(g.calls, ["best", "second", "full", "lite"]);
+  assert.ok(one.ms < 400, `${one.ms} ms`);
+  // The next customer still gets the best asked first, but waits for them less.
+  const two = await ask();
+  assert.deepEqual(g.calls, ["best", "second", "full", "lite"]);
+  assert.ok(two.ms < one.ms, `${two.ms} ms after ${one.ms} ms`);
+});
+
+test("speed: a weaker model is not asked while one of the best still has its time", async () => {
+  const g = timed({ best: [60, "ok"], second: [1, "unavailable"], weak: [0, "ok"] });
+  const r = await generateWithFallback([g.provider], ["gemini"], big, { ...fast, hold: { ...fast.hold, hedgeMs: 30, nextMs: 200 } });
+  assert.equal(r.result.model, "best");
+  assert.deepEqual(g.calls, ["best", "second"]);
+});
+
+test("the real failure of 27 December: helium, hydrogen and 3.6 Flash hang, the budget is not used up", async () => {
+  const { generateJson } = await import("../json.ts");
+  const config = readConfig({ GEMINI_API_KEY: "AIzaKeyNumber1" });
+  const asked: string[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    const model = /models\/([^:]+):/.exec(url)![1];
+    asked.push(model);
+    if (!model.includes("lite")) await new Promise((_, reject) => (init?.signal as AbortSignal).addEventListener("abort", () => reject(Object.assign(new Error("aborted due to timeout"), { name: "TimeoutError" }))));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"reply":"Hi"}' }] } }] }), { status: 200 });
+  };
+  const gemini = createGeminiProvider({ apiKey: config.geminiKeys, models: config.geminiModels, fetchImpl });
+  const r = await generateJson({ system: "s", turns, schema }, config, [gemini], { hedgeMs: 40, nextMs: 20 });
+  assert.equal(r.model, "gemini-3.5-flash-lite");
+  assert.deepEqual(asked, ["gemini-helium", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
 });

@@ -1036,7 +1036,7 @@ export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer
       ? `${attempts.map((a) => `${a.model.replace("gemini-", "")} ${a.status || a.kind}`).join(", ")} — ${attempts.map((a) => clip(String(a.message || "").replace(/^\S+ \w+ \d*:?\s*/, ""), 120)).join(" | ")}`
       : err?.message || String(err);
     try {
-      await setConfig(USAGE_KEY, { lastError: { model: "all", status: attempts.at(-1)?.status || "-", message: message.slice(0, 600), at: Date.now() } });
+      await setConfig(USAGE_KEY, { lastError: { model: "all", status: attempts.at(-1)?.status || attempts.at(-1)?.kind || "-", message: message.slice(0, 600), at: Date.now() } });
     } catch {}
     throw new Error(`AI ${message}`);
   }

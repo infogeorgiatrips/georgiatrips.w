@@ -50,9 +50,20 @@ export function summarize(usage) {
 const HEADLINE = {
   ok: ["AI მუშაობს", "ყველა ანგარიში თავისუფალია."],
   partial: ["AI მუშაობს", "ნაწილი ახლა მიუწვდომელია, კლიენტებს თავისუფალი ანგარიშები პასუხობენ."],
-  failing: ["ბოლო მოთხოვნას AI-მ ვერ უპასუხა", "მოდელები გადატვირთულია. AI თვითონ სცდის თავიდან."],
+  failing: ["ბოლო მოთხოვნას AI-მ ვერ უპასუხა", ""],
   spent: ["დღევანდელი ლიმიტი ამოიწურა", "კლიენტს ეგზავნება, რომ გუნდი მალე უპასუხებს. გთხოვთ, ნახოთ ჩატები."],
 };
+
+// Why the last request failed: not every failure is an overloaded model.
+const RETRIES = "AI თვითონ სცდის თავიდან.";
+const FAILURES = {
+  429: `მოდელების ლიმიტი ამოიწურა. ${RETRIES}`,
+  503: `Google-ის მოდელები გადატვირთულია. ${RETRIES}`,
+  unavailable: `მოდელებთან კავშირი ვერ დამყარდა. ${RETRIES}`,
+  timeout: `მოდელებმა დროულად ვერ უპასუხეს. ${RETRIES}`,
+  app: "შეცდომა საიტშია, მოდელები მუშაობს. ტექსტი ნახეთ ქვემოთ, ტექნიკურ დეტალებში.",
+};
+const failureText = (error) => FAILURES[error?.status] || `მოდელებმა ვერ უპასუხეს. ${RETRIES}`;
 
 const SOURCE_STATUS = {
   ok: (s) => `გამოიყენება (…${s.end})`,
@@ -167,7 +178,7 @@ export default function AiLimits({ usage, onRefresh }) {
         <span className="ail-dot" aria-hidden="true" />
         <div>
           <strong>{title}</strong>
-          <p>{text}</p>
+          <p>{state === "failing" ? failureText(usage.lastError) : text}</p>
           {next && <p>შემდეგ პასუხს დაწერს: {next}</p>}
         </div>
       </div>
