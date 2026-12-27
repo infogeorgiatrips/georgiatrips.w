@@ -90,21 +90,26 @@ async function safely(messages) {
   }
 }
 
-/** A booking that has just been saved. `by`: the admin who typed it in; their own phone stays quiet. */
-export async function pushNewBooking(booking) {
+function bookingMessage(booking, event) {
   const { trip = {}, customer = {} } = booking;
   const transfer = booking.type === "transfer";
   const route = transfer && trip.pickup && trip.dropoff ? `${trip.pickup} → ${trip.dropoff}` : booking.tourTitle;
   const date = trip.date && trip.date !== "by_agreement" ? trip.date : "თარიღი შესათანხმებელია";
-  return safely([
-    {
-      kind: "booking",
-      id: String(booking.bookingId),
-      by: booking.admin?.createdBy || "",
-      title: clip(`${transfer ? "ახალი ტრანსფერი" : "ახალი ჯავშანი"}: ${route}`, 160),
-      body: clip([date, trip.time, customer.fullName, `${trip.totalPeople || 1} მგზავრი`].filter(Boolean).join(" · "), 240),
-    },
-  ]);
+  return {
+    title: clip(`${event} ${transfer ? "ტრანსფერი" : "ჯავშანი"}: ${route}`, 160),
+    body: clip([date, trip.time, customer.fullName, `${trip.totalPeople || 1} მგზავრი`].filter(Boolean).join(" · "), 240),
+  };
+}
+
+/** A booking that has just been saved. `by`: the admin who typed it in; their own phone stays quiet. */
+export async function pushNewBooking(booking) {
+  return safely([{ kind: "booking", id: String(booking.bookingId), by: booking.admin?.createdBy || "", ...bookingMessage(booking, "ახალი") }]);
+}
+
+/** A booking an admin has just confirmed: `id` and `booking` of its document. `at` lets a phone that already knows stay quiet. */
+export async function pushConfirmedBooking(id, booking) {
+  const at = booking.admin?.confirmedAt?.toMillis?.() || Date.now();
+  return safely([{ kind: "confirmed", id: String(id), at: String(at), ...bookingMessage(booking, "დადასტურდა") }]);
 }
 
 /** New customer messages: [{ channel, id, name, text, at }]. */

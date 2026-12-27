@@ -219,6 +219,14 @@ export default function BookingManager({ tours = [] }) {
         cancelledBy: user?.email || "Admin",
         cancellationReason: reason,
       });
+      // The team's phones; the booking is confirmed whether or not they are reached.
+      if (newStatus === BOOKING_STATUSES.CONFIRMED) {
+        adminFetch("/api/admin/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "confirmed", id: selectedBooking.id }),
+        }).catch(() => {});
+      }
 
       setActionMessage({ type: "success", text: `სტატუსი განახლდა: ${newStatus}` });
       setConfirmModalOpen(false);

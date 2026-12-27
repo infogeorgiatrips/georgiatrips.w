@@ -44,7 +44,7 @@ mock.module(at("server/inboxStore.js"), {
   },
 });
 
-const { pushChats, pushNewBooking } = await import("../../app/lib/server/pushDevices.js");
+const { pushChats, pushConfirmedBooking, pushNewBooking } = await import("../../app/lib/server/pushDevices.js");
 const { POST } = await import("../../app/api/admin/devices/route.js");
 const call = (body) => POST(new Request("https://x/api/admin/devices", { method: "POST", body: JSON.stringify(body) }));
 
@@ -82,6 +82,12 @@ test("a booking's push holds strings only, and says who typed it in", async () =
   assert.equal(data.title, "ახალი ტრანსფერი: A → B");
   assert.equal(data.body, "თარიღი შესათანხმებელია · Anna · 3 მგზავრი");
   assert.equal(data.by, "boss@x.ge");
+});
+
+test("a confirmed booking's push carries the moment it was confirmed", async () => {
+  list = { [T("g")]: { uid: "boss" } };
+  await pushConfirmedBooking("GT-2", { type: "tour", tourTitle: "Martvili", trip: { date: "2027-01-10", time: "10:00", totalPeople: 2 }, customer: { fullName: "Anna" }, admin: { confirmedAt: { toMillis: () => 1234 } } });
+  assert.deepEqual(sent[0].data, { kind: "confirmed", id: "GT-2", at: "1234", title: "დადასტურდა ჯავშანი: Martvili", body: "2027-01-10 · 10:00 · Anna · 2 მგზავრი" });
 });
 
 test("a failure at Firebase does not reach the caller", async () => {
