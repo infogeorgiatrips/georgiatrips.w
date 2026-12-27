@@ -105,8 +105,8 @@ function AiBar({ ai, onChange, onRefresh }) {
       {ai.mode === "auto" && <small>AI თვითონ პასუხობს; ჩატში თქვენ თუ დაწერეთ, იქ 4 საათი ჩუმადაა.</small>}
       {ai.ready && ai.usage && <AiLimits usage={ai.usage} onRefresh={onRefresh} />}
       {ai.ready && ai.chatLearn && <AiChatLearn learn={ai.chatLearn} onChange={onChange} />}
-      {ai.ready && <AiInstructions saved={ai.instructions || ""} />}
       {ai.ready && ai.forward && <ManagerSwitch forward={ai.forward} onSaved={onRefresh} />}
+      {ai.ready && ai.ruleParts && <AiRules parts={ai.ruleParts} old={ai.oldRules || ""} onSaved={onRefresh} />}
       {ai.ready && ai.forward && <AiForward forward={ai.forward} onSaved={onRefresh} />}
     </div>
   );
@@ -304,20 +304,63 @@ function AiForward({ forward, onSaved }) {
   );
 }
 
-// The owner's rules for the assistant, added to every request (they win over
-// the built-in ones). Text from Word or anywhere else can be pasted in.
-function AiInstructions({ saved }) {
+// The owner's rules in four parts (lib/ai/ownerRules.ts), added to every
+// request; they win over the built-in ones.
+const RULE_PARTS = {
+  general: ["1. ზოგადი წესები", "ენა, გრამატიკა, მოკლე პასუხი, გიდოს წარდგენა, კომპანიის სახელი, ნომრის თხოვნა."],
+  tours: ["2. ტურების წესები", "ჯერ ჩვენი აქტიური ტურები, განსხვავებულ ტურზე ყველაფრის გამოკითხვა და მერე მენეჯერი."],
+  transfers: ["3. ტრანსფერის წესები", "ფასი საიტიდან, სწორი მანქანა ხალხის რაოდენობაზე, მოკლე პასუხი."],
+  manager: ["4. მენეჯერის წესები", "ერთი შეკვეთა — ერთი მოკლე მოთხოვნა. შეტყობინების ფორმა (აიქონები, რიგი) საიტშია ჩადებული და აქედან არ იცვლება."],
+};
+const lineCount = (text) => text.split("\n").filter((l) => l.trim()).length;
+
+function AiRules({ parts, old, onSaved }) {
+  return (
+    <section className="ai-rule-parts" aria-labelledby="ai-rules-title">
+      <strong id="ai-rules-title">📝 AI-ის წესები</strong>
+      <p className="admin-hint">
+        დააჭირეთ ნაწილს, რომ წაიკითხოთ ან შეცვალოთ. ტექსტი ინგლისურადაა, რადგან AI ასე უკეთ იგებს; თქვენ ქართულადაც შეგიძლიათ
+        დაამატოთ. თითო წესი ცალკე ხაზზე.
+      </p>
+      {parts.map((p) => (
+        <RuleBox
+          key={p.key}
+          title={RULE_PARTS[p.key][0]}
+          hint={RULE_PARTS[p.key][1]}
+          saved={p.text}
+          original={p.original}
+          max={4000}
+          save={(text) => inboxAction({ action: "ai-rules", part: p.key, text })}
+          onSaved={onSaved}
+        />
+      ))}
+      {old.trim() && (
+        <RuleBox
+          title="ძველი წესები, რომლებიც ოთხ ნაწილში არ არის"
+          hint="ესეც მოქმედებს. გადაიტანეთ შესაბამის ნაწილში, ან წაშალეთ ტექსტი და შეინახეთ."
+          saved={old}
+          max={8000}
+          save={(text) => inboxAction({ action: "ai-instructions", text })}
+          onSaved={onSaved}
+        />
+      )}
+    </section>
+  );
+}
+
+function RuleBox({ title, hint, saved, original, max, save, onSaved }) {
   const [text, setText] = useState(saved);
   const [status, setStatus] = useState(null);
   const changed = text !== saved;
   // A save (here or in another tab) brings the stored text back in.
   useEffect(() => setText(saved), [saved]);
 
-  const save = async () => {
+  const run = async (value) => {
     setStatus({ busy: true });
     try {
-      await inboxAction({ action: "ai-instructions", text });
-      setStatus({ ok: "✓ შენახულია — AI ამას მომდევნო პასუხიდან გაითვალისწინებს." });
+      await save(value);
+      await onSaved();
+      setStatus({ ok: "✓ შენახულია. AI ამას მომდევნო პასუხიდან გაითვალისწინებს." });
     } catch (err) {
       setStatus({ error: err.message });
     }
@@ -325,17 +368,23 @@ function AiInstructions({ saved }) {
 
   return (
     <details className="inbox-ai-rules">
-      <summary>📝 AI-ის წესები {saved.trim() ? `(${saved.trim().split("\n").filter(Boolean).length} ხაზი)` : "(ცარიელი)"}</summary>
-      <p className="admin-hint">
-        დაწერეთ ან Word-იდან ჩააკოპირეთ, რა უნდა გაითვალისწინოს AI-მ, თითო წესი ცალკე ხაზზე. მაგ.: „კომპანიის სახელი ყოველთვის
-        ლათინურად დაწერე: Georgia Trips (არა „ჯორჯიატრიპსი“)“. ეს წესები AI-ის სხვა წესებზე მაღლა დგას.
-      </p>
-      <textarea className="tpl-input" rows={8} value={text} onChange={(e) => setText(e.target.value)} maxLength={8000} />
+      <summary>
+        {title} <span className="ai-rule-count">({lineCount(saved)} წესი)</span>
+      </summary>
+      <p className="admin-hint">{hint}</p>
+      <textarea className="tpl-input" rows={12} aria-label={title} value={text} onChange={(e) => setText(e.target.value)} maxLength={max} />
       <div className="admin-form-actions">
-        <button type="button" className="admin-btn-primary" onClick={save} disabled={status?.busy || !changed}>
+        <button type="button" className="admin-btn-primary" onClick={() => run(text)} disabled={status?.busy || !changed}>
           {status?.busy ? "..." : "შენახვა"}
         </button>
-        <small>{text.length} / 8000</small>
+        {original !== undefined && text !== original && (
+          <button type="button" className="admin-btn-ghost" onClick={() => setText(original)} disabled={status?.busy}>
+            საწყისი ტექსტი
+          </button>
+        )}
+        <small>
+          {text.length} / {max}
+        </small>
         {status?.ok && !changed && <span className="wa-connected">{status.ok}</span>}
         {status?.error && <span className="wa-warn">{status.error}</span>}
       </div>

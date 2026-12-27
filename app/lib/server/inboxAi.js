@@ -128,6 +128,7 @@ import { besidesConfirmation, withoutAsking } from "../ai/bookingConfirmed.ts";
 import { answerToPrice, asksForPhone, confirmedText, followUpText, hasPhone, passedOnText, phoneQuestion, tooDearText, withIntro, GEORGIAN_PHRASES, looksUnfinished, greetingWithIntro, holdingText, isFollowUpText, isHoldingText, isReceivedText, languageCode, quickReply, requestReceivedText } from "../ai/quick.ts";
 import { chatLanguage, languageName, replyMatchesLanguage } from "../ai/language.ts";
 import { extractAmounts, validateReply } from "../ai/validator.ts";
+import { leftoverRules, ownerRulesText, rulePartsFrom } from "../ai/ownerRules.ts";
 import { companyFactsText } from "../ai/company.ts";
 import { approvedExamples } from "./aiExamples";
 import { isTooLateToBook, tooLateMessage } from "../bookingLeadTime";
@@ -188,7 +189,11 @@ export async function getAiSettings() {
     emailAuto: saved?.emailAuto === true,
     ready: aiReady(),
     learning: LEARNING,
-    instructions: String(saved?.instructions || ""),
+    // The owner's rules: in four parts (ai/ownerRules.ts), and the lines of the
+    // earlier single box that are in none of them. `instructions`: all of it.
+    ruleParts: rulePartsFrom(saved?.ruleParts),
+    oldRules: leftoverRules(String(saved?.instructions || ""), saved?.ruleParts),
+    instructions: ownerRulesText(saved?.ruleParts, String(saved?.instructions || "")),
     learned: String(saved?.learned || ""),
     // New notes from the team's replies, waiting for the owner (null: none).
     learnedDraft: typeof saved?.learnedDraft === "string" ? saved.learnedDraft : null,
@@ -1413,7 +1418,7 @@ async function relayManagerReply(managerId, settings) {
     .join("\n\n");
   const today = new Date().toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   const quoted = quotedIndex >= 0 ? `The manager replied directly to the forwarded message of request ${quotedIndex + 1}, so it is that one. ` : "";
-  const system = `${RELAY_RULES.replace("{TODAY}", today).replace("{QUOTED}", quoted)}\n\nOpen requests:\n\n${list || "(none)"}${aboutPhotos ? PHOTO_RULES.replace("{CARS}", CARS.map((c) => `- ${carLabel(c)}: ${c.type}`).join("\n")) : ""}`;
+  const system = `${RELAY_RULES.replace("{TODAY}", today).replace("{QUOTED}", quoted)}\n\nThe owner's rules for the manager's chat:\n${settings.ruleParts.find((p) => p.key === "manager").text}\n\nOpen requests:\n\n${list || "(none)"}${aboutPhotos ? PHOTO_RULES.replace("{CARS}", CARS.map((c) => `- ${carLabel(c)}: ${c.type}`).join("\n")) : ""}`;
   // What was said before, so "what is that price for?" can be understood.
   const before = messages
     .filter((m) => m.text && !fresh.includes(m))

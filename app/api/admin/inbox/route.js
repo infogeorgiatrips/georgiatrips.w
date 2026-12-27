@@ -12,12 +12,14 @@ import {
   setAiDraft,
   setAiOff,
   setConfig,
+  setConfigEntry,
   setRequestDraft,
   unreadCounts,
 } from "../../../lib/server/inboxStore";
 import { importFromFirestore } from "../../../lib/server/inboxImport";
 import { autoLearnChats, learnFromSelection } from "../../../lib/server/chatLearning";
 import { checkKeys } from "../../../lib/ai/json.ts";
+import { MAX_RULE_PART, RULE_PARTS } from "../../../lib/ai/ownerRules.ts";
 import { chatOrders, noteChatBooking } from "../../../lib/server/chatBookings";
 import { saveForwardSettings, submitTemplate, templateStatus } from "../../../lib/server/tourRequests";
 import {
@@ -46,7 +48,8 @@ import {
 //                                          on also ends the pause after the team's own message
 //   POST { action: "ai-draft-clear", channel, id }  drop a suggested reply
 //   POST { action: "ai-test", question? }            one test request to Gemini
-//   POST { action: "ai-instructions", text }         the owner's own rules for the assistant
+//   POST { action: "ai-rules", part, text }          one of the four parts of the owner's rules (null: the original text)
+//   POST { action: "ai-instructions", text }         the earlier single rules box, until it is empty
 //   POST { action: "ai-learn" }                      read the team's unread replies now (a few batches; .run says what is left)
 //   POST { action: "forward-settings", enabled, phone, name }  where ready tour requests go
 //   POST { action: "forward-status" | "forward-template" }    the WhatsApp template: status / submit
@@ -123,6 +126,13 @@ export async function POST(request) {
       } catch (err) {
         return NextResponse.json({ error: err.message }, { status: 502 });
       }
+    }
+    if (payload.action === "ai-rules") {
+      if (!RULE_PARTS.includes(payload.part)) throw new InboxError("ასეთი ნაწილი არ არის.", 400);
+      const text = payload.text === null ? null : String(payload.text ?? "");
+      if (text && text.length > MAX_RULE_PART) throw new InboxError(`ტექსტი ძალიან გრძელია (მაქს. ${MAX_RULE_PART} სიმბოლო).`, 400);
+      await setConfigEntry("ai", "ruleParts", payload.part, text);
+      return NextResponse.json(await getAiSettings());
     }
     if (payload.action === "ai-instructions") {
       const text = String(payload.text || "");
