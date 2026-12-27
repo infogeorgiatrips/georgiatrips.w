@@ -267,6 +267,15 @@ test("the owner answers: the assistant is silent for 4 hours, also when it was j
   assert.equal(toCustomer.length, 1);
 });
 
+test("one open request: the manager's answer is for it, nobody asks which one", async () => {
+  await orders();
+  [toManager.length, toCustomer.length] = [0, 0];
+  answers = [{ relay: true, request: 0, reply: "მძღოლი აეროპორტში დაგხვდებათ.", decision: "other", booked: false }];
+  await manager("მძღოლი აეროპორტში დახვდება");
+  assert.deepEqual(toCustomer, ["მძღოლი აეროპორტში დაგხვდებათ."]);
+  assert.doesNotMatch(toManager.join("\n"), /რომელ/);
+});
+
 test("switched on again by the owner: the waiting customer is answered at once, until the owner writes again", async () => {
   add(CUSTOMER, { direction: "in", source: "customer", text: ASK });
   add(CUSTOMER, { direction: "out", source: "site", text: "ერთი წუთით" });
