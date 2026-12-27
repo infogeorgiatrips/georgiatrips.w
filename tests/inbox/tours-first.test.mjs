@@ -126,7 +126,7 @@ test("the real chat: our Goderdzi tour with its price first, then the order goes
   assert.match(calls[0].system, /Tours of ours that seem to fit[^\n]*Goderdzi Snow Tour/);
   assert.equal(toManager.length, 0);
   assert.equal(toCustomer.length, 1);
-  assert.match(toCustomer[0], /^გამარჯობა! გვაქვს ასეთი ტური:\nბათუმიდან: გოდერძის თოვლის ტური/);
+  assert.match(toCustomer[0], /^გამარჯობა! მე ვარ გიდო, Georgia Trips-ის ვირტუალური ასისტენტი\.\n\nგვაქვს ასეთი ტური:\nბათუმიდან: გოდერძის თოვლის ტური/);
   assert.match(toCustomer[0], /• ფასი: 600 ₾, ჯიპი 4x4 \(3 ადამიანამდე\)\n• ხანგრძლივობა: 10 საათი\n• დაწყება: 10:00\n• მარშრუტი: ბათუმი – ხულო/);
   assert.match(toCustomer[0], /\/ka\/tours\/from-batumi-goderdzi/);
   assert.match(toCustomer[0], /თუ გაწყობთ, მოგვწერეთ ადამიანების რაოდენობა და აყვანის ადგილი \(სასტუმრო ან მისამართი\)\.$/);
@@ -135,10 +135,10 @@ test("the real chat: our Goderdzi tour with its price first, then the order goes
   // customer named none, so it is not asked a second time.
   answers = [reply({ reply: "გმადლობთ!", requestReady: true, requestSummary: "ხალხი: 3; მანქანა: ჯიპი ვრანგლერი", people: 3, tourTitle: SNOW, tourTitles: [SNOW] })];
   await customer("3 ჯიპი ვრანგლერი");
-  assert.equal(toCustomer.at(-1), "გმადლობთ! თქვენი მოთხოვნა მივიღეთ, ფასია 600 ₾. დადასტურებას მალე მოგწერთ.");
+  assert.equal(toCustomer.at(-1), "გმადლობთ! თქვენი მონაცემები მენეჯერს გადავეცი, ფასია 600 ₾.");
   assert.equal(toManager.length, 1);
-  assert.match(toManager[0], /ჩვენი ტური: ბათუმიდან: გოდერძის თოვლის ტური/);
-  assert.match(toManager[0], /ფასი უკვე იცის: 600 ₾/);
+  assert.match(toManager[0], /^🏔️ მოთხოვნა ტურზე – გოდერძის თოვლის ტური\n👤 Ann · WhatsApp\n/);
+  assert.match(toManager[0], /💰 600 ₾ · კლიენტმა ფასი იცის/);
   assert.doesNotMatch(toManager[0], /გამოგვიგზავნოთ ფასი/);
   assert.equal(config.manager_requests.items[0].offer.total, 600);
 });
@@ -157,18 +157,18 @@ test("the model names no tour of ours: the customer's own words find it, before 
   assert.match(toCustomer[1], /მოგვწერეთ სასურველი მანქანა და აყვანის ადგილი/);
   answers = [reply({ reply: "გმადლობთ!", requestReady: true, requestSummary: "სათხილამურო დღე; ხალხი: 3; აყვანა: ჰილტონი", people: 3, vehicle: "sedan", pickup: "ჰილტონი" })];
   await customer("სედანი, ჰილტონიდან");
-  assert.match(toManager[0], /ფასი უკვე იცის: 400 ₾/);
+  assert.match(toManager[0], /💰 400 ₾ · კლიენტმა ფასი იცის/);
 });
 
 test("a trip unlike any of ours: everything is asked before the manager gets it, each thing once", async () => {
   answers = [reply({ reply: "გმადლობთ!", requestReady: true, requestSummary: "ტური ყაზბეგში", places: "ყაზბეგი" })];
   await customer("მინდა ყაზბეგში ტური ხვალ");
   assert.equal(toManager.length, 0);
-  assert.equal(toCustomer[0], "გთხოვთ, მოგვწეროთ ტურის დღეების რაოდენობა, ადამიანების რაოდენობა და აყვანის ადგილი (სასტუმრო ან მისამართი).");
+  assert.equal(toCustomer[0], "გამარჯობა! მე ვარ გიდო, Georgia Trips-ის ვირტუალური ასისტენტი. გთხოვთ, მოგვწეროთ ტურის დღეების რაოდენობა, ადამიანების რაოდენობა და აყვანის ადგილი (სასტუმრო ან მისამართი).");
   answers = [reply({ reply: "გმადლობთ!", requestReady: true, requestSummary: "ადგილები: ყაზბეგი; დღეები: 2; ხალხი: 4; აყვანა: ბათუმი", places: "ყაზბეგი", days: 2, people: 4, pickup: "ბათუმი" })];
   await customer("2 დღით, 4 ადამიანი, ბათუმიდან");
   assert.equal(toManager.length, 1);
-  assert.match(toManager[0], /გამოგვიგზავნოთ ფასი/);
+  assert.match(toManager[0], /💰 რა ფასი შევთავაზო\?/);
   assert.match(toCustomer.at(-1), /მოთხოვნა მივიღეთ/);
 });
 
@@ -185,7 +185,7 @@ test("they do not want ours: no second offer of the same tour, their own trip is
 test("other languages; a question about the tour is answered, not met with the card again", async () => {
   answers = [reply({ language: "English", reply: "How many people?", tourTitles: [SNOW] })];
   await customer("Hi, can we go to Goderdzi tomorrow? We are 2, staying at the Hilton hotel");
-  assert.match(toCustomer[0], /^Hello! We have a tour like this:[\s\S]*Price: 600 ₾, 4x4 jeep \(up to 3 people\)[\s\S]*\/en\/tours\/[\s\S]*Does this tour suit you\?$/);
+  assert.match(toCustomer[0], /^Hello! I am Guido, the Georgia Trips virtual assistant\.\n\nWe have a tour like this:[\s\S]*Price: 600 ₾, 4x4 jeep \(up to 3 people\)[\s\S]*\/en\/tours\/[\s\S]*Does this tour suit you\?$/);
   answers = [reply({ language: "English", reply: "Yes, it is a private tour for your group only.", people: 2, tourTitles: [SNOW] })];
   await customer("Is it private?");
   assert.equal(toCustomer[1], "Yes, it is a private tour for your group only.");

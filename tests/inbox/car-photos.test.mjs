@@ -131,11 +131,11 @@ test("every photo in the list exists", async () => {
 test("a sedan: the manager gets each car on its own line, the customer nothing of it", async () => {
   await askedFor(ANNA);
   assert.equal(toManager().length, 1);
-  assert.match(toManager()[0], /\n1\. NK-019-SH Ford Fusion ნიკუშასი\n2\. GT-999-RP Toyota Camry \(შენი\)\n/);
+  assert.match(toManager()[0], /\n1\. NK-019-SH Ford Fusion ნიკუშასი\n2\. GT-999-RP Toyota Camry \(შენი\)$/);
   assert.match(toManager()[0], /Batumi → Batumi Airport/);
   assert.doesNotMatch(toManager()[0], /Anna|4477/);
   assert.equal(photos.length, 0);
-  assert.deepEqual(toCustomers().map((t) => t.text), ["Sure! We will send you photos of the sedan shortly."]);
+  assert.deepEqual(toCustomers().map((t) => t.text), ["Hello! I am Guido, the Georgia Trips virtual assistant. Sure! We will send you photos of the sedan shortly."]);
 
   modelCalls = [];
   await write(MANAGER, "ნიკუშასი");
@@ -149,7 +149,7 @@ test("a sedan: the manager gets each car on its own line, the customer nothing o
 
 test("one car of a type: still asked, sent on კი", async () => {
   await askedFor(ANNA, { vehicle: "jeep" });
-  assert.match(toManager()[0], /GL-017-SH Jeep Wrangler \(შენი\)\n\nეს მანქანა გავუშვათ თუ სხვას ნახავთ/);
+  assert.match(toManager()[0], /GL-017-SH Jeep Wrangler \(შენი\)$/);
   assert.equal(photos.length, 0);
   await write(MANAGER, "კი");
   assert.deepEqual(plates(), ["gl-017-sh"]);
@@ -164,7 +164,7 @@ test("asked again while waiting: the manager is not asked twice", async () => {
 test("a reply that names the manager, or misses the request, is replaced", async () => {
   await askedFor(ANNA, { reply: "I will ask the manager which car it is." });
   await askedFor(JOHN, { carPhotos: false, reply: "Sorry, we have no photos." });
-  assert.deepEqual(toCustomers().map((t) => t.text), Array(2).fill("Of course! We will send you photos of the car shortly."));
+  assert.deepEqual(toCustomers().map((t) => t.text), Array(2).fill("Hello! I am Guido, the Georgia Trips virtual assistant. Of course! We will send you photos of the car shortly."));
   assert.equal(toManager().length, 2);
 });
 

@@ -49,6 +49,7 @@ mock.module(at("app/lib/server/notifyBooking.js"), {
   exports: { notifyNewBooking: async (booking, note = "") => void alerts.push({ id: booking.bookingId, note }), sendTelegram: async () => true },
 });
 mock.module(at("app/lib/server/pushDevices.js"), { exports: { pushNewBooking: async () => 0 } });
+mock.module(at("app/lib/server/tourRequests.js"), { exports: { sendBookingToManager: async () => { throw new Error("WhatsApp is down"); } } });
 const { NextResponse } = await import("next/server");
 mock.module("next/server", { exports: { NextResponse, after: (task) => void afterTasks.push(task) } });
 

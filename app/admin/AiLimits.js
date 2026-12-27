@@ -13,7 +13,6 @@ export const formatClock = (ms) => new Date(ms).toLocaleString("ka-GE", { hour: 
 const PROVIDERS = {
   gemini: { name: "Gemini", role: "მთავარი (Google): კლიენტებს პირველი პასუხობს" },
   openrouter: { name: "OpenRouter", role: "სათადარიგო: სხვადასხვა კომპანიის უფასო მოდელები" },
-  groq: { name: "Groq", role: "სათადარიგო (groq.com): მოკლე ინსტრუქციით" },
   claude: { name: "Claude", role: "ფასიანი: მხოლოდ თუ უფასოები ვერ პასუხობენ" },
 };
 

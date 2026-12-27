@@ -12,20 +12,58 @@
 import { findPlaces } from "../transfers/tripEstimate";
 import { quoteTransfer } from "../transfers/transferQuote";
 import { aiMayConfirm } from "../transfers/seasonalPrices";
+import { TRANSFER_LOCATIONS } from "../transfers/routeCalculator";
 import { VEHICLES } from "../vehicles";
 
 const TOUR_LABELS = { sedan: "sedan", jeep: "4x4 jeep", minivan: "minivan", sprinter: "Sprinter minibus" };
-// A minivan for transfers: up to 5 passengers, 7–8 at its own price.
-const TRANSFER_SEATS = { ...Object.fromEntries(Object.entries(VEHICLES).map(([k, v]) => [k, v.capacityPax])), minivan: 5 };
+// A minivan takes 6 passengers, 7–8 at a price of its own (until 2026-12-27 it
+// stopped at 5 here, and six people were offered the 19-seat Sprinter).
+const SEATS = Object.fromEntries(Object.entries(VEHICLES).map(([k, v]) => [k, v.capacityPax]));
+const MINIVAN_MOST = 8;
+
+/**
+ * The car for this group. The one named by the customer (`asked`) or chosen by
+ * the model stands, unless they do not fit in it, or it is a minibus nobody
+ * asked for when a smaller car seats them all.
+ */
+export function carFor(vehicle, people = 0, asked = []) {
+  if (!people || !SEATS[vehicle]) return vehicle || "";
+  const fits = people <= (vehicle === "minivan" ? MINIVAN_MOST : SEATS[vehicle]);
+  if (fits && (vehicle !== "sprinter" || people > SEATS.minivan || asked.includes("sprinter"))) return vehicle;
+  return people <= SEATS.sedan ? "sedan" : people <= MINIVAN_MOST ? "minivan" : "sprinter";
+}
+
+/** carFor() for one trip: 7–8 people take a Sprinter where the minivan has no price for them. */
+export function carForTrip(out, asked = []) {
+  const car = carFor(out.vehicle || (out.people > SEATS.jeep ? "sedan" : ""), out.people, asked);
+  if (car !== "minivan" || out.people <= SEATS.minivan) return car;
+  const quote = quoteFor(out);
+  return quote && !(quote.minivan7 > 0) && quote.fares.sprinter > 0 ? "sprinter" : car;
+}
+
+function quoteFor(out) {
+  const [from, to] = [onePlace(out.from), onePlace(out.to)];
+  return from && to && from.name !== to.name ? quoteTransfer(from, to, { date: /^\d{4}-\d{2}-\d{2}$/.test(out.tripDate || "") ? out.tripDate : null }) : null;
+}
+
+/** "Tbilisi → Gudauri" in the customer's language; "" when a place has no name in it. */
+export function routeIn(out, language) {
+  const names = [out.from, out.to].map((p) => {
+    const place = onePlace(p);
+    const known = place && TRANSFER_LOCATIONS.find((l) => l.id === place.id);
+    return (known?.names[language] || (["ka", "ru", "uk", "ar", "he"].includes(language) ? "" : place?.name) || "").replace(/\s*\([^)]*\)/g, "");
+  });
+  return names.every(Boolean) ? names.join(" → ") : "";
+}
 
 /** The cars that seat the group, with their prices, from a quote. People not known (0): the three usual cars. */
 export function carsFor(quote, people = 0) {
   return ["sedan", "minivan", "jeep", "sprinter"].flatMap((vehicle) => {
     if (!people && vehicle === "sprinter") return [];
     let price = quote.fares[vehicle];
-    if (people > TRANSFER_SEATS[vehicle]) price = vehicle === "minivan" && (people === 7 || people === 8) ? quote.minivan7 : null;
+    if (people > SEATS[vehicle]) price = vehicle === "minivan" && people <= MINIVAN_MOST ? quote.minivan7 : null;
     // A small group is not offered a minibus.
-    if (vehicle === "sprinter" && people <= TRANSFER_SEATS.minivan) price = null;
+    if (vehicle === "sprinter" && people <= SEATS.minivan) price = null;
     return price > 0 ? [{ vehicle, price }] : [];
   });
 }
@@ -47,10 +85,9 @@ function checkTransfer(out, offer, people) {
   if (!quote) return { status: "unknown" };
   if (quote.kind === "operator" || quote.kind === "not_served") return { status: "mismatch" };
   let price = quote.fares[vehicle];
-  if (people > TRANSFER_SEATS[vehicle]) {
-    if (vehicle !== "minivan") return { status: "mismatch" };
-    if (people > 8) return { status: "mismatch" };
-    price = people >= 7 ? quote.minivan7 : null;
+  if (people > SEATS[vehicle]) {
+    if (vehicle !== "minivan" || people > MINIVAN_MOST) return { status: "mismatch" };
+    price = quote.minivan7;
   }
   if (!(price > 0)) return { status: "mismatch" };
   if (quote.kind === "estimate" && !aiMayConfirm(price)) return { status: "unknown" };

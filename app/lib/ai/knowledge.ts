@@ -61,10 +61,10 @@ function coreChunk(): Chunk {
       "## Key facts from the website",
       founded,
       "- Day tours (group and private) start from Batumi across Adjara and West Georgia; multi-day trips around Georgia.",
-      "- Tour pickup from hotels and addresses in Batumi, Gonio, Kvariati, Makhinjauri and Kobuleti.",
+      "- Tour pickup from hotels and addresses in Batumi, Gonio, Kvariati, Makhinjauri and Kobuleti; a private tour can start from any other city, address, airport or station on request.",
       "- Tours (group and private) must be booked at least 8 hours before they start.",
       `- Vehicles, all with a professional driver: ${VEHICLE_KEYS.map((k: string) => `${VEHICLE_LABELS[k] || k} (up to ${VEHICLES[k].capacityPax} passengers)`).join(", ")}.`,
-      "- Transfers: fixed price per vehicle from the owner's price list, same both ways, same day and night. A route not listed: a manager sends the price.",
+      "- Transfers: fixed price per vehicle from the owner's price list, same both ways, same day and night. A route not listed: its price is worked out below when both places are named; if it is not there, a manager sends it.",
       `- Contact: WhatsApp / phone ${PHONE_DISPLAY} (${WA_LINK}), email ${EMAIL}.`,
     ].filter(Boolean).join("\n"),
   };

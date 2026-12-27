@@ -83,11 +83,11 @@ export function matchCars(text, from = cars) {
 
 // The cars a short answer to our question surely picks, without a model:
 // "2", "კი" to a single car, "ნიკუშასი", "999", "ორივე". Otherwise null.
-export function pickCars(text, options) {
+export function pickCars(text, options, { yes = true } = {}) {
   const t = String(text || "").trim().replace(/[.!,)\s]+$/u, "");
   if (!t || t.split(/\s+/).length > 5 || NOT_A_PICK.test(t)) return null;
   if (/^\d{1,2}$/.test(t)) return options[Number(t) - 1] ? [options[Number(t) - 1]] : null;
-  if (options.length === 1 && YES.test(t)) return options;
+  if (yes && options.length === 1 && YES.test(t)) return options;
   if (ALL.test(t)) return options;
   const found = matchCars(t, options);
   return found.length === 1 ? found : null;
@@ -235,6 +235,21 @@ export async function noteForwarded(target, mediaIds) {
   await setConfig(KEY, { forwarded: [...mediaIds, ...forwarded].slice(0, 100), last: { channel: target.channel, id: target.id, at: Date.now() }, choice: null });
 }
 
+// The same question as part of the request itself, so the manager gets one
+// message: { text, options, remember(messageId) }, or null when this customer's
+// photos are already asked for or sent.
+export async function photoQuestion({ channel, id, languageCode, summary = "", options }) {
+  const { items } = await photoState();
+  if (items.some((a) => sameChat(a, { channel, id })) || !options.length) return null;
+  return {
+    text: `📷 რომელი მანქანის ფოტო გავუგზავნო? მომწერეთ ნომერი.\n${numbered(options.map(carLabel))}`,
+    remember: async (messageId) => {
+      const entry = { channel, id, languageCode, summary, options: options.map((c) => c.plate), messageIds: [messageId].filter(Boolean), withRequest: true, status: "waiting", at: Date.now() };
+      await saveItems([entry, ...(await photoState()).items.filter((a) => !sameChat(a, entry))]);
+    },
+  };
+}
+
 // Asks the manager which of `options` goes to this customer. `byCustomer`:
 // the customer asked for photos (not the manager), so once is enough while
 // the answer is awaited.
@@ -244,38 +259,39 @@ export async function askWhichCar({ channel, id, languageCode, summary = "", opt
   const plates = options.map((c) => c.plate);
   if (byCustomer && old && old.status !== "sent" && Date.now() - old.at < ASK_AGAIN_MS && old.options.join() === plates.join()) return false;
 
-  const details = withoutContacts(summary).split(/;\s*/).filter(Boolean).join("\n");
+  const details = withoutContacts(summary).split(/;\s*/).filter(Boolean).join(" · ");
   const type = TYPE_NAMES[String(wanted).toLowerCase()];
   const text =
     !byCustomer
       ? // The manager has just got the photos of all of these.
         `🚗 კლიენტს გავუგზავნი იმას, რომლის ნომერსაც მომწერთ:\n${numbered(options.map(carLabel))}`
       : `🚗 კლიენტი ითხოვს მანქანის ფოტოებს${type ? ` (${type})` : ""}.` +
-    (details ? `\n\n${details}` : "") +
-    (options.length > 1
-      ? `\n\nრომელი მანქანის ფოტოები გავუგზავნო?\n${numbered(options.map(carLabel))}\n\nმომწერეთ ნომერი ან სახელი.`
-      : `\n\n${carLabel(options[0])}\n\nეს მანქანა გავუშვათ თუ სხვას ნახავთ? მომწერეთ „კი“, და ფოტოებს გავუგზავნი.`);
+    (details ? `\n${details}` : "") +
+    `\n\nრომელი გავუგზავნო? მომწერეთ ნომერი.\n${numbered(options.map(carLabel))}`;
   const result = await sendToManager(text);
   if (result.ok) {
     const entry = { channel, id, languageCode, summary: details, options: plates, messageIds: [result.messageId].filter(Boolean), status: "waiting", at: Date.now() };
     await saveItems([entry, ...items.filter((a) => a !== old)]);
   } else {
-    await sendTelegram(`⚠️ მენეჯერს ვერ ვკითხე, რომელი მანქანის ფოტოები გავუგზავნო კლიენტს (${result.how}).\n\n${text}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
+    await sendTelegram(`📷 კლიენტი მანქანის ფოტოებს ელოდება, მენეჯერს ვერ ვკითხე (${result.how}). გთხოვთ, გაუგზავნოთ თქვენ.\n\n${text}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
   }
   return result.ok;
 }
 
 // The manager wants something sent, but it is not clear to whom.
-export async function askWhichCustomer({ targets, plates = [], media = [] }) {
-  const lines = targets.slice(0, 6).map((t) => (t.summary || "კლიენტი (დეტალების გარეშე)").replace(/\s*\n\s*/g, "; ").slice(0, 160));
+export async function askWhichCustomer({ targets: all, plates = [], media = [] }) {
+  // The same order twice in the list (two chats of one trip) is one line.
+  const lineOf = (t) => (t.label || t.summary || "კლიენტი (დეტალების გარეშე)").replace(/\s*\n\s*/g, "; ").slice(0, 70);
+  const targets = all.filter((t, i) => all.findIndex((x) => lineOf(x) === lineOf(t)) === i);
+  const lines = targets.slice(0, 5).map(lineOf);
   const what = media.length ? (media.length > 1 ? "ეს ფოტოები" : "ეს ფოტო") : "მანქანის ფოტოები";
   const result = await sendToManager(
     lines.length
-      ? `📷 რომელ კლიენტს გავუგზავნო ${what}?\n${numbered(lines)}\n\nმომწერეთ ნომერი, ან კლიენტის ტელეფონი ან სახელი.`
+      ? `📷 რომელ კლიენტს გავუგზავნო ${what}?\n${numbered(lines)}\n\nმომწერეთ ნომერი ან კლიენტის სახელი.`
       : `📷 რომელ კლიენტს გავუგზავნო ${what}? მომწერეთ კლიენტის ტელეფონი ან სახელი.`
   );
   if (!result.ok) return;
-  const kept = targets.slice(0, 6).map(({ channel, id, summary, languageCode }) => ({ channel, id, summary, languageCode }));
+  const kept = targets.slice(0, 5).map(({ channel, id, summary, languageCode }) => ({ channel, id, summary, languageCode }));
   await setConfig(KEY, { choice: { messageId: result.messageId, targets: kept, plates, media, at: Date.now() } });
 }
 

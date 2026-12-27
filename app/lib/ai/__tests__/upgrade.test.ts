@@ -282,17 +282,17 @@ test("config: Claude is off without a key, a paid reserve by default", () => {
 
 // ── Router and fallback reserve ─────────────────────────────────────
 
-const all: ProviderName[] = ["gemini", "groq", "claude"];
+const all: ProviderName[] = ["gemini", "openrouter", "claude"];
 
 test("router: Claude last as reserve; first only for complex with role=complex; never when off", () => {
   const simple = route([{ role: "user", text: "Tour to Gonio?" }], { defaultProvider: "auto", fallbackEnabled: true, available: all });
-  assert.deepEqual(simple.order, ["groq", "gemini", "claude"]);
+  assert.deepEqual(simple.order, ["gemini", "openrouter", "claude"]);
   assert.deepEqual(simple.reserve, ["claude"]);
   const plan = [{ role: "user" as const, text: "Plan a 5 day trip for us" }];
   const complex = route(plan, { defaultProvider: "auto", fallbackEnabled: true, available: all, claudeRole: "complex" });
-  assert.deepEqual(complex.order, ["claude", "gemini", "groq"]);
+  assert.deepEqual(complex.order, ["claude", "gemini", "openrouter"]);
   assert.deepEqual(complex.reserve, []);
-  assert.deepEqual(route(plan, { defaultProvider: "auto", fallbackEnabled: true, available: all, claudeRole: "off" }).order, ["gemini", "groq"]);
+  assert.deepEqual(route(plan, { defaultProvider: "auto", fallbackEnabled: true, available: all, claudeRole: "off" }).order, ["gemini", "openrouter"]);
 });
 
 function fake(name: ProviderName, models: string[], behave: (model: string) => AssistantReply | ProviderError): Provider & { calls: string[] } {
@@ -316,9 +316,9 @@ const req = { system: "s", turns: [{ role: "user" as const, text: "hi" }], maxTo
 test("fallback: the paid reserve answers only after every free model failed, once", async () => {
   const down = (p: ProviderName) => (m: string) => new ProviderError(p, m, "unavailable", "503");
   const gemini = fake("gemini", ["g1", "g2"], down("gemini"));
-  const groq = fake("groq", ["q1", "q2"], down("groq"));
+  const backup = fake("openrouter", ["q1", "q2"], down("openrouter"));
   const claude = fake("claude", ["c1", "c2"], () => reply("from claude"));
-  const r = await generateWithFallback([gemini, groq, claude], ["groq", "gemini", "claude"], req, { maxAttempts: 3, budgetMs: 25000, reserve: ["claude"] });
+  const r = await generateWithFallback([gemini, backup, claude], ["openrouter", "gemini", "claude"], req, { maxAttempts: 3, budgetMs: 25000, reserve: ["claude"] });
   assert.equal(r.result.provider, "claude");
   assert.deepEqual(claude.calls, ["c1"]);
   assert.equal(r.attempts.length, 4); // 3 free (the limit) + the reserve
@@ -326,10 +326,10 @@ test("fallback: the paid reserve answers only after every free model failed, onc
 });
 
 test("fallback: when a free model answers, Claude is never called", async () => {
-  const groq = fake("groq", ["q1"], () => reply("ok"));
+  const backup = fake("openrouter", ["q1"], () => reply("ok"));
   const claude = fake("claude", ["c1"], () => reply("paid"));
-  const r = await generateWithFallback([groq, claude], ["groq", "claude"], req, { maxAttempts: 3, budgetMs: 25000, reserve: ["claude"] });
-  assert.equal(r.result.provider, "groq");
+  const r = await generateWithFallback([backup, claude], ["openrouter", "claude"], req, { maxAttempts: 3, budgetMs: 25000, reserve: ["claude"] });
+  assert.equal(r.result.provider, "openrouter");
   assert.deepEqual(claude.calls, []);
 });
 

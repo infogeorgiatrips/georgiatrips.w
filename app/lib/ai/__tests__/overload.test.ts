@@ -2,12 +2,11 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 import { generateWithFallback, resetResting, AllProvidersFailed } from "../fallback.ts";
-import { fits, requestTokens, resetLimits } from "../limits.ts";
+import { learnLimit, requestTokens, resetLimits } from "../limits.ts";
 import { compactPrompt } from "../compact.ts";
 import { readConfig } from "../config.ts";
 import { parseJson } from "../schema.ts";
 import { route } from "../router.ts";
-import { createGroqProvider } from "../providers/groq.ts";
 import { createOpenRouterProvider } from "../providers/openrouter.ts";
 import { NO_REPLY } from "../schema.ts";
 import { keysFrom, keySources, resetKeyRest, restSpent, withKeys } from "../keys.ts";
@@ -90,11 +89,12 @@ test("overload: the next customer, seconds later, still gets Gemini tried", asyn
   assert.deepEqual(c.waits, [2500]); // the second customer does not wait
 });
 
-test("the real failure: Gemini down and slow, Groq answers from the short prompt in time", async () => {
+test("the real failure: Gemini down and slow, the backup answers from the short prompt in time", async () => {
   const c = clocked();
   const gemini = fake("gemini", { lite: ["unavailable"], flash: ["timeout"], old: ["timeout"] }, c.tick);
-  const groq = fake("groq", { "openai/gpt-oss-120b": ["ok"] }, c.tick);
-  const r = await generateWithFallback([gemini.provider, groq.provider], ["gemini", "groq"], withShort, {
+  learnLimit("openrouter", "small", "Limit 8000, Requested 12000", big);
+  const backup = fake("openrouter", { small: ["ok"] }, c.tick);
+  const r = await generateWithFallback([gemini.provider, backup.provider], ["gemini", "openrouter"], withShort, {
     maxAttempts: 9,
     budgetMs: 40000,
     retryPauseMs: 2500,
@@ -102,24 +102,25 @@ test("the real failure: Gemini down and slow, Groq answers from the short prompt
     now: c.now,
     wait: c.wait,
   });
-  assert.equal(r.result.provider, "groq");
+  assert.equal(r.result.provider, "openrouter");
   assert.equal(r.compact, true);
-  assert.equal(groq.calls[0].system, "SHORT");
+  assert.equal(backup.calls[0].system, "SHORT");
   assert.ok(gemini.calls.every((x) => x.system === FULL));
-  assert.ok(groq.calls[0].timeoutMs >= 9000, `only ${groq.calls[0].timeoutMs} ms left for Groq`);
+  assert.ok(backup.calls[0].timeoutMs >= 9000, `only ${backup.calls[0].timeoutMs} ms left for the backup`);
 });
 
-test("short prompt: not used where the full one fits; Groq is skipped without one", async () => {
+test("short prompt: not used where the full one fits; a small model is skipped without one", async () => {
   const router = fake("openrouter", { "google/gemma-4-31b-it:free": ["ok"] });
   const r = await generateWithFallback([router.provider], ["openrouter"], withShort, { maxAttempts: 9, budgetMs: 40000 });
   assert.equal(r.compact, false);
   assert.equal(router.calls[0].system, FULL);
-  const groq = fake("groq", { "openai/gpt-oss-120b": ["ok"] });
-  await assert.rejects(generateWithFallback([groq.provider], ["groq"], big, { maxAttempts: 9, budgetMs: 40000 }), AllProvidersFailed);
-  assert.equal(groq.calls.length, 0);
+  learnLimit("openrouter", "small", "Limit 8000, Requested 12000", big);
+  const backup = fake("openrouter", { small: ["ok"] });
+  await assert.rejects(generateWithFallback([backup.provider], ["openrouter"], big, { maxAttempts: 9, budgetMs: 40000 }), AllProvidersFailed);
+  assert.equal(backup.calls.length, 0);
 });
 
-test("short prompt: fits every Groq model even with long rules, notes and Georgian text", () => {
+test("short prompt: stays under 8 000 tokens even with long rules, notes and Georgian text", () => {
   const georgian = "ბათუმიდან გონიოს ტური, ფასი მანქანაზე. ".repeat(200);
   const short = compactPrompt(
     {
@@ -137,16 +138,16 @@ test("short prompt: fits every Groq model even with long rules, notes and Georgi
   assert.equal(short.turns[0].role, "user");
   assert.match(short.turns.at(-2)!.text, /^28 /);
   const req = { ...short, schema, maxTokens: 1200 };
-  for (const m of readConfig({}).groqModels) assert.ok(fits("groq", m, req), `${m}: ${requestTokens(req, "groq")}`);
+  assert.ok(requestTokens(req) <= 8000, String(requestTokens(req)));
 });
 
-test("router: OpenRouter comes after Gemini and Groq, before paid Claude", () => {
-  const d = route([{ role: "user", text: "Tour to Gonio?" }], { defaultProvider: "auto", fallbackEnabled: true, available: ["gemini", "groq", "openrouter", "claude"] });
-  assert.deepEqual(d.order, ["groq", "gemini", "openrouter", "claude"]);
+test("router: OpenRouter comes after Gemini, before paid Claude", () => {
+  const d = route([{ role: "user", text: "Tour to Gonio?" }], { defaultProvider: "auto", fallbackEnabled: true, available: ["gemini", "openrouter", "claude"] });
+  assert.deepEqual(d.order, ["gemini", "openrouter", "claude"]);
   assert.deepEqual(d.reserve, ["claude"]);
 });
 
-test("providers: OpenRouter's request, its errors inside a 200, Qwen without reasoning", async () => {
+test("providers: OpenRouter's request, its errors inside a 200", async () => {
   let sent: any;
   const reply = (body: unknown): FetchLike => async (url, init) => {
     sent = { url, auth: (init?.headers as Record<string, string>).Authorization, ...JSON.parse(String(init?.body)) };
@@ -164,8 +165,6 @@ test("providers: OpenRouter's request, its errors inside a 200, Qwen without rea
   const down = createOpenRouterProvider({ apiKey: "k", models: ["m:free"], fetchImpl: reply({ error: { code: 503, message: "overloaded" } }) });
   await assert.rejects(down.generate("m:free", small), (e: ProviderError) => e.kind === "unavailable" && e.status === 503);
 
-  await createGroqProvider({ apiKey: "k", models: ["qwen/qwen3.8-27b"], fetchImpl: reply(ok) }).generate("qwen/qwen3.8-27b", small);
-  assert.equal(sent.reasoning_effort, "none");
   assert.equal(sent.response_format.type, "json_object");
   assert.equal(parseJson("[1]"), null);
 });
@@ -216,7 +215,7 @@ test("keys: found under any sensible name, and every unused one is explained", (
     GEMINI_API_KEYS: "AIzaList7777, AIzaList8888\nAIzaList9999",
     GEMINI_MODEL: "gemini-3.5-flash-lite",
     GEMINI_API_KEY_7: "https://aistudio.google.com/api-keys",
-    GROQ_API_KEY: "gsk_groq5555",
+    OPENROUTER_API_KEY: "sk-or-5555",
   };
   assert.deepEqual(keysFrom(env, "GEMINI").map((k) => k.slice(-4)), ["1111", "2222", "3333", "6666", "0000", "7777", "8888", "9999"]);
   const bad = keySources(env, "GEMINI").filter((s) => s.status !== "ok");
@@ -226,7 +225,7 @@ test("keys: found under any sensible name, and every unused one is explained", (
     { name: "GEMINI_API_KEY_7", status: "invalid" },
   ]);
   assert.ok(!JSON.stringify(keySources(env, "GEMINI")).includes("AIzaSecond2222"));
-  assert.deepEqual(keysFrom(env, "GROQ"), ["gsk_groq5555"]);
+  assert.deepEqual(keysFrom(env, "OPENROUTER"), ["sk-or-5555"]);
 });
 
 test("short prompt: the owner's rules stay whole; company data gives way first", () => {

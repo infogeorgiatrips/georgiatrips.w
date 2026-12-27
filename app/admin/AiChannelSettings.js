@@ -93,7 +93,7 @@ function AiBar({ ai, onChange, onRefresh }) {
           📧 მეილზე AI პასუხს თვითონ აგზავნის (სატესტო რეჟიმშიც; მზა შეკვეთას მენეჯერსაც თვითონ უგზავნის)
         </label>
       )}
-      {!ai.ready && <small className="wa-warn">ჩასართავად Vercel-ში საჭიროა GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY.</small>}
+      {!ai.ready && <small className="wa-warn">ჩასართავად Vercel-ში საჭიროა GEMINI_API_KEY ან OPENROUTER_API_KEY.</small>}
       {ai.pilot && (
         <small className="wa-warn">
           🧪 სატესტო (პილოტ) რეჟიმი: AI კლიენტს არაფერს უგზავნის. ყველა პასუხი და მენეჯერისთვის მზა მოთხოვნა
@@ -106,7 +106,8 @@ function AiBar({ ai, onChange, onRefresh }) {
       {ai.ready && ai.usage && <AiLimits usage={ai.usage} onRefresh={onRefresh} />}
       {ai.ready && ai.chatLearn && <AiChatLearn learn={ai.chatLearn} onChange={onChange} />}
       {ai.ready && <AiInstructions saved={ai.instructions || ""} />}
-      {ai.ready && ai.forward && <AiForward forward={ai.forward} />}
+      {ai.ready && ai.forward && <ManagerSwitch forward={ai.forward} onSaved={onRefresh} />}
+      {ai.ready && ai.forward && <AiForward forward={ai.forward} onSaved={onRefresh} />}
     </div>
   );
 }
@@ -161,9 +162,53 @@ const TEMPLATE_STATUS = {
   REJECTED: ["❌ Meta-მ უარყო", "wa-warn"],
 };
 
+// The owner's one-click switch: requests and bookings go to the manager only
+// while it is on (lib/server/tourRequests.js).
+function ManagerSwitch({ forward, onSaved }) {
+  const [on, setOn] = useState(forward.enabled);
+  const [state, setState] = useState(null);
+  useEffect(() => setOn(forward.enabled), [forward.enabled]);
+  const who = `${forward.name || "მენეჯერი"}${forward.phone ? ` (+${forward.phone})` : ""}`;
+  const toggle = async () => {
+    setState({ busy: true });
+    try {
+      const saved = await inboxAction({ action: "forward-settings", enabled: !on });
+      setOn(Boolean(saved.enabled));
+      setState(null);
+      onSaved();
+    } catch (err) {
+      setState({ error: err.message });
+    }
+  };
+  return (
+    <div className={`manager-switch${on ? " is-on" : ""}`}>
+      <div>
+        <strong>📨 მენეჯერთან გაგზავნა: {on ? "ჩართულია" : "გამორთულია"}</strong>
+        <small className="admin-hint">
+          {on
+            ? `მოთხოვნები და ჯავშნები ეგზავნება: ${who}.`
+            : "მენეჯერს არაფერი ეგზავნება. ყველაფერი მხოლოდ თქვენს Telegram-ში მოდის."}
+        </small>
+        {state?.error && <span className="wa-warn">{state.error}</span>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="მენეჯერთან გაგზავნა"
+        className={on ? "admin-btn-ghost" : "admin-btn-primary"}
+        onClick={toggle}
+        disabled={Boolean(state?.busy)}
+      >
+        {state?.busy ? "..." : on ? "გამორთვა" : "ჩართვა"}
+      </button>
+    </div>
+  );
+}
+
 // Where ready tour requests are forwarded (lib/server/tourRequests.js), and
 // the WhatsApp template used when the manager has not written in 24 hours.
-function AiForward({ forward }) {
+function AiForward({ forward, onSaved }) {
   const [form, setForm] = useState(forward);
   const [template, setTemplate] = useState(undefined);
   const [status, setStatus] = useState(null);
@@ -186,6 +231,7 @@ function AiForward({ forward }) {
       const data = await inboxAction(body);
       if ("template" in data) setTemplate(data.template);
       setStatus({ ok: done });
+      if (body.action === "forward-settings") onSaved();
     } catch (err) {
       setStatus({ error: err.message });
     }
@@ -195,22 +241,18 @@ function AiForward({ forward }) {
   return (
     <details className="inbox-ai-rules" onToggle={(e) => e.currentTarget.open && template === undefined && loadTemplate()}>
       <summary>
-        📨 მზა მოთხოვნების გადაგზავნა{" "}
-        {forward.enabled ? `→ ${forward.name || "მენეჯერი"} (+${forward.phone})` : "(გამორთულია)"}
+        ⚙️ მენეჯერის ნომერი და შაბლონი{" "}
+        {forward.phone ? `→ ${forward.name || "მენეჯერი"} (+${forward.phone})` : "(ნომერი არ არის მითითებული)"}
       </summary>
       <p className="admin-hint">
-        როცა კლიენტმა ყველაფერი თქვა, რაც ტურის დასაგეგმად საჭიროა (რა/სად, თარიღი, რამდენი კაცი, საიდან აიყვანონ), AI
-        კლიენტს სწერს, რომ მოთხოვნა მიღებულია და მენეჯერს გადაეცა, მოთხოვნას კი მაშინვე WhatsApp-ით უგზავნის ამ ნომერს
-        (თითო კლიენტს დღეში ერთხელ). მენეჯერი იღებს მხოლოდ ტურის დეტალებს ქართულად — კლიენტის სახელს, ნომერს და
-        კონტაქტს არა; ისინი მხოლოდ თქვენს Telegram-ის ასლშია. მუშაობს „ავტომატურ“ რეჟიმში. მენეჯერის ბოლო
-        შეტყობინებიდან ~22 საათში AI მას სწერს სატესტო შეტყობინებას და სთხოვს რამე უპასუხოს, რომ 24-საათიანი ფანჯარა
-        ღია დარჩეს.
+        მენეჯერი თითო შეკვეთაზე იღებს ერთ მოკლე შეტყობინებას: ტური ან ტრანსფერი, კლიენტის სახელი და საიდან მოგვწერა,
+        თარიღი, დრო, ხალხი, მანქანა და ფასი. კლიენტის ტელეფონი და მეილი მას არ ეგზავნება, ისინი მხოლოდ თქვენს
+        Telegram-შია. თუ ფასი საიტზეა, მოთხოვნა მენეჯერთან მიდის მას შემდეგ, რაც კლიენტი ფასს უპასუხებს. ცვლილებაზე
+        მიდის ერთი მოკლე ხაზი, პირველ შეტყობინებაზე პასუხად (WhatsApp გაგზავნილი ტექსტის შესწორებას არ უშვებს).
+        მუშაობს „ავტომატურ“ რეჟიმში. ბოლო შეტყობინებიდან ~22 საათში AI მენეჯერს სთხოვს, უპასუხოს ერთი სიტყვით, რომ
+        24-საათიანი ფანჯარა ღია დარჩეს.
       </p>
       <div className="tpl-form">
-        <label className="inbox-ai-channel">
-          <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
-          ჩართულია
-        </label>
         <label className="tpl-field">
           <span>სახელი</span>
           <input type="text" className="tpl-input" value={form.name} onChange={(e) => set({ name: e.target.value })} />
@@ -224,7 +266,7 @@ function AiForward({ forward }) {
         <button
           type="button"
           className="admin-btn-primary"
-          onClick={() => run({ action: "forward-settings", ...form }, "✓ შენახულია.")}
+          onClick={() => run({ action: "forward-settings", phone: form.phone, name: form.name }, "✓ შენახულია.")}
           disabled={Boolean(status?.busy) || !changed}
         >
           {status?.busy === "forward-settings" ? "..." : "შენახვა"}

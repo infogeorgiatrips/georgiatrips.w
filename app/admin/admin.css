@@ -1078,6 +1078,11 @@
 .wa-thread-head div { align-items: flex-start; gap: 0.15rem; }
 .inbox-ai-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding: 0.6rem 0.9rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; font-size: 0.85rem; }
 .inbox-ai-bar small { color: #64748b; }
+.manager-switch { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 0.9rem; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.manager-switch.is-on { border-color: #86efac; background: #f0fdf4; }
+.manager-switch > div { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.manager-switch > button { min-height: 44px; min-width: 7.5rem; }
+.manager-switch > .admin-btn-ghost { border: 1px solid #cbd5e1; background: #fff; }
 .inbox-ai-usage { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding-top: 0.45rem; border-top: 1px dashed #e2e8f0; font-size: 0.8rem; color: #475569; }
 .inbox-ai-rules { flex-basis: 100%; padding-top: 0.45rem; border-top: 1px dashed #e2e8f0; }
 .inbox-ai-rules summary { cursor: pointer; font-weight: 600; }

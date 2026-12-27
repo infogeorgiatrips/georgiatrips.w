@@ -56,6 +56,17 @@ export function offerTextFor(text: string, language: string): string {
   return OFFER_TEXT[language] || OFFER_TEXT.en;
 }
 
+// A transfer in one line: the route, the car, the price.
+const SUITS: Record<string, string> = {
+  ka: "გაწყობთ?", en: "Does that suit you?", ru: "Вам подходит?", uk: "Вам підходить?", tr: "Sizin için uygun mu?", ar: "هل يناسبكم؟", he: "האם זה מתאים לכם?",
+};
+export function carOfferText(language: string, vehicle: VehicleKey, route = ""): string {
+  const code = OPTION_WORDS[language] ? language : "en";
+  const car = OPTION_WORDS[code][vehicle].replace(/\s*\([^)]*\)/, "");
+  const start = route ? `${route}, ${car}` : `${car[0].toUpperCase()}${car.slice(1)}`;
+  return `${start}: ${PRICE_PLACEHOLDER}. ${SUITS[code]} 🚗`;
+}
+
 const MAX_ITEMS = 6;
 const MAX_QTY = 60;
 

@@ -1,7 +1,6 @@
 import { readConfig, type AiConfig } from "./config.ts";
 import { generateWithFallback, AllProvidersFailed, type Attempt } from "./fallback.ts";
 import { createGeminiProvider } from "./providers/gemini.ts";
-import { createGroqProvider } from "./providers/groq.ts";
 import { createOpenRouterProvider } from "./providers/openrouter.ts";
 import { createClaudeProvider } from "./providers/claude.ts";
 import { route } from "./router.ts";
@@ -10,7 +9,7 @@ import type { ChatTurn, Provider, ProviderName } from "./types.ts";
 // One JSON answer in a shape of the caller's own, from whichever free model
 // answers: the inbox (WhatsApp, Messenger, Instagram), the manager relay and
 // the mail summaries use the same providers, router and fallback as the
-// website assistant, so every Gemini and Groq model's free quota counts.
+// website assistant, so every free model's quota counts.
 
 export interface JsonRequest {
   system: string;
@@ -37,18 +36,15 @@ export interface JsonResult {
 export function providersFor(config: AiConfig): Provider[] {
   return [
     createGeminiProvider({ apiKey: config.geminiKeys?.length ? config.geminiKeys : config.geminiKey, models: config.geminiModels, thinkingLevel: config.geminiThinkingLevel }),
-    createGroqProvider({ apiKey: config.groqKeys?.length ? config.groqKeys : config.groqKey, models: config.groqModels }),
     createOpenRouterProvider({ apiKey: config.openrouterKeys || [], models: config.openrouterModels || [] }),
     createClaudeProvider({ apiKey: config.claudeRole === "off" ? "" : config.claudeKey, models: config.claudeModels, effort: config.claudeEffort }),
   ];
 }
 
-// Gemini's models write best and read the whole company brief; then OpenRouter,
-// which reads it too; Groq's free models take 8 000 tokens a minute, so they
-// come last, with the short version if there is one. Every request keeps to
-// this order, short ones too: no provider gets a turn while a better one still
-// has quota.
-const BEST_ORDER: ProviderName[] = ["gemini", "openrouter", "groq"];
+// Gemini's models write best; OpenRouter's answer when none of them can. Every
+// request keeps to this order, short ones too: no provider gets a turn while a
+// better one still has quota.
+const BEST_ORDER: ProviderName[] = ["gemini", "openrouter"];
 // The best Gemini models are not given up at the first "overloaded" (503):
 // they are asked again after a pause before a weaker one gets a turn, and the
 // next customer's request starts with them again.
@@ -67,9 +63,9 @@ export function aiReady(config: AiConfig = readConfig()): boolean {
 
 // The API keys of each provider, as their last 4 characters (the usage
 // panel shows how many accounts there are, never a whole key).
-export function keyEndings(config: AiConfig = readConfig()): { gemini: string[]; groq: string[]; openrouter: string[] } {
+export function keyEndings(config: AiConfig = readConfig()): { gemini: string[]; openrouter: string[] } {
   const ends = (keys: string[]) => keys.map((k) => k.slice(-4));
-  return { gemini: ends(config.geminiKeys || []), groq: ends(config.groqKeys || []), openrouter: ends(config.openrouterKeys || []) };
+  return { gemini: ends(config.geminiKeys || []), openrouter: ends(config.openrouterKeys || []) };
 }
 
 // Every model that may answer, in no particular order (the usage panel).
@@ -112,7 +108,6 @@ export { AllProvidersFailed };
 
 const KEY_CHECK: Partial<Record<ProviderName, string>> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
-  groq: "https://api.groq.com/openai/v1/models",
   // The key's own record: OpenRouter's model list is public, any key gets it.
   openrouter: "https://openrouter.ai/api/v1/key",
 };
@@ -137,7 +132,6 @@ export async function checkKeys(
   };
   return Promise.all([
     ...(config.geminiKeys || []).map((k, i) => ask("gemini", k, i)),
-    ...(config.groqKeys || []).map((k, i) => ask("groq", k, i)),
     ...(config.openrouterKeys || []).map((k, i) => ask("openrouter", k, i)),
   ]);
 }

@@ -1,19 +1,10 @@
 import type { GenerateRequest, ProviderName } from "./types.ts";
 
-// Request size limits. Groq's free tier refuses any request larger than the
-// model's tokens-per-minute limit with 413 ("Request too large ... Limit 8000,
-// Requested 11283"), and counts max_completion_tokens in. The inbox prompt
-// (the whole company brief) is about 11 000 tokens, so it can never fit the
-// Groq models: they get the short prompt instead (compact.ts), or are skipped
-// without a call when there is none.
-
-// Free-tier TPM limits (console.groq.com → Settings → Limits, December 2026).
-// Gemini and OpenRouter are not listed: the full prompt fits their models.
-const KNOWN: Record<string, number> = {
-  "groq/openai/gpt-oss-20b": 8000,
-  "groq/openai/gpt-oss-120b": 8000,
-  "groq/qwen/qwen3.8-27b": 8000,
-};
+// Request size limits. A provider may refuse a request larger than the model's
+// tokens-per-minute limit with 413 ("Request too large ... Limit 8000,
+// Requested 11283"), counting max_completion_tokens in. Such a model gets the
+// short prompt from then on (compact.ts), or is skipped without a call when
+// there is none. The full prompt fits Gemini's and OpenRouter's models.
 
 // Limits read from 413 answers, and how far our estimate was off.
 const learned = new Map<string, number>();
@@ -42,7 +33,7 @@ export function requestTokens(req: Sized, provider?: ProviderName): number {
 }
 
 export function tokenLimit(provider: ProviderName, model: string): number | null {
-  return learned.get(`${provider}/${model}`) || KNOWN[`${provider}/${model}`] || null;
+  return learned.get(`${provider}/${model}`) || null;
 }
 
 // Does this request fit the model? Unknown limits fit.

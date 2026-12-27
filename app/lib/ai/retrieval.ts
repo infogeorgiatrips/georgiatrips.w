@@ -1,7 +1,7 @@
 // Knowledge Retrieval: which pieces of company data the model sees.
 //
 // Sending everything (the full brief is ~18 KB, 5-6k tokens) would spend
-// Groq's free 8k tokens a minute on one reply. Instead the data is cut into
+// a free model's tokens for a minute on one reply. Instead the data is cut into
 // chunks (a tour, a place, a transfer route, a knowledge-base entry) and each
 // reply gets:
 //   - the "always" chunks (key facts, the tour catalog, pinned entries);

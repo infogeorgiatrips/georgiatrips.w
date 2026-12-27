@@ -463,6 +463,12 @@ export async function POST(request) {
     );
 
     after(async () => (await import("../../../lib/server/pushDevices")).pushNewBooking(bookingDoc));
+    // The manager gets it too, while the owner has them switched on.
+    after(() =>
+      import("../../../lib/server/tourRequests")
+        .then((m) => m.sendBookingToManager(bookingDoc))
+        .catch((err) => console.error("[bookings/create] manager:", err?.message || err))
+    );
 
     // 8. Record coupon usage & increment count if discount was applied
     // (a booking in the backup records it when it is moved to Firestore).

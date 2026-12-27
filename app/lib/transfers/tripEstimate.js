@@ -209,7 +209,7 @@ export function findPlaces(text) {
   return found;
 }
 
-const VEHICLE_LABELS = { sedan: "sedan (up to 3 passengers)", minivan: "minivan (up to 5 passengers)", jeep: "4x4 SUV", sprinter: "Sprinter minibus" };
+const VEHICLE_LABELS = { sedan: "sedan (up to 3 passengers)", minivan: "minivan (up to 6 passengers)", jeep: "4x4 SUV", sprinter: "Sprinter minibus" };
 
 function faresText(q, approx) {
   return Object.entries(VEHICLE_LABELS)

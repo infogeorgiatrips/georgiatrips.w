@@ -295,6 +295,8 @@ export async function importPartnerMails(mails, account, { upcomingOnly = false,
         await notifyNewBooking(booking, "✅ GetYourGuide: დადასტურებული ჯავშანი დაემატა ადმინში");
         const { pushNewBooking } = await import("./pushDevices");
         await pushNewBooking(booking);
+        // The booking is stored: whatever happens here, its mail is done.
+        await import("./tourRequests").then((m) => m.sendBookingToManager(booking)).catch((err) => console.error("[getyourguide] manager:", reference, err?.message || err));
       }
     } catch (err) {
       failed?.add(mail.id);

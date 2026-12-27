@@ -61,7 +61,7 @@ export async function buildSiteBrief({ vehiclePrices = false, transferRules = fa
     `Georgia Trips (${SITE_URL}) is run by a local team at 27 Kutaisi Street, Batumi, Adjara, Georgia.${founded} The team works in Georgian, English, Russian, Turkish and Arabic, and the website is available in all five languages (/ka, /en, /ru, /tr, /ar).`,
     "",
     "## Key facts",
-    "- Base: Batumi, Georgia. Pickup from hotels and addresses in Batumi, Gonio, Kvariati, Makhinjauri and Kobuleti.",
+    "- Base: Batumi, Georgia. Pickup from hotels and addresses in Batumi, Gonio, Kvariati, Makhinjauri and Kobuleti; private tours can start from any other city, address, airport or station in Georgia on request.",
     "- Booking: free request on the website or WhatsApp; the team confirms by WhatsApp or phone. No prepayment — payment on the day.",
     "- Tours (group and private) must be booked at least 8 hours before they start.",
     "- Prices are in Georgian lari (₾, GEL). Group tours are priced per person; private tours and transfers per vehicle.",
@@ -84,7 +84,7 @@ export async function buildSiteBrief({ vehiclePrices = false, transferRules = fa
       const title = route.page ? `[${name}](${en(routePagePath(route.page))})` : name;
       return `- ${title}: ${seasonalFaresText(route.seasons, (f) => routeFaresText(f))}${route.note ? `. ${route.note}` : ""}`;
     }),
-    "- Any other route in Georgia: the team sends the price on request.",
+    "- Any other route in Georgia: also possible; the price depends on the distance and the road.",
     "",
     ...(transferRules ? [...[transferRulesText(pricesForSeason(seasonOf()).city), seasonRulesText(), ownerRulesText()].filter(Boolean), ""] : []),
     "## Guides",

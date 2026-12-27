@@ -131,11 +131,12 @@ const transfer = (patch = {}) => ({
 test("the real chat: the price goes out at once, in English, once", async () => {
   answers = [transfer()];
   await customer(QUESTION);
-  assert.deepEqual(sent, ["For 12 passengers in a Sprinter from Tbilisi Airport to Gudauri the price is 700 ₾. Does that suit you?"]);
+  assert.deepEqual(sent, ["Hello! I am Guido, the Georgia Trips virtual assistant. For 12 passengers in a Sprinter from Tbilisi Airport to Gudauri the price is 700 ₾. Does that suit you?"]);
   assert.equal(modelCalls.length, 1);
   assert.equal(config.manager_requests.items[0].offer.status, "sent");
-  assert.match(forwards[0], /700 ₾/);
-  assert.doesNotMatch(forwards[0], /15 წუთში/);
+  // The manager hears of it only once the customer has answered the price.
+  assert.equal(forwards.length, 0);
+  assert.equal(config.manager_requests.items[0].toManager, false);
 
   // 🙏: nothing is sent, no model is asked.
   await customer("🙏 რეაქცია", "reaction");
@@ -148,19 +149,74 @@ test("the real chat: the price goes out at once, in English, once", async () => 
   assert.equal(sent.length, 2);
   assert.match(sent[1], /700 ₾/);
   assert.doesNotMatch(sent.join(), /[{}\u10A0-\u10FF]/);
+
+  // "Yes": one short message to the manager, with everything in it.
+  answers = [transfer({ requestReady: false, reply: "Great!", requestSummary: "" })];
+  await customer("Yes, please");
+  assert.equal(sent[2], "Thank you! I have passed your details to our manager, the price is 700 ₾. We will also send you a photo of the car soon 🚗");
+  assert.equal(forwards.length, 1);
+  assert.match(forwards[0], /^🚘 მოთხოვნა ტრანსფერზე – თბილისის აეროპორტი → გუდაური\n👤 .+ · WhatsApp\n📅 7 თებერვალი 2027 · 🕒 .+\n👥 12 · 🚗 .+\n💬 თანახმაა\n💰 700 ₾ · კლიენტმა ფასი იცის\n✅ /);
+  assert.doesNotMatch(forwards[0], /გამარჯობა|447700900000/);
+  assert.match(forwards[0], /📷 რომელი მანქანის ფოტო გავუგზავნო/);
+  // Nothing new, nothing sent again.
+  answers = [transfer({ reply: "You are welcome!", requestReady: true })];
+  await customer("ok great");
+  assert.equal(forwards.length, 1);
+});
+
+test("the chat of 27 December: six people get a minivan, never the 19-seat Sprinter", async () => {
+  // The model picks the Sprinter with its price, as it did then.
+  answers = [transfer({
+    people: 6, from: "Tbilisi", requestSummary: "თარიღი: 7 თებერვალი; ხალხი: 6; ბარგი: 6 ჩემოდანი; მარშრუტი: თბილისი - გუდაური; მანქანა: სპრინტერი",
+    offerItems: [{ label: "სპრინტერი", unitPrice: 800, qty: 1 }], offerText: "A Sprinter for 6 people is {PRICE}. Does that suit you?",
+  })];
+  await customer("Hi! Transfer from Tbilisi to Gudauri on 7 February 2027 at 15:00, we are 6 people with luggage");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /Tbilisi → Gudauri, minivan: \d+ ₾\. Does that suit you\?/);
+  assert.doesNotMatch(sent[0], /sprinter|800/i);
+  assert.equal(forwards.length, 0);
+  assert.equal(config.manager_requests.items[0].facts.vehicle, "minivan");
+  // Too expensive: said to the manager once, with no promise to the customer.
+  answers = [transfer({ people: 6, from: "Tbilisi", requestReady: false, reply: "I see." })];
+  await customer("too expensive");
+  assert.match(sent[1], /whether we can offer a better price/);
+  assert.equal(forwards.length, 1);
+  assert.match(forwards[0], /👥 6 · 🧳 6 ჩემოდანი · 🚗 მინივენი\n💬 ძვირია/);
+  assert.doesNotMatch(forwards[0], /სპრინტერ/);
+});
+
+test("a Sprinter in the reply itself is written again; six who ask for a minibus get it", async () => {
+  const say = (reply) => transfer({ people: 6, from: "Tbilisi", requestReady: false, offerItems: [], offerText: "", reply });
+  answers = [say("A Sprinter from Tbilisi to Gudauri is 800 ₾."), say("A Sprinter is 800 ₾.")];
+  await customer("How much is a transfer from Tbilisi to Gudauri for 6 people?");
+  assert.match(modelCalls[1].system, /offers a Sprinter to 6 people/);
+  assert.match(sent[0], /minivan/i);
+  assert.doesNotMatch(sent[0], /sprinter/i);
+});
+
+test("the manager is switched off: nothing goes to them, the owner's rules stay", async () => {
+  config.ai.forward.enabled = false;
+  answers = [transfer()];
+  await customer(QUESTION);
+  answers = [transfer({ reply: "Great!" })];
+  await customer("Yes");
+  assert.equal(forwards.length, 0);
+  assert.doesNotMatch(sent[1], /manager|photo/i);
+  assert.match(sent[1], /700 ₾/);
+  assert.match(modelCalls[0].system, /manager is not taking requests now/);
 });
 
 test("a Georgian offer text for an English customer is replaced", async () => {
   answers = [transfer({ language: "Georgian", reply: "გმადლობთ!", offerText: "სპრინტერის ფასია {PRICE}. გწყობთ?" })];
   await customer(QUESTION);
-  assert.deepEqual(sent, ["For your request, the total price is 700 ₾. Does that suit you?"]);
+  assert.deepEqual(sent, ["Hello! I am Guido, the Georgia Trips virtual assistant. Tbilisi Airport → Gudauri, Sprinter minibus: 700 ₾. Does that suit you? 🚗"]);
 });
 
 test("a photo's Georgian label does not change the language", async () => {
   answers = [transfer()];
   messages.push({ direction: "in", type: "text", text: QUESTION, timestamp: ++clock });
   await customer("📷 ფოტო", "image");
-  assert.match(sent[0], /^For 12 passengers.*700 ₾/);
+  assert.match(sent[0], /For 12 passengers.*700 ₾/);
 });
 
 test("the price list decides: a wrong number from the model is corrected", async () => {
@@ -169,18 +225,18 @@ test("the price list decides: a wrong number from the model is corrected", async
   assert.match(sent[0], /700 ₾/);
 });
 
-test("a car too small for the group is never offered", async () => {
+test("a car too small for the group is never offered: the one that seats them is", async () => {
   answers = [transfer({ vehicle: "sedan", reply: "Thank you, we will write soon.", offerItems: [{ label: "x", unitPrice: 250, qty: 1 }] })];
   await customer(QUESTION);
-  assert.doesNotMatch(sent.join(), /₾/);
-  assert.equal(config.manager_requests.items[0].offer, undefined);
+  assert.match(sent.join(), /Sprinter minibus: 700 ₾/);
+  assert.doesNotMatch(sent.join(), /250|sedan/i);
 });
 
 test("a return trip waits for the manager; more messages do not restart the wait", async () => {
   answers = [transfer({ oneWay: false })];
   await customer(QUESTION);
   assert.doesNotMatch(sent.join(), /[{}₾]|15/);
-  assert.match(sent[0], /^Thank you!/);
+  assert.match(sent[0], /Guido, the Georgia Trips virtual assistant\. Thank you!/);
   const offer = config.manager_requests.items[0].offer;
   assert.equal(offer.status, "waiting");
   offer.dueAt -= 5 * 60 * 1000;
@@ -211,7 +267,7 @@ test("tours: the tour's own line in the brief decides", async () => {
   const tour = { tripKind: "tour", tourTitle: "Gonio Tour", vehicle: "", people: 4, offerText: "The tour is {PRICE} in total.", offerItems: [{ label: "x", unitPrice: 60, qty: 4 }] };
   answers = [transfer(tour)];
   await customer("Hi, Gonio tour for 4 people on 7 February 2027 from our hotel, what is the price?");
-  assert.deepEqual(sent, ["The tour is 240 ₾ in total."]);
+  assert.deepEqual(sent, ["Hello! I am Guido, the Georgia Trips virtual assistant. The tour is 240 ₾ in total."]);
 });
 
 test("one chat cannot use up the AI quota: after 60 answers a day a person takes over", async () => {
@@ -313,7 +369,7 @@ test("a price in the list is never 'to be checked': asked again, then written in
 test("the second draft with the price goes out as it is", async () => {
   answers = [airport(), airport({ handoff: false, reply: "A sedan to your hotel is 50 \u20be 🚗 How many people are you?" })];
   await customer(AIRPORT);
-  assert.deepEqual(sent, ["A sedan to your hotel is 50 \u20be 🚗 How many people are you?"]);
+  assert.deepEqual(sent, ["Hello! I am Guido, the Georgia Trips virtual assistant. A sedan to your hotel is 50 \u20be 🚗 How many people are you?"]);
 });
 
 const threeCars = [
@@ -332,9 +388,8 @@ test("three cars are a choice, never one sum; the chosen one is then offered", a
 
   answers = [airport({ ...ready, vehicle: "minivan", requestSummary: "მინივენი", offerItems: [threeCars[1]], offerText: "The minivan is {PRICE}." })];
   await customer("Minivan please");
-  assert.equal(forwards.length, 1);
-  assert.match(forwards[0], /70 \u20be/);
-  assert.doesNotMatch(forwards[0], /240/);
+  assert.equal(forwards.length, 0);
+  assert.equal(config.manager_requests.items[0].offer.total, 70);
   assert.equal(sent[1], "The minivan is 70 \u20be.");
 });
 

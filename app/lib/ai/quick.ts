@@ -1,7 +1,7 @@
 import type { AssistantReply, ChatTurn } from "./types.ts";
 
-// Replies that need no AI call, to save the free-tier quotas of Gemini and
-// Groq for the questions that need them:
+// Replies that need no AI call, to save the free-tier quotas of the
+// models for the questions that need them:
 //
 //   1. quickReply: a message that is only a greeting, a "thank you" or a
 //      goodbye gets a fixed reply in its language;
@@ -182,6 +182,89 @@ const RECEIVED_PRICED: Record<string, string> = {
   ar: "شكرًا لكم! استلمنا طلبكم، والسعر هو {PRICE}. سنكتب لكم قريبًا للتأكيد.",
 };
 
+// The transfer is as good as agreed: the owner wants the customer to read that
+// the details went to the manager and that a photo of the car is on its way.
+// [the details, the price, the photo]
+const PASSED_ON: Record<string, [string, string, string]> = {
+  ka: ["გმადლობთ! თქვენი მონაცემები მენეჯერს გადავეცი", ", ფასია {PRICE}", " ავტომობილის ფოტოსაც მალე გამოგიგზავნით 🚗"],
+  en: ["Thank you! I have passed your details to our manager", ", the price is {PRICE}", " We will also send you a photo of the car soon 🚗"],
+  ru: ["Спасибо! Я передал Ваши данные менеджеру", ", цена — {PRICE}", " Фото автомобиля тоже скоро пришлём 🚗"],
+  uk: ["Дякую! Я передав Ваші дані менеджеру", ", ціна — {PRICE}", " Фото автомобіля теж незабаром надішлемо 🚗"],
+  tr: ["Teşekkürler! Bilgilerinizi yöneticimize ilettim", ", fiyat {PRICE}", " Aracın fotoğrafını da yakında göndereceğiz 🚗"],
+  ar: ["شكرًا لكم! نقلت بياناتكم إلى مديرنا", "، والسعر هو {PRICE}", " وسنرسل لكم صورة السيارة قريبًا 🚗"],
+  he: ["תודה! העברתי את הפרטים שלכם למנהל שלנו", ", המחיר הוא {PRICE}", " גם תמונה של הרכב נשלח לכם בקרוב 🚗"],
+};
+const passedOn = (code: string, priced: boolean, photo: boolean) => {
+  const [details, price, picture] = PASSED_ON[code] || PASSED_ON.en;
+  return `${details}${priced ? price : ""}.${photo ? picture : ""}`;
+};
+export const passedOnText = (language: string, { price = 0, photo = false } = {}): string =>
+  passedOn(PASSED_ON[language] ? language : languageCode(language), price > 0, photo).replace("{PRICE}", `${price} ₾`);
+
+// "Too expensive": no promise of a discount.
+const TOO_DEAR: Record<string, string> = {
+  ka: "გასაგებია. ვნახავთ, შეგვიძლია თუ არა უკეთესი ფასის შემოთავაზება, და მალე მოგწერთ.",
+  en: "I understand. We will see whether we can offer a better price and write to you soon.",
+  ru: "Понимаю. Мы посмотрим, можем ли предложить лучшую цену, и скоро Вам напишем.",
+  uk: "Розумію. Ми подивимося, чи можемо запропонувати кращу ціну, і незабаром Вам напишемо.",
+  tr: "Anlıyorum. Daha uygun bir fiyat sunup sunamayacağımıza bakıp kısa süre içinde size yazacağız.",
+  ar: "أتفهم ذلك. سنرى إن كان بإمكاننا تقديم سعر أفضل وسنكتب لكم قريبًا.",
+  he: "מובן. נבדוק אם נוכל להציע מחיר טוב יותר ונכתוב לכם בקרוב.",
+};
+export const tooDearText = (language: string): string => TOO_DEAR[language] || TOO_DEAR[languageCode(language)] || TOO_DEAR.en;
+
+// The customer's plain answer to a price, for when the model misses it: a
+// short "yes, please" or "too expensive"; "" for anything else.
+const DEAR = /ძვირ|(?<!\p{L})(?:too (?:much(?!\s+(?:luggage|baggage|people|snow|time|traffic))|expensive|high|pricey)|(?:very )?expensive|costly)(?!\p{L})|дорого|дорогов|pahal|çok fazla|غالي|غالية|יקר/iu;
+const NOT_DEAR = /не\s*дорог|not (?:too |so |that |very )*(?:expensive|costly)|არ(?:ც)?\s+(?:არის\s+)?ძვირ|pahalı değil|ليس غالي|לא יקר/iu;
+const AGREED =
+  /^[\s\p{P}\p{S}]*(?:(?:👍\p{M}*|👌|✅|კი|კიი+|mawyobs|gvawyobs|დიახ|ჰო|ხო|კარგი|თანახმა(?: ვარ(?:თ)?)?|მაწყობს|გვაწყობს|მომწონს|ki|diax|kargi|tanaxma var|yes|yep|yeah|ok|okay|okey|fine|good|great|perfect|deal|sure|agreed?|i agree|we agree|that works|that suits (?:me|us)|suits (?:me|us)|sounds good|let'?s do it|book it|go ahead|да|хорошо|согласен|согласна|согласны|подходит|устраивает|договорились|отлично|ок|окей|так|підходить|влаштовує|добре|згоден|згодна|evet|tamam|olur|uygun|kabul|نعم|موافق|حسنا|حسنًا|تمام|מתאים|כן|בסדר|please|thanks|thank you|გმადლობთ|მადლობა|спасибо|пожалуйста|teşekkürler|شكرا|תודה|გთხოვთ|მინდა|გვინდა|very|დიდი|большое|it|that|is|works|for|me|us)[\s\p{P}\p{S}]*)+$/iu;
+const YES_WORD = /👍|👌|✅|wyobs|підход|влашт|კი|დიახ|ჰო|ხო|კარგი|თანახმა|წყობს|მომწონს|yes|yep|yeah|ok|fine|good|great|perfect|deal|sure|agree|works|suits|book|go ahead|(?<!\p{L})(?:да|так|ki|diax|kargi|tanaxma)(?!\p{L})|хорош|соглас|подход|устраив|договор|отличн|окей|добре|згод|evet|tamam|olur|uygun|kabul|نعم|موافق|حسن|تمام|מתאים|כן|בסדר/iu;
+export function answerToPrice(text: string): "yes" | "dear" | "" {
+  const t = String(text || "").trim();
+  if (/[?？؟]/.test(t)) return "";
+  if (DEAR.test(t)) return NOT_DEAR.test(t) ? "" : "dear";
+  return AGREED.test(t) && YES_WORD.test(t) ? "yes" : "";
+}
+
+// Messenger and Instagram: the team can only call or write back with a number.
+const PHONE_ASK: Record<string, string> = {
+  ka: "გთხოვთ, მოგვწეროთ თქვენი WhatsApp-ის ნომერიც, რომ დაგიკავშირდეთ.",
+  en: "Please also send us your WhatsApp number, so our team can reach you.",
+  ru: "Напишите, пожалуйста, и Ваш номер WhatsApp, чтобы мы могли с Вами связаться.",
+  uk: "Напишіть, будь ласка, і Ваш номер WhatsApp, щоб ми могли з Вами зв'язатися.",
+  tr: "Size ulaşabilmemiz için lütfen WhatsApp numaranızı da yazın.",
+  ar: "يرجى أيضًا إرسال رقم الواتساب الخاص بكم لنتمكن من التواصل معكم.",
+  he: "אנא כתבו גם את מספר הוואטסאפ שלכם, כדי שנוכל ליצור אתכם קשר.",
+};
+export const phoneQuestion = (language: string): string => PHONE_ASK[language] || PHONE_ASK[languageCode(language)] || PHONE_ASK.en;
+const PHONE = "whatsapp|واتساب|וואטסאפ|phone|ტელეფონ|телефон|telefon|هاتف|טלפון";
+const NUMBER = "ნომ[ერ]|number|numara|номер|رقم|מספר";
+const ASKS_PHONE = new RegExp(`(?:${PHONE})[^\\n]{0,20}(?:${NUMBER})|(?:${NUMBER})[^\\n]{0,20}(?:${PHONE})`, "iu");
+export const asksForPhone = (text: string) => ASKS_PHONE.test(String(text || ""));
+export const hasPhone = (text: string) => (String(text || "").match(/\+?\d[\d\s()-]{6,}\d/g) || []).some((n) => n.replace(/\D/g, "").length >= 9);
+
+// The first message of a chat says who writes, also when its text is ours.
+const HELLO_ME: Record<string, string> = {
+  ka: "გამარჯობა! მე ვარ გიდო, Georgia Trips-ის ვირტუალური ასისტენტი.",
+  en: "Hello! I am Guido, the Georgia Trips virtual assistant.",
+  ru: "Здравствуйте! Я Гидо, виртуальный ассистент Georgia Trips.",
+  uk: "Вітаю! Я Гідо, віртуальний асистент Georgia Trips.",
+  tr: "Merhaba! Ben Guido, Georgia Trips'in sanal asistanıyım.",
+  ar: "مرحبًا! أنا غيدو، المساعد الافتراضي لشركة Georgia Trips.",
+  he: "שלום! אני גידו, העוזר הווירטואלי של Georgia Trips.",
+};
+const SAYS_WHO = /virtual assistant|ვირტუალურ\S* ასისტენტ|виртуальн\S* (?:ассистент|помощник)|віртуальн\S* (?:асистент|помічник)|sanal asistan|المساعد الافتراضي|הווירטואלי|გიდო|Guido|Гидо|Гідо/iu;
+const HELLO = /^(?:გამარჯობათ?|მოგესალმებით|hello(?: there)?|hi(?: there)?|dear customer|здравствуйте|добрый (?:день|вечер)|привет|вітаємо|вітаю|добрий день|merhabalar?|merhaba|مرحبًا|مرحبا|أهلًا|שלום)(?![\p{L}])(?:[^!.?\n]{0,25}!|[,.])?\s*/iu;
+export function withIntro(text: string, language: string): string {
+  const intro = HELLO_ME[language];
+  const t = String(text || "").trim();
+  if (!intro || SAYS_WHO.test(t)) return t;
+  const rest = t.replace(HELLO, "");
+  if (!rest) return intro;
+  return `${intro}${rest.includes("\n") ? "\n\n" : " "}${/^[a-zа-яёіїєğüşöçı]/i.test(rest) ? rest[0].toUpperCase() : rest[0]}${rest.slice(1)}`;
+}
+
 export function requestReceivedText(language: string, withOffer: boolean, price = 0): string | null {
   const code = languageCode(language);
   if (price > 0) return RECEIVED_PRICED[code]?.replace("{PRICE}", `${price} ₾`) || null;
@@ -277,8 +360,10 @@ export const isFollowUpText = (text: string) => Object.values(FOLLOW_UP).some((t
 
 // The fixed "request received" texts: then we wait for the manager, not the customer.
 export const isReceivedText = (text: string) => {
-  const t = String(text || "").trim();
-  return Object.values(RECEIVED).some((x) => x.includes(t)) || Object.values(RECEIVED_PRICED).includes(t.replace(/\d+(?:[.,]\d+)? ₾/, "{PRICE}"));
+  // Without the introduction or the question for a phone number around it.
+  const t = String(text || "").replace(/\d+(?:[.,]\d+)? ₾/g, "{PRICE}");
+  const ours = [...Object.values(RECEIVED).flat(), ...Object.values(RECEIVED_PRICED), ...Object.values(TOO_DEAR), ...Object.keys(PASSED_ON).flatMap((c) => [passedOn(c, true, false), passedOn(c, false, false)])];
+  return ours.some((x) => t.includes(x));
 };
 
 // Looks unfinished: ends in a comma, "..." or a joining word, or is a few

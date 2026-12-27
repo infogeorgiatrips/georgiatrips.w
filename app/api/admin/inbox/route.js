@@ -169,7 +169,7 @@ export async function POST(request) {
         return NextResponse.json({ error: err.message }, { status: 400 });
       }
     }
-    // Is every Gemini / Groq key accepted? (no quota is spent)
+    // Is every key accepted? (no quota is spent)
     if (payload.action === "ai-keys-check") {
       return NextResponse.json({ keys: await checkKeys() });
     }

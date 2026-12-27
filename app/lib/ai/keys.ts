@@ -1,7 +1,7 @@
 import { ProviderError, type ProviderName } from "./types.ts";
 
 // Several API keys for one provider. Each free account (a second Google
-// account for Gemini, a second Groq account) has a quota of its own, so when
+// account for Gemini) has a quota of its own, so when
 // one key hits its limit (429) or is refused (401/403), the same model is
 // asked again with the next key before the fallback moves to another model.
 //
@@ -13,7 +13,7 @@ import { ProviderError, type ProviderName } from "./types.ts";
 // spaces. The name is read generously (GEMINI_API_KEY2, GEMINI_KEY_3,
 // gemini_api_key_4, API_KEY_GEMINI_2, GEMINI_5, GOOGLE_API_KEY_3), and the
 // admin panel names every variable that was found but not used, because a key
-// ignored in silence looks like a bug (the same for GROQ_ and OPENROUTER_).
+// ignored in silence looks like a bug (the same for OPENROUTER_).
 // A key that failed rests for a while (per server instance).
 
 export interface KeySource {
@@ -105,7 +105,7 @@ const MAX_REST_MS = 6 * 60 * 60_000;
 export const DAILY = /per[ -]?day|\bRPD\b|\bTPD\b|daily/i;
 
 // Milliseconds to the next midnight in California, when free daily quotas
-// (Gemini, Groq) reset.
+// (Gemini) reset.
 export function untilDailyReset(now = Date.now()): number {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })

@@ -152,7 +152,7 @@ export async function mailReady() {
     // Replies to customers need gmail.send (connected after it was added).
     // A token from the environment: its scopes are not known, so assumed.
     send: connected.every(({ key, config }) => (key === PRIMARY && Boolean(envToken())) || config.canSend === true),
-    // Any free model (Gemini or Groq) can summarize; see app/lib/ai/json.ts.
+    // Any free model (app/lib/ai) can summarize; see app/lib/ai/json.ts.
     gemini: aiReady(),
   };
 }
@@ -495,7 +495,7 @@ export async function syncMail({ budgetMs = 45000, key } = {}) {
   if (!ready.gmail) throw new Error("Gmail არ არის დაკავშირებული.");
   // First, and whatever happens to the rest.
   const { booked } = await importNewGetYourGuide({ key });
-  if (!ready.gemini) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
+  if (!ready.gemini) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   const keys = [];
   const ourAddresses = new Set();

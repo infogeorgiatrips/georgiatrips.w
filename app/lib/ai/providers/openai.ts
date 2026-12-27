@@ -10,7 +10,7 @@ import {
 } from "../types.ts";
 import { asKeys, withKeys } from "../keys.ts";
 
-// Providers with an OpenAI-compatible chat completions API (Groq, OpenRouter):
+// Providers with an OpenAI-compatible chat completions API (OpenRouter):
 // one HTTP call, the same errors, the same JSON answer. What differs is the
 // address and a few fields of the request (`extra`).
 
@@ -19,7 +19,6 @@ export function createOpenAiProvider({
   endpoint,
   apiKey,
   models,
-  strictSchema = () => false,
   extra = () => ({}),
   fetchImpl = fetch,
 }: {
@@ -28,8 +27,6 @@ export function createOpenAiProvider({
   // One key, or several (each account has a quota of its own; keys.ts).
   apiKey: string | string[];
   models: string[];
-  // Models with constrained decoding: they get the schema itself.
-  strictSchema?: (model: string) => boolean;
   extra?: (model: string) => Record<string, unknown>;
   fetchImpl?: FetchLike;
 }): Provider {
@@ -43,20 +40,13 @@ export function createOpenAiProvider({
 
   async function generateWith(key: string, model: string, req: GenerateRequest): Promise<ProviderResult> {
     const started = Date.now();
-    // Strict mode needs every property required; the other schemas
-    // (inbox) have optional ones, so they go in the prompt.
-    const strict = !req.schema && strictSchema(model);
-    const system = strict
-      ? req.system
-      : `${req.system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(req.schema || REPLY_JSON_SCHEMA)}`;
+    const system = `${req.system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(req.schema || REPLY_JSON_SCHEMA)}`;
     const body: Record<string, unknown> = {
       model,
       messages: [{ role: "system", content: system }, ...req.turns.map((t) => ({ role: t.role, content: t.text }))],
       max_completion_tokens: req.maxTokens,
       temperature: 0.4,
-      response_format: strict
-        ? { type: "json_schema", json_schema: { name: "assistant_reply", strict: true, schema: REPLY_JSON_SCHEMA } }
-        : { type: "json_object" },
+      response_format: { type: "json_object" },
       ...extra(model),
     };
 

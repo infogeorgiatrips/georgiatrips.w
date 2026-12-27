@@ -6,7 +6,7 @@
 
 import type { BookingState } from "./booking.ts";
 
-export type ProviderName = "gemini" | "groq" | "openrouter" | "claude";
+export type ProviderName = "gemini" | "openrouter" | "claude";
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -54,7 +54,7 @@ export interface GenerateRequest {
   maxTokens: number;
   timeoutMs: number;
   // The same question with a short prompt, for models whose token limit the
-  // full one is over (Groq's free tier; fallback.ts, compact.ts).
+  // full one is over (fallback.ts, compact.ts).
   compact?: { system: string; turns: ChatTurn[] };
 }
 
@@ -90,7 +90,7 @@ export type FailureKind =
   | "auth" // 401/403: a wrong key; the other provider may still work
   | "bad_request" // 400: this model refused the request
   | "not_found" // 404: no such model (retired, or not on this account)
-  | "too_large" // 413: the request is over this model's token limit (Groq free TPM)
+  | "too_large" // 413: the request is over this model's token limit
   | "invalid_output"; // not the JSON we asked for
 
 export class ProviderError extends Error {

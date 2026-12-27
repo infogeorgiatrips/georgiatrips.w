@@ -2,8 +2,7 @@ import { INTENTS, type AssistantReply, type Intent } from "./types.ts";
 import { BOOKING_JSON_SCHEMA, cleanBooking } from "./booking.ts";
 
 // The answer's JSON schema, written once in plain JSON Schema: Gemini takes
-// it as responseJsonSchema, Groq as a strict json_schema (which needs every
-// property required and no extra ones).
+// it as responseJsonSchema, the others in the prompt.
 export const REPLY_JSON_SCHEMA = {
   type: "object",
   properties: {

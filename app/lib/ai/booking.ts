@@ -41,7 +41,7 @@ export const EMPTY_BOOKING: BookingState = {
   notes: "",
 };
 
-// JSON Schema of the "booking" field (all required: Groq strict mode).
+// JSON Schema of the "booking" field (all required).
 export const BOOKING_JSON_SCHEMA = {
   type: "object",
   properties: {

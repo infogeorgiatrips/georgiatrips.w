@@ -12,6 +12,7 @@ const MANAGER = "995599000000";
 const CUSTOMER = "447700900000";
 const TOMORROW = new Date(Date.now() + 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
 
+const replies = [];
 let config, chats, conversation, handled, drafts, toManager, toCustomer, telegram, answers, calls, docs, during, clock, authors;
 beforeEach(() => {
   authors = [];
@@ -47,14 +48,21 @@ mock.module(at("server/whatsapp.js"), {
     digits: (s) => String(s || "").replace(/\D/g, ""),
     createTemplate: async () => {}, getTemplate: async () => null, downloadMedia: async () => null,
     sendPhoto: async () => ({}), sendTemplate: async () => ({ id: "t" }),
-    sendText: async ({ to, text }) => {
+    sendText: async ({ to, text, replyTo }) => {
+      replies.push(replyTo);
       (to === MANAGER ? toManager : toCustomer).push(text);
       add(to, { direction: "out", source: "ai", text });
       return { id: chats[to].at(-1).id };
     },
   },
 });
-mock.module(at("server/messenger.js"), { exports: { sendText: async () => {}, sendPhoto: async () => {} } });
+mock.module(at("server/messenger.js"), { exports: { sendText: async (...a) => {
+  const [first, second] = a;
+  const { to, text } = typeof first === "object" ? first : { to: first, text: second };
+  toCustomer.push(text);
+  add(to, { direction: "out", source: "ai", text });
+  return { id: chats[to].at(-1).id };
+}, sendPhoto: async () => {} } });
 mock.module(at("server/gmailApi.js"), { exports: { sendEmail: async () => {} } });
 mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async (t) => void telegram.push(t) } });
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
@@ -81,6 +89,7 @@ mock.module(at("ai/json.ts"), {
 });
 
 const { answerNewMessages, answerResumed, noteTeamMessages } = await import("../../app/lib/server/inboxAi.js");
+const { saveForwardSettings, sendBookingToManager } = await import("../../app/lib/server/tourRequests.js");
 const { bookingConfirmedText, besidesConfirmation } = await import("../../app/lib/ai/bookingConfirmed.ts");
 const { finalWord, mayConfirm } = await import("../../app/lib/server/chatBookings.js");
 
@@ -146,16 +155,16 @@ test("the date and the people are never asked twice; the landing time is asked, 
   answers = [ready()];
   await customer("ჯერ არ ვიცი დრო");
   assert.equal(toManager.length, 1);
-  assert.match(toManager[0], /დრო: კლიენტმა ჯერ არ თქვა/);
+  assert.match(toManager[0], /🕒 დრო ჯერ არ უთქვამს/);
 });
 
 test("the manager gets one request, with the price the customer has, and only has to confirm", async () => {
   await orders();
-  assert.equal(toCustomer.at(-1), "გმადლობთ! თქვენი მოთხოვნა მივიღეთ, ფასია 50 ₾. დადასტურებას მალე მოგწერთ.");
+  assert.equal(toCustomer.at(-1), "გმადლობთ! თქვენი მონაცემები მენეჯერს გადავეცი, ფასია 50 ₾. ავტომობილის ფოტოსაც მალე გამოგიგზავნით 🚗");
   assert.equal(toManager.length, 1);
-  assert.match(toManager[0], /ფასი უკვე იცის: 50 ₾/);
-  assert.match(toManager[0], /დრო: 15:30/);
-  assert.doesNotMatch(toManager[0], /გამოგვიგზავნოთ ფასი|მოამზადოთ/);
+  assert.match(toManager[0], /^🚘 მოთხოვნა ტრანსფერზე – ბათუმის აეროპორტი → ჰილტონი ბათუმი\n👤 Ann · WhatsApp\n📅 .+ · 🕒 15:30\n👥 3 · 🚗 სედანი\n💰 50 ₾ · კლიენტმა ფასი იცის\n✅ მომწერეთ „დადასტურებულია“ ან სხვა ფასი\.\n\n📷 /);
+  // Only the cars of that type are offered for the photo.
+  assert.doesNotMatch(toManager[0], /Sprinter|Jeep|გამარჯობა|447700900000/);
 
   // The same facts in other words, half in English: the manager hears nothing.
   answers = [ready({ reply: "ყველაფერი ჩავინიშნეთ.", tripTime: "15:30", requestSummary: `Transfer: Batumi Airport - Hiltone Batumi; Date: ${TOMORROW}; People: 3`, newDetails: "ხვალ, 3 ადამიანი" })];
@@ -166,10 +175,62 @@ test("the manager gets one request, with the price the customer has, and only ha
   answers = [ready({ reply: "ჩავინიშნეთ.", people: 4, tripTime: "15:30", requestSummary: `Transfer: Batumi Airport - Hilton Batumi; Date: ${TOMORROW}; People: 4` })];
   await customer("უკაცრავად, 4 ადამიანი ვიქნებით");
   assert.equal(toManager.length, 2);
-  assert.match(toManager[1], /შეიცვალა: ხალხი: 4/);
-  assert.doesNotMatch(toManager[1], /Transfer|Date|People|20\d\d-/);
-  assert.match(toManager[1], /მარშრუტი: ბათუმის აეროპორტი.* → ბათუმი/);
-  assert.doesNotMatch(toManager[1], /გამოგვიგზავნოთ ფასი/);
+  // One short line, in reply to the first message.
+  assert.match(toManager[1], /^✏️ ცვლილება – Ann · [^\n]*ბათუმი\n👥 4$/);
+  assert.equal(replies.at(-1), config.manager_requests.items[0].messageIds.at(-1));
+});
+
+test("price and photo in one message: „კი“ is about the price, a number picks the car", async () => {
+  await orders();
+  toCustomer.length = 0;
+  const ask = () => config[Object.keys(config).find((k) => config[k]?.items?.[0]?.withRequest)].items[0];
+  assert.equal(ask().status, "waiting");
+  answers = [{ relay: false, request: 1, reply: "", decision: "other", booked: false, photos: "none", cars: [] }, form()];
+  await manager("დადასტურებულია");
+  assert.equal(stored().length, 1);
+  assert.equal(ask().status, "waiting");
+});
+
+test("a booking from the site goes to the manager in the short form; the answer to it goes to the owner", async () => {
+  const booking = {
+    bookingId: "GT-1", type: "tour", status: "confirmed", tourTitle: "ბათუმიდან: გოდერძის თოვლის ტური — ზამთრის ჯიპ-ტური", source: { source: "getyourguide" },
+    customer: { fullName: "John Smith", phone: "+447700900111", email: "j@x.com" }, trip: { date: "2026-12-30", time: "10:00", totalPeople: 2, pickup: "Hilton" }, notes: {}, pricing: { totalPrice: 600, currency: "GEL" },
+  };
+  await orders();
+  [toManager.length, toCustomer.length, telegram.length] = [0, 0, 0];
+  assert.equal(await sendBookingToManager(booking), true);
+  assert.equal(toManager[0], "🆕 ჯავშანი ტურზე – გოდერძის თოვლის ტური\n👤 John Smith · GetYourGuide\n📅 30 დეკემბერი 2026 · 🕒 10:00\n👥 2\n📍 Hilton\n💰 600 ₾\n№ GT-1 · დადასტურებულია");
+  calls.length = 0;
+  await manager("კარგი, მე წავიყვან");
+  assert.equal(calls.length, 0);
+  assert.deepEqual(toCustomer, []);
+  assert.match(telegram[0], /მე წავიყვან[\s\S]*GT-1/);
+  // Switched off: nothing goes.
+  config.ai.forward.enabled = false;
+  assert.equal(await sendBookingToManager(booking), false);
+  assert.equal(toManager.length, 2);
+});
+
+test("the switch keeps the number, the form keeps the switch", async () => {
+  await saveForwardSettings({ enabled: false });
+  assert.deepEqual(config.ai.forward, { enabled: false, phone: MANAGER, name: "M" });
+  await saveForwardSettings({ phone: MANAGER, name: "N" });
+  assert.deepEqual(config.ai.forward, { enabled: false, phone: MANAGER, name: "N" });
+});
+
+test("Messenger: the phone number is asked for once, with the price", async () => {
+  const id = "777";
+  chats[id] = [];
+  const says = async (text) => {
+    add(id, { direction: "in", source: "customer", text });
+    await fast(() => answerNewMessages([{ channel: "messenger", id }]));
+  };
+  answers = [reply()];
+  await says(ASK);
+  assert.match(toCustomer[0], /50 ₾[\s\S]*\nგთხოვთ, მოგვწეროთ თქვენი WhatsApp-ის ნომერიც/);
+  answers = [reply({ reply: "სედანი 50 ₾ ღირს მთლიან მანქანაზე." })];
+  await says("მთლიანად?");
+  assert.doesNotMatch(toCustomer[1], /WhatsApp|გიდო/);
 });
 
 test("„დაადასტურე ტური“ once is enough: booked with the price we offered, one message back", async () => {
@@ -280,7 +341,7 @@ test("one open request: the manager's answer is for it, nobody asks which one", 
 test("every message to a customer is kept with the model that wrote it, or as our fixed text", async () => {
   answers = [reply()];
   await customer(ASK);
-  assert.deepEqual([toCustomer, authors], [[PRICE], ["s"]]);
+  assert.deepEqual([toCustomer, authors], [[`გამარჯობა! მე ვარ გიდო, Georgia Trips-ის ვირტუალური ასისტენტი. ${PRICE}`], ["s"]]);
   // The model asked again for what was written: our own words went instead.
   answers = [reply({ reply: AGAIN }), reply({ reply: AGAIN })];
   await customer("ხვალ 3 ადამიანი");

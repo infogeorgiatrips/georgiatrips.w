@@ -63,6 +63,8 @@ mock.module(at("server/inboxStore.js"), {
 mock.module(at("server/inboxAi.js"), { exports: names("answerNewMessages generate") });
 
 mock.module(at("server/pushDevices.js"), { exports: { pushNewBooking: async () => {} } });
+const toManager = [];
+mock.module(at("server/tourRequests.js"), { exports: { sendBookingToManager: async (b) => { toManager.push(b.bookingId); throw new Error("WhatsApp is down"); } } });
 
 const { htmlToText, importGetYourGuide, importNewGetYourGuide } = await import("../../app/lib/server/mailReader.js");
 const { importPartnerMails, isFromGetYourGuide, isNewBookingMail, parseBookingText, parseDate, parsePrice } = await import("../../app/lib/server/getYourGuide.js");
@@ -323,6 +325,8 @@ test("a new mail becomes a booking by itself: any folder, once, no model, tried 
   assert.deepEqual([...first.booked], ["a1"]);
   assert.equal(docs.get(REF).status, "confirmed");
   assert.equal(alerts.length, 1);
+  // The manager gets it too; a failure there does not import it twice.
+  assert.equal(toManager.at(-1), REF);
   assert.doesNotMatch(queries[0], /in:inbox/);
   // Nothing new: one look at the list, no mail opened, and no second booking
   // even if the admin has deleted it since.

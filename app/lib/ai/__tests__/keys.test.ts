@@ -9,7 +9,7 @@ import { chatLanguage, replyMatchesLanguage } from "../language.ts";
 import { holdingText, isHoldingText } from "../quick.ts";
 import { readConfig } from "../config.ts";
 import { createGeminiProvider } from "../providers/gemini.ts";
-import { createGroqProvider } from "../providers/groq.ts";
+import { createOpenRouterProvider } from "../providers/openrouter.ts";
 import type { FetchLike } from "../types.ts";
 
 beforeEach(() => {
@@ -23,12 +23,11 @@ const schema = { type: "object", properties: { reply: { type: "string" } }, requ
 const ok = json.bind(null, { candidates: [{ content: { parts: [{ text: '{"reply":"Hi"}' }] } }] });
 
 test("keys: every GEMINI_API_KEY* is read, broken placeholders are not", () => {
-  const env = { GEMINI_API_KEY: "AIzaFirstKey12345", GEMINI_API_KEY_2: "AIzaSecondKey1234", GEMINI_API_KEYS: "AIzaThirdKey12345, KEY=VALUE", GROQ_API_KEY: "" };
+  const env = { GEMINI_API_KEY: "AIzaFirstKey12345", GEMINI_API_KEY_2: "AIzaSecondKey1234", GEMINI_API_KEYS: "AIzaThirdKey12345, KEY=VALUE" };
   assert.deepEqual(keysFrom(env, "GEMINI"), ["AIzaFirstKey12345", "AIzaSecondKey1234", "AIzaThirdKey12345"]);
   const c = readConfig(env);
   assert.equal(c.geminiKeys.length, 3);
   assert.equal(c.geminiKey, "AIzaFirstKey12345");
-  assert.deepEqual(c.groqKeys, []);
 });
 
 test("keys: Gemini's first key out of quota (429) → the second account answers the same model", async () => {
@@ -60,41 +59,23 @@ test("keys: Gemini's first key out of quota (429) → the second account answers
   assert.deepEqual(used, ["k2"]);
 });
 
-test("limits: the 11 000-token inbox prompt skips Groq's 8 000-TPM models without a call", async () => {
-  const big = "Company brief. ".repeat(3000); // ~12 500 tokens
-  const req = { system: big, turns: [{ role: "user" as const, text: "We are 3 persons" }], schema, maxTokens: 1200, timeoutMs: 5000 };
-  assert.ok(requestTokens(req) > 8000);
-  assert.equal(fits("groq", "openai/gpt-oss-20b", req), false);
-  assert.equal(fits("groq", "big/model", req), true);
-  const called: string[] = [];
-  const groqFetch: FetchLike = async (_url, init) => {
-    called.push(JSON.parse(String(init?.body)).model);
-    return json({ choices: [{ message: { content: '{"reply":"Hi"}' } }], usage: {} });
-  };
-  const { result } = await generateWithFallback(
-    [createGroqProvider({ apiKey: "k", models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "big/model"], fetchImpl: groqFetch })],
-    ["groq"],
-    req,
-    { maxAttempts: 3, budgetMs: 10000 }
-  );
-  assert.deepEqual(called, ["big/model"]);
-  assert.equal(result.model, "big/model");
-});
-
 test("limits: a 413 from an unknown model teaches its limit; the next request skips it", async () => {
   let calls = 0;
-  const groqFetch: FetchLike = async () => {
+  const routerFetch: FetchLike = async () => {
     calls++;
     return json({ error: { message: "Request too large for model `x` on tokens per minute (TPM): Limit 5000, Requested 9000" } }, 413);
   };
   const gemini = createGeminiProvider({ apiKey: "k", models: ["g"], fetchImpl: async () => ok() });
   const req = { system: "x ".repeat(12000), turns: [{ role: "user" as const, text: "hi" }], schema, maxTokens: 500, timeoutMs: 5000 };
-  const run = () => generateWithFallback([createGroqProvider({ apiKey: "k", models: ["new-model"], fetchImpl: groqFetch }), gemini], ["groq", "gemini"], req, { maxAttempts: 3, budgetMs: 10000 });
+  const run = () => generateWithFallback([createOpenRouterProvider({ apiKey: "k", models: ["new-model"], fetchImpl: routerFetch }), gemini], ["openrouter", "gemini"], req, { maxAttempts: 3, budgetMs: 10000 });
   const first = await run();
   assert.equal(first.result.provider, "gemini");
   assert.equal(first.attempts[0].kind, "too_large");
   await run();
   assert.equal(calls, 1);
+  assert.equal(fits("openrouter", "new-model", req), false);
+  assert.equal(fits("openrouter", "big/model", req), true);
+  assert.ok(requestTokens(req) > 5000);
 });
 
 test("language: an English chat stays English, even for 'We are 3 persons'", () => {
@@ -167,7 +148,7 @@ test("keys: every reasonable name is found; what is not used is named", async ()
   assert.deepEqual(rest.map((s) => [s.name, s.status]), [["GEMINI_API_KEY_9", "duplicate"], ["MY_SECOND_ACCOUNT", "unnamed"]]);
 });
 
-const env5 = { GEMINI_API_KEY: "AIzaKeyNumber1", GEMINI_API_KEY_2: "AIzaKeyNumber2", GROQ_API_KEY: "gsk_12345678", OPENROUTER_API_KEY: "sk-or-12345", AI_DEFAULT_PROVIDER: "groq" };
+const env5 = { GEMINI_API_KEY: "AIzaKeyNumber1", GEMINI_API_KEY_2: "AIzaKeyNumber2", OPENROUTER_API_KEY: "sk-or-12345", AI_DEFAULT_PROVIDER: "openrouter" };
 const perDay = { error: { message: "You exceeded your current quota", details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "20" }] }, { retryDelay: "38s" }] } };
 
 test("best first: a short question too goes to the best model on every account before any other", async () => {

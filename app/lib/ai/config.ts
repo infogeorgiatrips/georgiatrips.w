@@ -11,11 +11,9 @@ export interface AiConfig {
   // quota the inbox assistant needs. The admin test chat always works.
   enabled: boolean;
   geminiKey: string;
-  groqKey: string;
   // Every key, the first one included: GEMINI_API_KEY, GEMINI_API_KEY_2 ...
   // (a second free account answers when the first one's quota is spent).
   geminiKeys: string[];
-  groqKeys: string[];
   // Optional: free models of other companies (providers/openrouter.ts).
   openrouterKeys: string[];
   // Optional, paid: Anthropic Claude (providers/claude.ts).
@@ -28,10 +26,9 @@ export interface AiConfig {
   claudeEffort: "low" | "medium" | "high";
   // Tried in order; each free-tier model has a quota of its own.
   geminiModels: string[];
-  groqModels: string[];
   openrouterModels: string[];
   geminiThinkingLevel: string;
-  // "auto": the router decides; "gemini" / "groq": that one always first.
+  // "auto": the router decides; a provider's name: that one always first.
   defaultProvider: "auto" | ProviderName;
   fallbackEnabled: boolean;
   timeoutMs: number;
@@ -46,13 +43,8 @@ export interface AiConfig {
 const MODEL_ID = /^[a-z0-9][a-z0-9._:/-]*$/i;
 
 // Names that no longer answer, also when they are still in a Vercel variable:
-// "" drops the model, a name replaces it. Shut down by Groq in July and
-// August 2026; Google answers gemini-3.5-flash with gemini-3.6-flash.
+// a name replaces it. Google answers gemini-3.5-flash with gemini-3.6-flash.
 const RETIRED: Record<string, string> = {
-  "meta-llama/llama-4-scout-17b-16e-instruct": "",
-  "llama-3.3-70b-versatile": "",
-  "llama-3.1-8b-instant": "",
-  "qwen/qwen3-32b": "",
   "gemini-3.5-flash": "gemini-3.6-flash",
 };
 
@@ -93,9 +85,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
   return {
     enabled: env.AI_PUBLIC_CHAT === "1",
     geminiKey: keysFrom(env, "GEMINI")[0] || "",
-    groqKey: keysFrom(env, "GROQ")[0] || "",
     geminiKeys: keysFrom(env, "GEMINI"),
-    groqKeys: keysFrom(env, "GROQ"),
     openrouterKeys: keysFrom(env, "OPENROUTER"),
     claudeKey: env.ANTHROPIC_API_KEY || "",
     claudeModels: list(env.ANTHROPIC_MODEL, ["claude-opus-5-5"]),
@@ -107,19 +97,10 @@ export function readConfig(env: Record<string, string | undefined> = process.env
     // overloaded (503) while another answers. gemini-3.8-flash is left out:
     // it is free only until 31 December 2026.
     geminiModels: bestFirst([...list(env.GEMINI_MODEL, []), ...list(env.GEMINI_FALLBACK_MODELS, [])]),
-    // Free on Groq, each with its own daily quota (console.groq.com →
-    // Settings → Limits). A model Groq has retired answers 404 and rests
-    // for hours (fallback.ts), so a stale name costs one request.
-    groqModels: [
-      ...new Set([
-        ...list(env.GROQ_MODEL, ["openai/gpt-oss-120b"]),
-        ...list(env.GROQ_FALLBACK_MODELS, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]),
-      ]),
-    ],
     // Free on OpenRouter; both take long prompts and JSON mode.
     openrouterModels: list(env.OPENROUTER_MODELS, ["google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"]),
     geminiThinkingLevel: env.GEMINI_THINKING_LEVEL || "minimal",
-    defaultProvider: provider === "gemini" || provider === "groq" || provider === "openrouter" || provider === "claude" ? provider : "auto",
+    defaultProvider: provider === "gemini" || provider === "openrouter" || provider === "claude" ? provider : "auto",
     fallbackEnabled: env.AI_FALLBACK_ENABLED !== "0" && env.AI_FALLBACK_ENABLED !== "false",
     timeoutMs: int(env.AI_TIMEOUT, 15000, 2000, 30000),
     maxTokens: int(env.AI_MAX_TOKENS, 700, 100, 4000),

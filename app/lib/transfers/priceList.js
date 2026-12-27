@@ -38,7 +38,7 @@ export const TRANSFER_RULES = [
 ];
 
 const VEHICLE_ORDER = ["sedan", "minivan", "jeep", "sprinter"];
-const DEFAULT_LABELS = { sedan: "sedan (up to 3 passengers)", minivan: "minivan (up to 5 passengers)", jeep: "4x4 SUV", sprinter: "Sprinter minibus" };
+const DEFAULT_LABELS = { sedan: "sedan (up to 3 passengers)", minivan: "minivan (up to 6 passengers)", jeep: "4x4 SUV", sprinter: "Sprinter minibus" };
 
 /** "sedan 500 ₾, minivan 650 ₾ (7–8 people: 800 ₾), …" for one route. */
 export function routeFaresText(prices, labels = DEFAULT_LABELS) {

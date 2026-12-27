@@ -4,7 +4,7 @@ import { ProviderError, failureFromStatus, type GenerateRequest, type Provider, 
 
 // Anthropic Claude, through the official SDK. Off unless ANTHROPIC_API_KEY
 // is set in Vercel; then it is the paid, most capable model of the chain:
-// by default only the last resort when every free Gemini and Groq model
+// by default only the last resort when every free model
 // failed (AI_CLAUDE_ROLE=fallback), or the first choice for complex
 // requests (AI_CLAUDE_ROLE=complex). See config.ts and router.ts.
 //
