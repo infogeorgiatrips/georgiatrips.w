@@ -76,7 +76,7 @@ mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async (t) 
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
 mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "" } });
 mock.module(at("server/siteBrief.js"), { exports: { buildSiteBrief: async () => "" } });
-mock.module(at("server/cachedData.js"), { exports: { getCachedTours: async () => [{ id: "gonio", title: { ka: "გონიოს ტური", en: "Gonio Tour" } }] } });
+mock.module(at("server/cachedData.js"), { exports: { getCachedTours: async () => [{ id: "gonio", title: { ka: "გონიოს ტური", en: "Gonio Tour" } }], getCachedPlaces: async () => [] } });
 mock.module(at("server/serverStore.js"), {
   exports: {
     SERVER_TIME: "now",

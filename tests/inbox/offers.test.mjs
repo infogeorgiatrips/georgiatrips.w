@@ -75,6 +75,7 @@ mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () =
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
 mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "- Tour \"Gonio Tour\": group ₾60 per person" } });
 // Only chatBookings.js reads the tours and stores bookings (chat-bookings.test.mjs).
+mock.module(at("server/cachedData.js"), { exports: { getCachedTours: async () => [], getCachedPlaces: async () => [] } });
 mock.module(at("server/chatBookings.js"), { exports: { bookFromChat: async () => "exists", readChatBooking: async () => ({}), savedFromChat: async () => [], confirmationWaits: async () => null, finalWord: () => false, mayConfirm: () => false } });
 mock.module(at("server/siteBrief.js"), {
   exports: { buildSiteBrief: async () => "- [Gonio Tour](https://x/en/tours/gonio): group ₾60 per person; private, price per vehicle: sedan ₾250, Sprinter minibus ₾600. Stops: Gonio" },

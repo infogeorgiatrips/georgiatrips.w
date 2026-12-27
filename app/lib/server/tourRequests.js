@@ -192,6 +192,7 @@ function requestLines(summary, details) {
         ...Object.keys(FACTS).filter((k) => facts[k]).map((k) => `${FACTS[k]}: ${showFact(k, facts[k])}`),
         ...written.filter((l) => /\p{L}/u.test(l) && isGeorgian(l)).map(inGeorgian),
       ].filter(Boolean);
+  if (facts.tour && !own.some((l) => l.includes(facts.tour))) own.unshift(`ჩვენი ტური: ${facts.tour}`);
   if (facts.kind === "transfer" && !own.some((l) => /დრო|საათ|რეის|\d:\d\d/.test(l))) own.push(`დრო: ${facts.time && facts.time !== "now" ? facts.time : facts.time ? "ახლავე" : "კლიენტმა ჯერ არ თქვა"}`);
   return own.join("\n");
 }
@@ -305,7 +306,7 @@ async function rememberOpenRequest({ channel, id, name, summary, language, messa
   const rest = items.filter((r) => r !== old);
   const messageIds = [messageId, ...(old?.messageIds || [])].filter(Boolean).slice(0, 10);
   const entry = { channel, id, name, summary, language: language || old?.language || "", messageIds, at: Date.now() };
-  const known = facts && Object.fromEntries(["kind", "date", "time", "people", "from", "to", "vehicle"].map((k) => [k, facts[k] || old?.facts?.[k] || ""]));
+  const known = facts && Object.fromEntries(["kind", "date", "time", "people", "from", "to", "vehicle", "tour"].map((k) => [k, facts[k] || old?.facts?.[k] || ""]));
   if (known || old?.facts) entry.facts = known || old.facts;
   // Confirmed by the manager, but a detail was missing (chatBookings.js).
   if (old?.bookingMissing) entry.bookingMissing = old.bookingMissing;

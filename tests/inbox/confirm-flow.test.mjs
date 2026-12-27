@@ -59,7 +59,7 @@ mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async (t) 
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
 mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "" } });
 mock.module(at("server/siteBrief.js"), { exports: { buildSiteBrief: async () => "" } });
-mock.module(at("server/cachedData.js"), { exports: { getCachedTours: async () => [] } });
+mock.module(at("server/cachedData.js"), { exports: { getCachedTours: async () => [], getCachedPlaces: async () => [] } });
 mock.module(at("server/serverStore.js"), {
   exports: { SERVER_TIME: "now", createDoc: async (_c, id, data) => (docs[id] ? false : ((docs[id] = data), true)), readDoc: async (_c, id) => docs[id] || null },
 });

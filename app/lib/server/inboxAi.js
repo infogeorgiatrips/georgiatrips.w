@@ -109,9 +109,11 @@ import {
 import { asksForPrice, buildOffer, hasPlaceholder, listsCars, offerMessage, offerTextFor, optionsText, priceFrom, vehicleChoice, vehiclesIn } from "../ai/offer.ts";
 import { carsFor, checkOffer } from "./offerCheck";
 import { customerWords, isReaction } from "../ai/customerText.ts";
-import { mixedScript, polish } from "../ai/polish.ts";
-import { asksFor, missingQuestion, tripFacts } from "../ai/tripFacts.ts";
-import { confirmedText, followUpText, looksUnfinished, greetingWithIntro, holdingText, isFollowUpText, isHoldingText, isReceivedText, languageCode, quickReply, requestReceivedText } from "../ai/quick.ts";
+import { badGeorgian, mixedScript, polish } from "../ai/polish.ts";
+import { asksFor, asksTrip, missingQuestion, onlyAsks, tripFacts } from "../ai/tripFacts.ts";
+import { choicesOf, matchTours, tourMessage, tourPrice, toursIn, toursNamed } from "../ai/tourOffer.ts";
+import { tourCatalog } from "./tourCatalog";
+import { confirmedText, followUpText, GEORGIAN_PHRASES, looksUnfinished, greetingWithIntro, holdingText, isFollowUpText, isHoldingText, isReceivedText, languageCode, quickReply, requestReceivedText } from "../ai/quick.ts";
 import { chatLanguage, languageName, replyMatchesLanguage } from "../ai/language.ts";
 import { extractAmounts, validateReply } from "../ai/validator.ts";
 import { companyFactsText } from "../ai/company.ts";
@@ -387,7 +389,11 @@ How to answer:
 - When a message holds a greeting and a request, or the request came right after the greeting, answer the request; never send only a greeting back.
 - Introduce yourself only in your very first reply of a chat, in a few words. Give the website or the phone number only when the customer asks for it or a specific link is the next step (e.g. one tour's page); the customer is already writing to us, so do not add them to every message.
 
-Ready requests: a manager needs these things to prepare an offer: what the customer wants (a tour, places to visit, a transfer route, or a multi-day package or itinerary, with or without hotels), the date or dates, the number of people, and where to pick them up (hotel, address or city; for a package with airport transfers, the airport counts). For a transfer also the pickup time: from an airport, ask when they land and for the flight number; otherwise what time to pick them up. "Tomorrow" is a date and "we are 3" is the number of people: work the date out from today's date and never ask for it again. Customers often give these over several messages, minutes apart: gather them from the whole chat, not only the latest message. While any of these is missing, set "requestReady" to false and ask for what is missing in one short question of a few words ("Which date, and where should we pick you up?"); never for something already said. If the customer asks what tours there are, first name one to three fitting tours from the brief with their price, then ask. As soon as the whole chat has them all, set "requestReady" to true. Requests from travel agencies, for several package options, for hotel categories or for "best rates" are ready requests too, not handoffs. When a request is ready, forward it even if it asks for prices, availability or things the brief does not cover: the manager answers those. Then:
+Our own tours first: when the customer wants a tour that is the same as one of ours, or close to it (the same main place or theme, even if they call it differently), offer ours before anything else. Write the titles of our tours that fit in "tourTitles", exactly as in the brief, best first, at most 3: only one when it is clearly the one they mean, and only tours that fit the season and their date. The customer then gets the tour's price, duration, route and link from us instead of "reply", so keep "requestReady" false and ask nothing else in "reply". Do the same when they ask what tours there are or what a tour costs. Leave "tourTitles" empty when they only have a question about a tour they have already seen (answer it in "reply"), for transfers, and for complaints or an existing booking.
+Once they have seen our tour and want it, take the order: date, number of people, pickup place, and the car if there are several.
+A different trip: when no tour of ours is close, or they do not want ours, leave "tourTitles" empty and find out everything the manager needs to set a price: which places they want to see, the date, how many days, how many people, where to pick them up, and for several days whether they need hotels. Ask for at most three of these in one message, never for what they already said. Only when all are known set "requestReady" to true; the manager sets the price.
+
+Ready requests: a manager needs these things to prepare an offer: what the customer wants (a tour, places to visit, a transfer route, or a multi-day package or itinerary, with or without hotels), the date or dates, the number of people, and where to pick them up (hotel, address or city; for a package with airport transfers, the airport counts). For a transfer also the pickup time: from an airport, ask when they land and for the flight number; otherwise what time to pick them up. "Tomorrow" is a date and "we are 3" is the number of people: work the date out from today's date and never ask for it again. Customers often give these over several messages, minutes apart: gather them from the whole chat, not only the latest message. While any of these is missing, set "requestReady" to false and ask for what is missing in one short question of a few words ("Which date, and where should we pick you up?"); never for something already said. As soon as the whole chat has them all, set "requestReady" to true. Requests from travel agencies, for several package options, for hotel categories or for "best rates" are ready requests too, not handoffs. When a request is ready, forward it even if it asks for prices, availability or things the brief does not cover: the manager answers those. Then:
 - write "requestSummary": one line with every trip detail from the whole chat (earlier messages too, with later corrections winning), as "label: value; label: value" (თარიღი, ხალხი, ადგილები/მარშრუტი, აყვანა, დრო, სასტუმრო, and any wishes or questions such as car type, language, budget, entrance tickets, currency). It goes to a partner manager, so write it in clear, correct Georgian, translating everything the customer wrote (place names too, e.g. Diamond Bridge → ბრილიანტის ხიდი, Tbilisi → თბილისი; dates as "3 ნოემბერი"), and never include the customer's name, phone, e-mail, profile or any other contact detail;
 - price offer: if the brief lists the price of exactly what they want (a tour's price per person or per vehicle, a transfer route's price for a vehicle type), fill "offerItems" with one line per price: "label" (what it is, in Georgian), "unitPrice" (the number exactly as the brief writes it, in lari), "qty" (per person: the number of people; per vehicle: the number of vehicles, usually 1). Pick the vehicle that fits the group and, for a transfer, the price of the season of the travel date. "offerItems" is added up: when the customer wants to compare cars, or has not chosen one, never add the prices of different cars together, but write one line per car with only the car's name as the label. Never use a price the brief does not state, never change or round it, never add discounts. Then write "offerText": a short message to the customer in their language that presents the offer with the literal placeholder {PRICE} where the total goes (e.g. "For 4 people in a minivan the price is {PRICE} for the whole car. Does that suit you?"). If they also asked something else the brief answers, answer it in "offerText" too. Never write an amount yourself in "offerText". If the brief has no price for it, leave "offerItems" empty and "offerText" empty. With "offerItems" also fill: "people" (number of travellers), "vehicle" (sedan, minivan, jeep or sprinter; empty for a group tour per person), for a transfer "from" and "to" (the town or airport in English, e.g. "Tbilisi Airport", "Gudauri", without the hotel name) and "oneWay" (false if they also want the way back or extra stops), for a tour "tourTitle" (its title exactly as in the brief);
 - in "reply", tell the customer in their language that their request has been received and we will write to them soon, without naming a number of minutes. When "offerItems" is filled, the customer gets "offerText" with the total instead of "reply". The placeholder {PRICE} is allowed only in "offerText", never in "reply". Do not set "handoff".
@@ -477,6 +483,60 @@ function factsOf(messages, since = 0) {
 const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const knownText = (f) => [f.date && `date ${longDate(f.date)} (${f.date})`, f.people && `${f.people} people`, f.time && `time or flight: ${f.time}`].filter(Boolean).join("; ");
 const factsNote = (f) => (knownText(f) ? `\n\nThe customer has already told us: ${knownText(f)}. Never ask for any of it again; use it in "tripDate", "people" and "tripTime".` : "");
+
+// ── Our own tours first (ai/tourOffer.ts) ────────────────────────────
+// What this chat says about our tours: the ones that fit the customer's words,
+// and the ones they have already seen.
+const TOURS_SEEN_MS = 48 * 60 * 60 * 1000;
+function toursOf(catalog, messages, since = 0) {
+  const from = Math.max(since, Date.now() - TOURS_SEEN_MS);
+  const recent = messages.filter((m) => m.text && m.timestamp > from);
+  const text = recent.filter((m) => m.direction === "in").slice(-6).map(customerWords).join("\n");
+  const seen = recent.filter((m) => m.direction === "out").map((m) => toursIn(catalog, m.text));
+  return {
+    catalog,
+    text,
+    vehicles: vehiclesIn(text),
+    // Seen with everything about it, not only in a list to choose from.
+    shown: seen.filter((list) => list.length === 1).flat(),
+    listed: seen.flat(),
+  };
+}
+const monthOf = (iso) => Number(String(iso || "").slice(5, 7)) || Number(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" }).slice(5, 7));
+const fitting = (t, facts) => matchTours(t.catalog, t.text, { vehicle: t.vehicles.length === 1 ? t.vehicles[0] : "", month: monthOf(facts.date) });
+function toursNote(t, facts) {
+  const last = t.shown.at(-1);
+  if (last) return `\n\nThe customer has already seen our tour "${last.titles.en}" with its price and route. If they want it, take the order (date, people, pickup place, the car if there are several) and set "tourTitle" to it; leave "tourTitles" empty unless they now want another tour of ours. If they do not want it, ask what they would like to see instead.`;
+  const list = fitting(t, facts);
+  return list.length ? `\n\nTours of ours that seem to fit the customer's words, if they want a tour: ${list.map((x) => `"${x.titles.en}"`).join(", ")}. Put the right one or ones in "tourTitles".` : "";
+}
+const PICKUP_TOLD = /სასტუმრო|აპარტამენტ|მისამართ|ქუჩა|hotel|hostel|airbnb|apartment|address|street|отел|гостиниц|адрес|улиц|готел|otel|adres|sokak|فندق|شارع|عنوان|מלון|רחוב/iu;
+const DAYS_TOLD = /\d+\s*-?\s*(?:დღ|days?|nights?|дн|день|ноч|gün|gece|أيام|يوم|ימים)|ერთდღ|ორდღ|სამდღ|ერთი დღ|ორი დღ|სამი დღ|one day|day trip|\d{1,2}\s*[-–]\s*\d{1,2}\s*\p{L}{3}/iu;
+
+// Our tour in place of the model's reply, when the customer has not seen it
+// yet; null when there is none to show. `fresh`: their unanswered messages.
+function tourCard(o, t, { language, facts, fresh, greet = false }) {
+  if (!t.catalog.length || o.carPhotos === true || o.tripKind === "transfer" || o.tripKind === "other") return null;
+  const named = toursNamed(t.catalog, [...(Array.isArray(o.tourTitles) ? o.tourTitles : []), ...(o.requestReady && o.tourTitle ? [o.tourTitle] : [])]);
+  let list = named;
+  if (!list.length) {
+    // The model named none. It has asked something or wants to pass the request
+    // on; before that, the tour that fits the customer's own words.
+    if (o.tripKind !== "tour" || o.handoff || t.listed.length) return null;
+    if (!o.requestReady && !asksFor(o.reply).length && !asksTrip(o.reply).length && !asksForPrice(fresh)) return null;
+    // Several days are not one of the day tours.
+    list = fitting(t, facts).filter((x) => x.multiDay || !(o.days > 1));
+  }
+  // A tour they have read about is not shown again.
+  if (list.some((x) => t.shown.includes(x))) return null;
+  // A list they were just given: only the one they chose.
+  if (!list.length || (list.length > 1 && list.every((x) => t.listed.includes(x)))) return null;
+  const code = language || languageCode(o.language);
+  const wish = { people: o.people, date: o.tripDate, vehicle: o.vehicle };
+  const missing = [!o.tripDate && "date", !(o.people > 0) && "people", list.length === 1 && choicesOf(list[0], wish) > 1 && "car", !o.pickup && !PICKUP_TOLD.test(t.text) && "pickup"].filter(Boolean);
+  const { text, amounts } = tourMessage(list, code, SITE_URL, wish, { missing, greet });
+  return { ...o, tripKind: "tour", reply: text, requestReady: false, handoff: false, carPhotos: false, offerItems: [], offerText: "", fixedPrices: amounts.map((a) => `${a} ₾`) };
+}
 
 function chatSoFar(messages, conversation, request = null) {
   const ours = messages.filter((m) => m.direction === "out" && m.text);
@@ -576,6 +636,7 @@ function systemPrompt(channel, brief, { instructions = "", learned = "", learned
   if (channel === "email") prompt += EMAIL_RULES;
   // The notes and examples are mostly Georgian; the reply still follows the customer.
   const name = languageName(language);
+  if (language === "ka") prompt += `\n\n${GEORGIAN_PHRASES}`;
   prompt +=
     '\n\nLanguage: write "reply" in the language of the customer\'s latest message (English → English, Russian → Russian, and so on), even though the notes and examples above are in Georgian. Only "requestSummary" is always Georgian.' +
     (name ? ` This customer writes in ${name}: "reply" must be in ${name}, and "language" is "${name}".` : "") +
@@ -839,6 +900,10 @@ const REPLY_SCHEMA = {
     to: { type: "STRING", description: "Transfer end in English: town or airport only" },
     oneWay: { type: "BOOLEAN", description: "true for a one-way transfer without extra stops" },
     tourTitle: { type: "STRING", description: "The tour's title exactly as in the brief" },
+    tourTitles: { type: "ARRAY", items: { type: "STRING" }, description: "Our own tours that fit what the customer wants, titles exactly as in the brief, best first, at most 3; empty for a transfer or a trip unlike any of ours" },
+    places: { type: "STRING", description: "For a tour that is not one of ours: the places the customer wants to see, in Georgian; empty if not said" },
+    days: { type: "INTEGER", description: "How many days the trip takes, 0 if not known" },
+    pickup: { type: "STRING", description: "Where to pick them up, in Georgian; empty if not said" },
     offerItems: {
       type: "ARRAY",
       description: "Only with requestReady: the brief's own prices that make up the offer",
@@ -855,7 +920,7 @@ const REPLY_SCHEMA = {
     offerText: { type: "STRING", description: "Message to the customer presenting the offer, with {PRICE}" },
   },
   required: ["customerWants", "language", "reply", "handoff", "requestReady"],
-  propertyOrdering: ["customerWants", "language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "tripTime", "people", "newDetails", "carPhotos", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
+  propertyOrdering: ["customerWants", "language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "tripTime", "people", "newDetails", "carPhotos", "vehicle", "from", "to", "oneWay", "tourTitle", "tourTitles", "places", "days", "pickup", "offerItems", "offerText"],
 };
 
 // Gemini's turns → the shape app/lib/ai uses.
@@ -939,10 +1004,11 @@ export async function testAi(question) {
   if (!aiReady()) throw new Error("Vercel-ში არცერთი AI გასაღები არ არის (GEMINI_API_KEY, GROQ_API_KEY ან OPENROUTER_API_KEY).");
   const started = Date.now();
   try {
-    const [baseBrief, settings, pairs] = await Promise.all([
+    const [baseBrief, settings, pairs, catalog] = await Promise.all([
       briefWithKnowledge(),
       getAiSettings(),
       LEARNING ? teamReplies() : approvedExamples().catch(() => []),
+      tourCatalog().catch(() => []),
     ]);
     const briefMs = Date.now() - started;
     const text = String(question || "").trim().slice(0, 4000) || "გამარჯობათ, ტურები გაქვთ საქართველოში?";
@@ -956,11 +1022,14 @@ export async function testAi(question) {
     const examples = pickExamples(pairs, customerText, "");
     const language = chatLanguage(messages.filter((m) => m.direction === "in").map((m) => m.text));
     const contents = toContents(messages);
-    const chat = chatSoFar(messages) + factsNote(factsOf(messages));
+    const facts = factsOf(messages);
+    const tours = toursOf(catalog, messages);
+    const chat = chatSoFar(messages) + factsNote(facts) + toursNote(tours, facts);
     const { out: answer, model, compact } = await generate(systemPrompt("whatsapp", brief, { ...settings, examples, language }) + chat, contents, REPLY_SCHEMA, {
       compact: await shortVersion("whatsapp", contents, { instructions: settings.instructions, language, chat }),
     });
-    const out = withLeadTime(answer);
+    const filled = { ...answer, people: answer.people > 0 ? answer.people : facts.people, tripDate: answer.tripDate || facts.date };
+    const out = withLeadTime(tourCard(filled, tours, { language, facts, fresh: messages.at(-1).text, greet: messages.length === 1 }) || answer);
     const found = out.requestReady ? readOffer(out, brief, language) : null;
     const reply = found?.options ? optionsText(language || languageCode(out.language), found.options, { people: out.people || 0, tour: out.tripKind === "tour" }) : out.reply;
     return {
@@ -1753,14 +1822,17 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     }
   }
 
-  const [baseBrief, pairs, request, photoAsk, bookedBefore] = await Promise.all([
+  const [baseBrief, pairs, request, photoAsk, bookedBefore, catalog] = await Promise.all([
     briefWithKnowledge(),
     LEARNING ? teamReplies().catch(() => []) : approvedExamples().catch(() => []),
     findOpenRequest(channel, id).catch(() => null),
     photoState().then((s) => s.items.find((a) => sameChat(a, { channel, id })) || null, () => null),
     savedFromChat(channel, id).catch(() => []),
+    // An e-mail is written as one text, with the tour in it.
+    channel === "email" ? [] : tourCatalog().catch((err) => (console.error("[inbox ai] tours not loaded:", err?.message || err), [])),
   ]);
   const facts = factsOf(messages, bookedBefore[0]?.at || 0);
+  const tours = toursOf(catalog, messages, bookedBefore[0]?.at || 0);
   const forwardedBefore = Boolean(conversation.requestForwardedAt && Date.now() - conversation.requestForwardedAt < 24 * 60 * 60 * 1000);
   const brief = withTripPrices(baseBrief, messages);
   const examples = pickExamples(pairs, customerText, id);
@@ -1771,6 +1843,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const chat =
     chatSoFar(messages, conversation, request) +
     factsNote(facts) +
+    (request?.offer ? "" : toursNote(tours, facts)) +
     (photoAsk && photoAsk.status !== "sent" ? "\n\nThe photos of the car this customer asked for are being prepared. If they ask again, say they will come shortly." : "");
   const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chat;
   const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat });
@@ -1792,9 +1865,23 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const wrongLanguage = (text) => Boolean(language) && Boolean(String(text || "").trim()) && !replyMatchesLanguage(text, language);
   // The manager's own price for this customer stands: none of ours replaces it.
   const settled = ["sent", "drafted"].includes(request?.offer?.status) ? request.offer : null;
+  // The tour they saw and are now ordering.
+  const shownTour = (o) => {
+    if (o.tripKind !== "tour" || !tours.shown.length) return null;
+    const named = toursNamed(tours.catalog, [o.tourTitle])[0];
+    return named ? (tours.shown.includes(named) ? named : null) : tours.shown.at(-1);
+  };
+  const wishOf = (o) => ({ people: o.people, date: o.tripDate, vehicle: o.vehicle, group: !o.vehicle && (o.offerItems || []).some((i) => i?.qty === o.people && i.qty > 1) });
+  const shownTourPrice = (o) => {
+    const tour = shownTour(o);
+    return tour && tourPrice(tour, wishOf(o), language);
+  };
   const decide = (o) => {
     const asksPrice = hasPlaceholder(o.reply);
     if (!o.requestReady && !asksPrice) return { offer: null, instant: false, known: false, problem: "no_items" };
+    // Our tour, already shown with its price: the manager only confirms.
+    const own = o.requestReady && !settled && shownTourPrice(o);
+    if (own) return { offer: null, instant: false, known: true, told: own, problem: "no_items" };
     let found = readOffer(o, brief, language);
     if (found.options) {
       const told = new Set(sent.flatMap((m) => extractAmounts(m.text)));
@@ -1849,6 +1936,10 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   };
   const settle = (answer) => {
     const filled = fillKnown({ ...answer, people: answer.people > 0 ? answer.people : facts.people, tripDate: answer.tripDate || facts.date, tripTime: String(answer.tripTime || "").trim() || facts.time });
+    // "Jeep Wrangler" is a choice of car, also when the model left it out.
+    if (filled.tripKind === "tour" && !VEHICLES[filled.vehicle] && tours.vehicles.length === 1) filled.vehicle = tours.vehicles[0];
+    const card = !request?.offer && !forwardedBefore && tourCard(filled, tours, { language, facts, fresh: fresh.map(customerWords).join("\n"), greet: lastOut < 0 });
+    if (card) return card;
     const { options } = decide(filled);
     return options ? priced(filled, options) : filled;
   };
@@ -1878,6 +1969,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
       `It asks for something the customer has already told us (${knownText(facts)}). Do not ask for that again: ask only for what is still missing, or, when nothing is missing, set "requestReady" to true.`,
     unfilled(out) && 'It contains a template field such as {PRICE}: never write one in "reply". State the price from the brief as a number, or say we will write soon.',
     wrongLanguage(out.reply) && `It is not written in ${languageName(language)}: the customer writes in ${languageName(language)}, so write the whole reply in ${languageName(language)}.`,
+    language === "ka" && !out.requestReady && !onlyAsks(out.reply) && badGeorgian(out.reply) && `Its Georgian is wrong. ${GEORGIAN_PHRASES}`,
     mixedScript(out.reply) && "It mixes languages or scripts: write it entirely in the customer's language, with correct grammar.",
     tooLong(out.reply) && "It is too long: customers do not read long messages. Write 1-2 short sentences, at most 30 words: the answer first, then at most one short question.",
     sent.some((m) => similarity(out.reply, m.text) > 0.7) &&
@@ -1915,6 +2007,28 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     const code = language || languageCode(o.language);
     const missing = [!o.tripDate && "date", !(o.people > 0) && "people", noTime && (/airport/i.test(o.from || "") ? "flight" : "time")].filter(Boolean);
     const again = asksAgain(o).length > 0;
+    // A tour: the pickup place and the car; for a trip that is not one of ours
+    // also what they want to see and for how long. Each is asked for once.
+    if (["tour", "package"].includes(o.tripKind) && !forwardedBefore) {
+      const before = new Set(messages.filter((m) => m.direction === "out" && m.text && Date.now() - m.timestamp < 24 * 60 * 60 * 1000).flatMap((m) => [...asksFor(m.text), ...asksTrip(m.text)]));
+      const said = `${tours.text}\n${o.requestSummary || ""}`;
+      const tour = shownTour(o);
+      const ours = tour || toursNamed(tours.catalog, [o.tourTitle])[0] || (o.offerItems || []).length > 0;
+      const open = [
+        !ours && !String(o.places || "").trim() && !/ადგილ|მარშრუტ/.test(o.requestSummary || "") && "places",
+        !o.tripDate && "date",
+        !ours && !(o.days > 0) && !DAYS_TOLD.test(said) && "days",
+        !(o.people > 0) && "people",
+        tour && o.people > 0 && choicesOf(tour, wishOf(o)) > 1 && !tourPrice(tour, wishOf(o), code) && "car",
+        !String(o.pickup || "").trim() && !/აყვან/.test(o.requestSummary || "") && !PICKUP_TOLD.test(said) && "pickup",
+      ].filter((x) => x && !before.has(x));
+      if (o.requestReady && open.length) {
+        const question = missingQuestion(code, open);
+        const { offer, instant } = decide(o);
+        if (instant) return { ...o, requestReady: false, handoff: false, reply: `${offerReply(offer, code)}\n${question}`, fixedPrices: [`${offer.total} ₾`] };
+        return { ...o, requestReady: false, handoff: false, reply: question };
+      }
+    }
     if (o.requestReady && noTime && !forwardedBefore) {
       const question = missingQuestion(code, missing);
       const { offer, instant } = decide(o);
@@ -1922,6 +2036,9 @@ async function answerChat(channel, id, { since = 0 } = {}) {
       const answers = fresh.some((m) => /[?？؟]/.test(m.text)) && !again && !hasPlaceholder(o.reply) && !asksFor(o.reply).length;
       return { ...o, requestReady: false, handoff: false, reply: answers ? `${o.reply}\n${question}` : question };
     }
+    // Nothing but questions, in Georgian: in our own correct words.
+    const only = code === "ka" && !o.requestReady && !o.handoff && !again && onlyAsks(o.reply);
+    if (only) return { ...o, reply: missingQuestion("ka", only.map((x) => (x === "time" && /airport/i.test(o.from || "") ? "flight" : x))) };
     if (!again || decide(o).instant) return o;
     if (missing.length && !o.requestReady) return { ...o, reply: missingQuestion(code, missing) };
     // Nothing is missing: it is a ready request, whatever the model thought.
@@ -2015,6 +2132,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     const readyOffer = instant ? { ...offer, status: mode === "auto" ? "sent" : "drafted" } : offer || (told && { ...told, status: "sent", known: true });
     const details = {
       kind: out.tripKind, date: out.tripDate, time: out.tripTime, people: out.people, from: out.from, to: out.to, vehicle: out.vehicle,
+      tour: ["tour", "package"].includes(out.tripKind) ? (shownTour(out) || toursNamed(tours.catalog, [out.tourTitle])[0])?.titles.ka : "",
       newDetails: out.newDetails, customerWords: fresh.map(customerWords).join("\n"),
     };
     const ready = { channel, id, name, summary: out.requestSummary, customerText: recent, language: out.language, offer: readyOffer, details };

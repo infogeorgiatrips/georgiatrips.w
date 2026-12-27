@@ -138,6 +138,17 @@ const flightIn = (text: string) => /(?<![A-Z0-9])((?:[A-Z]{2}|[A-Z]\d|\d[A-Z])) 
 
 const bareNumber = (text: string) => Number(/^\D{0,3}(\d{1,2})\D{0,3}$/.exec(text.trim())?.[1]) || 0;
 
+// "3 ჯიპი ვრანგლერი" after "how many people, and which car?": the only number
+// is the people. Not when it could be the day or the hour we also asked for.
+function loneNumber(text: string, answers: Fact[] = [], date: string): number {
+  if (!answers.includes("people") || (answers.includes("date") && !date) || (answers.includes("time") && !timeIn(text))) return 0;
+  // A date or a time in figures has numbers of its own.
+  if ((date && !DAY_WORDS.some(([, re]) => re.test(text))) || /\d[:.]\d/.test(text) || (timeIn(text) && timeIn(text) !== "now")) return 0;
+  const numbers = text.replace(/4 ?[x×х] ?4/gu, " ").match(/\d+/g) || [];
+  const n = Number(numbers[0]);
+  return numbers.length === 1 && n >= 1 && n <= 19 && !/\d+ ?-?(?:დღ|საათ|days?|hours?|дн|час|gün|saat|₾|ლარ|lari|gel)/u.test(text) ? n : 0;
+}
+
 /** What the customer's messages say; a later message wins. Days that are over do not count. */
 export function tripFacts(messages: Written[], now = Date.now()): TripFacts {
   const facts: TripFacts = { date: "", time: "", people: 0 };
@@ -146,7 +157,7 @@ export function tripFacts(messages: Written[], now = Date.now()): TripFacts {
     const bare = bareNumber(text);
     const date = dateIn(text, m.timestamp);
     if (date && date >= isoDay(now)) facts.date = date;
-    facts.people = peopleIn(text) || (bare && m.answers?.length === 1 && m.answers[0] === "people" ? bare : 0) || facts.people;
+    facts.people = peopleIn(text) || loneNumber(text, m.answers, date) || facts.people;
     facts.time = timeIn(text) || flightIn(m.text) || (bare && m.answers?.length === 1 && m.answers[0] === "time" ? pad(bare) : "") || facts.time;
   }
   return facts;
@@ -171,39 +182,75 @@ export function otherWords(text: string): number {
 const ASKING = /[?？؟]|მოგვწერ|მომწერ|გვითხარ|გვითხრ|მითხარ|მითხრ|მიუთით|დააზუსტ|გვაცნობ|please|let (?:us|me) know|tell (?:us|me)|could you|напиш|подскаж|уточнит|укаж|сообщит|yazar|yazın|bildir|paylaş|يرجى|أخبر|اكتب|אנא|כתבו|ספרו/u;
 const ASKS: Record<Fact, RegExp> = {
   date: /თარიღ|რა დღ|რომელ (?:დღ|რიცხვ)|რა რიცხვ|როდის|(?<!\p{L})dates?(?!\p{L})|what day|which day|when (?:would|do|are|will|is)|(?<!\p{L})дат[ауыу]|как(?:ой|ого|ое) (?:день|числ)|когда|коли|tarih|hangi gün|ne zaman|تاريخ|متى|أي يوم|תאריך|מתי/u,
-  people: /რამდენი (?:ადამიან|კაც|მგზავრ|ბრძანდ|იქნებ|ხართ|სტუმ)|რამდენნი|რაოდენობ|how many (?:people|persons|passengers|guests|of you|are you|will|travel)|number of (?:people|persons|passengers|guests|travel)|сколько (?:вас|человек|пассажир|будет)|количеств|кількіст|скільки|kaç kişi|kişi sayı|yolcu sayı|كم (?:عدد|شخص)|عدد (?:الأشخاص|الركاب|المسافرين)|כמה|מספר (?:אנשים|נוסעים)/u,
+  people: /რამდენი (?:ადამიან|კაც|მგზავრ|ბრძანდ|იქნებ|ხართ|სტუმ)|რამდენნი|(?<!დღეების )რაოდენობ|how many (?:people|persons|passengers|guests|of you|are you|will|travel)|number of (?:people|persons|passengers|guests|travel)|сколько (?:вас|человек|пассажир|будет)|количеств|кількіст|скільки(?! днів)|kaç kişi|kişi sayı|yolcu sayı|كم (?:عدد|شخص)|عدد (?:الأشخاص|الركاب|المسافرين)|כמה(?! ימים)|מספר (?:אנשים|נוסעים)/u,
   time: /რომელ საათ|რა დრო|აყვანის დრო|ჩამოფრენის დრო|რეისის|what time|which time|pickup time|arrival time|landing time|flight number|во сколько|в котором часу|время|номер рейса|о котрій|час прильоту|номер рейсу|saat kaç|kaçta|uçuş|iniş saat|أي ساعة|وقت|رقم الرحلة|באיזו שעה|שעת/u,
 };
 
 const WAY_BACK = /უკან|დაბრუნ|(?<!\p{L})(?:return|back)(?!\p{L})|обратн|назад|dönüş|العودة|חזרה/u;
 
+// Each question on its own: "On 28 December. How many people?" asks one.
+// The way back has a date and a time of its own.
+const questionsOf = (text: string) =>
+  String(text || "").toLowerCase().split(/(?<=[?？؟!\n]|\.(?=\s|$))/u).filter((p) => ASKING.test(p) && !WAY_BACK.test(p));
+
 /** Which facts a text asks the customer for. */
 export function asksFor(text: string): Fact[] {
-  // Each question on its own: "On 28 December. How many people?" asks one.
-  // The way back has a date and a time of its own.
-  const parts = String(text || "").toLowerCase().split(/(?<=[?？؟!\n]|\.(?=\s|$))/u).filter((p) => ASKING.test(p) && !WAY_BACK.test(p));
+  const parts = questionsOf(text);
   return (Object.keys(ASKS) as Fact[]).filter((f) => parts.some((p) => ASKS[f].test(p)));
+}
+
+const TRIP_ASKS: Record<TripAsk, RegExp> = {
+  car: /(?:რომელ|რა|სასურველ|როგორ)\S*\s+(?:ტიპის\s+)?(?:მანქან|ავტომობილ|ავტომანქან|ტრანსპორტ)|(?:which|what) (?:type of |kind of )?(?:car|vehicle)|как(?:ую|ой|ая) (?:машин|автомобил|авто)|яке авто|hangi araç|hangi arac|tercih ettiğiniz araç|أي سيارة|السيارة المفضلة|איזה רכב/u,
+  pickup: /აყვანის (?:ადგილ|მისამართ)|საიდან|სად (?:აგიყვან|ბრძანდ|იმყოფ|ცხოვრ|ჩერდ)|სასტუმრო|pick\S* (?:you|address|place|point|location)|your (?:hotel|address)|which hotel|where (?:are you staying|should we)|отел|откуда|где вас|готель|звідки|otel|nereden|adres|الفندق|عنوان|من أين|המלון|מאיפה|כתובת/u,
+  places: /(?:რისი|რა|რომელ\S*|სასურველი) (?:\S+ )?(?:ნახვა|ადგილ)|which places|what (?:places|would you like to see)|where would you like to go|как(?:ие|ое) мест|що (?:хочете )?побачити|які місця|görmek ist|nereleri|الأماكن|מקומות/u,
+  days: /რამდენი დღ|რამდენდღიან|დღეების რაოდენობ|how many days|how long|на сколько дней|сколько дней|скільки днів|kaç gün|عدد أيام|كم يوم|כמה ימים/u,
+};
+/** The same for what a tour needs besides: the car, the pickup place, what to see, how many days. */
+export function asksTrip(text: string): TripAsk[] {
+  const parts = questionsOf(text);
+  return (Object.keys(TRIP_ASKS) as TripAsk[]).filter((f) => parts.some((p) => TRIP_ASKS[f].test(p)));
+}
+
+// "რა რაოდენობის მგზავრები იქნება და რომელ ავტომობილის ტიპს გირჩევნიათ?" was
+// sent on 2026-12-27. A Georgian reply that is nothing but such questions is
+// written in our own fixed words instead: what it asks for, else null.
+const NICETY = /^[\s\p{P}\p{S}]*(?:(?:გამარჯობა|გმადლობთ|მადლობა|დიდი მადლობა|კარგი|რა თქმა უნდა|სიამოვნებით|გასაგებია|შესანიშნავია|კარგი არჩევანია)[\s\p{P}\p{S}]*)*$/u;
+export function onlyAsks(text: string): (Fact | TripAsk)[] | null {
+  const parts = String(text || "").split(/(?<=[?!.\n])/u).filter((p) => /\p{L}/u.test(p));
+  const asked = new Set<Fact | TripAsk>();
+  for (const p of parts) {
+    if (NICETY.test(p)) continue;
+    const here = [...asksFor(p), ...asksTrip(p)];
+    // Something else is in it: a price, a tour, a choice between two trips.
+    if (!here.length || /\d|ტური(?!ს დღე)|ტრანსფერ|თუ\s/u.test(p) || p.split(/\s+/).length > 16) return null;
+    here.forEach((x) => asked.add(x));
+  }
+  return asked.size ? [...asked] : null;
 }
 
 // ── The question for what is really missing, in fixed words ──────────
 
-type Ask = Fact | "flight";
+export type TripAsk = "car" | "pickup" | "places" | "days";
+export type Ask = Fact | "flight" | TripAsk;
 const QUESTION: Record<string, { ask: string; and: string; end: string } & Record<Ask, string>> = {
-  ka: { ask: "გთხოვთ, მოგვწეროთ", and: "და", end: ".", date: "თარიღი", people: "ადამიანების რაოდენობა", time: "რომელ საათზე აგიყვანოთ", flight: "ჩამოფრენის დრო და რეისის ნომერი" },
-  en: { ask: "Please tell us", and: "and", end: ".", date: "the date", people: "the number of people", time: "what time to pick you up", flight: "your arrival time and flight number" },
-  ru: { ask: "Напишите, пожалуйста,", and: "и", end: ".", date: "дату", people: "количество человек", time: "в какое время Вас забрать", flight: "время прилёта и номер рейса" },
-  uk: { ask: "Напишіть, будь ласка,", and: "та", end: ".", date: "дату", people: "кількість осіб", time: "о котрій Вас забрати", flight: "час прильоту та номер рейсу" },
-  tr: { ask: "Lütfen bize yazın:", and: "ve", end: ".", date: "tarih", people: "kişi sayısı", time: "sizi saat kaçta alalım", flight: "iniş saati ve uçuş numarası" },
-  ar: { ask: "يرجى إخبارنا بـ", and: "و", end: ".", date: "التاريخ", people: "عدد الأشخاص", time: "وقت الانطلاق", flight: "وقت الوصول ورقم الرحلة" },
-  he: { ask: "אנא כתבו לנו:", and: "ו", end: ".", date: "תאריך", people: "מספר אנשים", time: "באיזו שעה לאסוף אתכם", flight: "שעת הנחיתה ומספר הטיסה" },
+  ka: { ask: "გთხოვთ, მოგვწეროთ", and: "და", end: ".", date: "თარიღი", people: "ადამიანების რაოდენობა", time: "აყვანის დრო", flight: "ჩამოფრენის დრო და რეისის ნომერი", car: "სასურველი მანქანა", pickup: "აყვანის ადგილი (სასტუმრო ან მისამართი)", places: "სასურველი ადგილები", days: "ტურის დღეების რაოდენობა" },
+  en: { ask: "Please tell us", and: "and", end: ".", date: "the date", people: "the number of people", time: "what time to pick you up", flight: "your arrival time and flight number", car: "which car you prefer", pickup: "your hotel or pickup address", places: "which places you would like to see", days: "how many days the trip should take" },
+  ru: { ask: "Напишите, пожалуйста,", and: "и", end: ".", date: "дату", people: "количество человек", time: "в какое время Вас забрать", flight: "время прилёта и номер рейса", car: "какую машину предпочитаете", pickup: "отель или адрес, откуда Вас забрать", places: "какие места хотите посмотреть", days: "на сколько дней планируете поездку" },
+  uk: { ask: "Напишіть, будь ласка,", and: "та", end: ".", date: "дату", people: "кількість осіб", time: "о котрій Вас забрати", flight: "час прильоту та номер рейсу", car: "яке авто Вам більше підходить", pickup: "готель або адресу, звідки Вас забрати", places: "які місця хочете побачити", days: "на скільки днів плануєте поїздку" },
+  tr: { ask: "Lütfen bize yazın:", and: "ve", end: ".", date: "tarih", people: "kişi sayısı", time: "sizi saat kaçta alalım", flight: "iniş saati ve uçuş numarası", car: "tercih ettiğiniz araç", pickup: "otelinizin adı veya alınacağınız adres", places: "görmek istediğiniz yerler", days: "gezinin kaç gün süreceği" },
+  ar: { ask: "يرجى إخبارنا بـ", and: "و", end: ".", date: "التاريخ", people: "عدد الأشخاص", time: "وقت الانطلاق", flight: "وقت الوصول ورقم الرحلة", car: "السيارة المفضلة", pickup: "اسم الفندق أو عنوان الانطلاق", places: "الأماكن التي ترغبون في زيارتها", days: "عدد أيام الرحلة" },
+  he: { ask: "אנא כתבו לנו:", and: "ו", end: ".", date: "תאריך", people: "מספר אנשים", time: "באיזו שעה לאסוף אתכם", flight: "שעת הנחיתה ומספר הטיסה", car: "איזה רכב תעדיפו", pickup: "שם המלון או כתובת האיסוף", places: "אילו מקומות תרצו לראות", days: "כמה ימים יימשך הטיול" },
 };
 
-export function missingQuestion(language: string, missing: Ask[]): string {
-  const q = QUESTION[language] || QUESTION[languageCode(language)] || QUESTION.en;
+const questionIn = (language: string) => QUESTION[language] || QUESTION[languageCode(language)] || QUESTION.en;
+/** "the date, the number of people and your hotel." */
+export function missingItems(language: string, missing: Ask[]): string {
+  const q = questionIn(language);
   const items = missing.map((m) => q[m]);
   const last = items.pop();
-  return `${q.ask} ${items.length ? `${items.join(", ")} ${q.and} ${last}` : last}${q.end}`;
+  return `${items.length ? `${items.join(", ")} ${q.and} ${last}` : last}${q.end}`;
 }
+export const missingQuestion = (language: string, missing: Ask[]): string => `${questionIn(language).ask} ${missingItems(language, missing)}`;
 
 // "28 დეკემბერი 2026"
 const KA_MONTHS = ["იანვარი", "თებერვალი", "მარტი", "აპრილი", "მაისი", "ივნისი", "ივლისი", "აგვისტო", "სექტემბერი", "ოქტომბერი", "ნოემბერი", "დეკემბერი"];

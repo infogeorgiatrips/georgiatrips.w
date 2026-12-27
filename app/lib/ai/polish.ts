@@ -12,6 +12,19 @@ import { fixBrand } from "./company.ts";
 const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
 const FLAG = /[\u{1F1E6}-\u{1F1FF}]{2}/gu;
 
+// Mistakes the models keep making in Georgian, and what is meant.
+const GEORGIAN: [RegExp, string][] = [
+  [/გამარჯობათ(?!\p{L})/gu, "გამარჯობა"],
+  [/რა რაოდენობის (?:მგზავრ|ადამიან|სტუმარ|სტუმრ)\S* (?:იქნებით|იქნება|ხართ|არის)(?!\p{L})/gu, "რამდენი ადამიანი იქნებით"],
+  [/რამდენი მგზავრი იქნება(?!\p{L})/gu, "რამდენი ადამიანი იქნებით"],
+  [/რომელ(?:ი|ს)? (?:ავტომობილ|მანქან|ავტომანქან)\S*(?: ტიპ\S*)? (გირჩევნიათ|გსურთ|გნებავთ)/gu, "რომელი მანქანა $1"],
+  [/რა ტიპის (?:ავტომობილ|მანქან|ავტომანქან)\S* (გირჩევნიათ|გსურთ|გნებავთ)/gu, "რომელი მანქანა $1"],
+  [/(?<!\p{L})გთხოვთ (?=მოგვწერ|მომწერ|გვითხრ|მიუთით|დაგვიდასტურ|დააზუსტ|შეგვატყობინ)/gu, "გთხოვთ, "],
+];
+// The familiar form ("გინდა", "შეგიძლია", "მომწერე") and wrong cases: worth a second draft.
+const GEORGIAN_WRONG = /(?<!\p{L})(?:გინდა|გსურს|შეგიძლია|გნებავს|მომწერე|მოგვწერე|მითხარი|გვითხარი|გირჩევნია|გაინტერესებს|იქნები|გჭირდება)(?!\p{L})|\p{L}+(?:ს|მა) გირჩევნიათ|(?<!\p{L})(?:რა რაოდენობის|გთხოვ)(?!\p{L})/u;
+export const badGeorgian = (text: string) => GEORGIAN_WRONG.test(polish(text));
+
 export function polish(text: string): string {
   let out = String(text || "");
   // Markdown: [label](url) → label url; **bold**, __bold__, # headings.
@@ -21,6 +34,7 @@ export function polish(text: string): string {
   out = out.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1");
   out = out.replace(/^#{1,6}\s+/gm, "");
   out = fixBrand(out);
+  for (const [wrong, right] of GEORGIAN) out = out.replace(wrong, right);
   // Keep the first emoji (or flag) only.
   let seen = 0;
   out = out.replace(new RegExp(`${FLAG.source}|${EMOJI.source}`, "gu"), (m) => (seen++ === 0 ? m : ""));

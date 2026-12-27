@@ -189,6 +189,10 @@ export function requestReceivedText(language: string, withOffer: boolean, price 
   return texts ? texts[withOffer ? 0 : 1] : null;
 }
 
+// Phrases for the prompt when the customer writes in Georgian.
+export const GEORGIAN_PHRASES =
+  'Georgian must be correct. Ready sentences to use or follow: "რამდენი ადამიანი იქნებით?", "რომელ დღეს გსურთ?", "რომელი მანქანა გირჩევნიათ?", "სად აგიყვანოთ?", "რისი ნახვა გსურთ?", "რამდენდღიანი ტური გსურთ?", "დიახ, რა თქმა უნდა.", "ტურის ფასია 350 ₾ მანქანაზე.". "გირჩევნიათ" and "გსურთ" take the nominative ("რომელი მანქანა", never "მანქანის ტიპს"). Always the polite plural ("შეგიძლიათ", "გსურთ", "იქნებით"). "გამარჯობა", never "გამარჯობათ". No word-for-word translation from English or Russian.';
+
 // The manager confirmed in a word or two ("დაადასტურე"): what the customer reads.
 const CONFIRMED: Record<string, string> = {
   ka: "თქვენი ჯავშანი დადასტურებულია! გმადლობთ, რომ Georgia Trips აირჩიეთ.",
