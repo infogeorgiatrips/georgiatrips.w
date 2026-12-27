@@ -420,3 +420,36 @@ test("the manager's question is answered, with the chat before it", async () => 
   await ask("ეს 999 ₾-ის ფასია.");
   assert.equal(forwards.length, 1);
 });
+
+const { DEFAULT_RULES } = await import("../../app/lib/ai/ownerRules.ts");
+const { quietNeeded } = await import("../../app/lib/server/inboxAi.js");
+const plain = (reply) => ({ reply, language: "English", tripKind: "none", requestReady: false, handoff: false, offerItems: [], people: 0 });
+
+test("speed: every rule of the four parts is still in the request, and its beginning is the same for all customers", async () => {
+  answers = [plain("Sure, which day suits you?")];
+  await customer("Do you have a tour to Gonio?");
+  await customer("Is lunch included in it?");
+  const [a, b] = modelCalls.map((c) => c.system);
+  for (const line of Object.values(DEFAULT_RULES).flatMap((t) => t.split("\n"))) {
+    assert.ok(a.includes(line), line);
+    assert.ok(modelCalls[0].compact.system.includes(line), `short: ${line}`);
+  }
+  assert.match(a, /Now it is \w+/);
+  // Rules, prices and the owner's rules come before anything that changes.
+  const same = a.split("").findIndex((ch, i) => ch !== b[i]);
+  assert.ok(same === -1 || same > a.indexOf(DEFAULT_RULES.manager.split("\n").at(-1)), `differs at ${same}`);
+});
+
+test("speed: a message that comes while the answer is written stops that answer", async () => {
+  answers = [plain("Which day suits you?")];
+  const before = modelCalls.length;
+  Object.defineProperty(answers, 0, { get() { if (modelCalls.length === before + 1) messages.push({ direction: "in", source: "customer", type: "text", text: "For 4 people", timestamp: ++clock }); return plain("Which day suits you?"); } });
+  await customer("Do you have a tour to Gonio?");
+  assert.deepEqual(sent, []);
+});
+
+test("speed: a whole question waits least, an unfinished one most", () => {
+  const [whole, open, burst, hello, half] = [quietNeeded("How much is it to Gudauri?"), quietNeeded("6 people with luggage"), quietNeeded("for tomorrow", true), quietNeeded("Hello"), quietNeeded("We want to")];
+  assert.ok(whole < open && open < burst && burst < hello && hello < half);
+  assert.ok(whole >= 2500 && half <= 10000);
+});

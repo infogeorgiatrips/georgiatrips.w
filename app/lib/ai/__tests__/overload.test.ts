@@ -238,3 +238,49 @@ test("short prompt: the owner's rules stay whole; company data gives way first",
   assert.equal(system.match(/END/g)?.length, 19);
   assert.match(system, /customerWants[\s\S]*owner's rules one by one[^]*$/);
 });
+
+// Models that take a while: { model: [ms, "ok" | failure] }.
+function timed(script: Record<string, [number, FailureKind | "ok"]>) {
+  const calls: string[] = [];
+  const provider: Provider = {
+    name: "gemini",
+    models: Object.keys(script),
+    configured: true,
+    async generate(model) {
+      calls.push(model);
+      const [ms, step] = script[model];
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      if (step !== "ok") throw new ProviderError("gemini", model, step, "x", { status: null });
+      return { out: NO_REPLY, json: { reply: model }, provider: "gemini", model, usage: { inputTokens: 1, outputTokens: 1 }, latencyMs: ms };
+    },
+  };
+  return { provider, calls };
+}
+const fast = { maxAttempts: 9, budgetMs: 40000, retryPauseMs: 5, hold: { provider: "gemini" as const, models: 2, timeoutMs: 20000, hedgeMs: 40 } };
+
+test("speed: a slow best model gets the second best beside it, never a weaker one; the first answer wins", async () => {
+  const g = timed({ best: [400, "ok"], second: [10, "ok"], weak: [0, "ok"] });
+  const t0 = Date.now();
+  const r = await generateWithFallback([g.provider], ["gemini"], big, fast);
+  assert.equal(r.result.model, "second");
+  assert.ok(Date.now() - t0 < 300);
+  assert.deepEqual(g.calls, ["best", "second"]);
+  // Both requests count; the slow one is no failure, and the answer is last.
+  assert.deepEqual(r.attempts.map((a) => [a.model, a.ok, Boolean(a.superseded)]), [["best", false, true], ["second", true, false]]);
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(r.attempts.length, 2);
+});
+
+test("speed: a best model that answers in time costs one request", async () => {
+  const g = timed({ best: [5, "ok"], second: [5, "ok"] });
+  await generateWithFallback([g.provider], ["gemini"], big, fast);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(g.calls, ["best"]);
+});
+
+test("speed: when the helper fails, the slow best model is still waited for", async () => {
+  const g = timed({ best: [150, "ok"], second: [5, "unavailable"], weak: [0, "ok"] });
+  const r = await generateWithFallback([g.provider], ["gemini"], big, fast);
+  assert.equal(r.result.model, "best");
+  assert.deepEqual(g.calls, ["best", "second"]);
+});

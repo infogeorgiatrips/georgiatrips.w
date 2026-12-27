@@ -183,11 +183,11 @@ test("best first: an overloaded best model is asked again before a weaker one, a
       maxAttempts: 9, budgetMs: 40000, retryPauseMs: 2500, wait: async () => {}, hold: { provider: "gemini", models: 2, timeoutMs: 20000 },
     });
   await run();
-  assert.deepEqual(calls, ["best", "best"]);
+  assert.deepEqual(calls, ["best", "second"]);
   calls.length = 0;
   fail = 2;
   await run();
-  assert.deepEqual(calls, ["best", "best", "second"]);
+  assert.deepEqual(calls, ["best", "second", "best"]);
   calls.length = 0;
   await run();
   assert.deepEqual(calls, ["best"]);

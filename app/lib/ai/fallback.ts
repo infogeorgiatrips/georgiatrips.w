@@ -5,9 +5,10 @@ import { ProviderError, type FailureKind, type GenerateRequest, type Provider, t
 // Automatic fallback between providers, with a bounded number of attempts.
 //
 // Each model is tried once per reply. The one exception is an overloaded
-// provider (503): the best models (`hold`) are asked again at once, and with `retryPauseMs` set, up to RETRY_MODELS of its models
-// are asked a second time after a short pause, because such spikes often last
-// only seconds. There is no other retry loop, so a failing provider never
+// provider (503), because such spikes often last only seconds. The best models
+// (`hold`) are asked a second time once all of them have failed, before any
+// weaker one; of the others, with `retryPauseMs` set, up to RETRY_MODELS after a
+// short pause. There is no other retry loop, so a failing provider never
 // multiplies requests. A model that failed for a technical reason rests for a
 // while (per server instance), so the next visitors go straight to the one
 // that works.
@@ -27,6 +28,8 @@ export interface Attempt {
   compact?: boolean;
   // The second try of an overloaded model.
   retry?: boolean;
+  // Another model answered first (`hedgeMs`): it used a request, but did not fail.
+  superseded?: boolean;
   // Which API keys were tried (keys.ts), for the per-account usage panel.
   keys?: KeyEvent[];
 }
@@ -126,9 +129,11 @@ export async function generateWithFallback(
     // first never use up the whole budget.
     keepForNextMs?: number;
     // The first `models` of this provider (its best) are not left at the first
-    // 503: each is asked again after the pause before a weaker one, does not
-    // rest for it, and has a time limit of its own.
-    hold?: { provider: ProviderName; models: number; timeoutMs: number };
+    // 503: when one fails the next of them is asked at once, and the overloaded
+    // ones again after the pause, all before a weaker one. They do not rest for
+    // it and have a time limit of their own. One that has not answered after
+    // `hedgeMs` gets company: the next best is asked too, the first answer wins.
+    hold?: { provider: ProviderName; models: number; timeoutMs: number; hedgeMs?: number };
     now?: () => number;
     wait?: (ms: number) => Promise<void>;
   }
@@ -148,12 +153,13 @@ export async function generateWithFallback(
 
   // One model call; null when it failed (the attempt is recorded).
   const held = (name: ProviderName, provider: Provider, model: string) => hold?.provider === name && provider.models.indexOf(model) < hold.models;
-  const tryModel = async (name: ProviderName, provider: Provider, model: string, sent: GenerateRequest, { keep = 0, retry = false } = {}): Promise<FallbackResult | "auth" | null> => {
+  const tryModel = async (name: ProviderName, provider: Provider, model: string, sent: GenerateRequest, { keep = 0, retry = false, late = () => false }: { keep?: number; retry?: boolean; late?: () => boolean } = {}): Promise<FallbackResult | FailureKind> => {
     const compact = sent !== req;
     const marks = { ...(compact ? { compact } : {}), ...(retry ? { retry } : {}) };
     const t0 = now();
     try {
       const result = await provider.generate(model, { ...sent, timeoutMs: Math.min(hold && held(name, provider, model) ? hold.timeoutMs : req.timeoutMs, timeLeft(keep)) });
+      if (late()) return "timeout";
       attempts.push({ provider: name, model, ok: true, latencyMs: now() - t0, ...marks, keys: (result as { keyLog?: KeyEvent[] }).keyLog });
       return { result, attempts, fellBack: name !== order[0], compact };
     } catch (err) {
@@ -163,11 +169,52 @@ export async function generateWithFallback(
       // smaller request still fits.
       if (e.kind === "too_large") learnLimit(name, model, e.message, sent);
       rest(e, now());
+      if (late()) return e.kind;
       attempts.push({ provider: name, model, ok: false, kind: e.kind, status: e.status, latencyMs: now() - t0, message: e.message.slice(0, 300), ...marks, keys: (err as { keyLog?: KeyEvent[] })?.keyLog });
-      // A key the provider refuses fails for its other models too.
-      return e.kind === "auth" ? "auth" : null;
+      return e.kind;
     }
   };
+
+  // The best models, one after another without a pause; two at a time only when
+  // the first is slow. The first answer, or which of them were overloaded.
+  const askBest = (name: ProviderName, provider: Provider, models: string[], keep: number, retry = false) =>
+    new Promise<{ result?: FallbackResult; busy: string[]; refused: boolean }>((resolve) => {
+      const busy: string[] = [];
+      const running = new Map<string, number>();
+      const queue = [...models];
+      let refused = false;
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (result?: FallbackResult) => {
+        done = true;
+        clearTimeout(timer);
+        const slow = [...running].map(([model, t0]) => ({ provider: name, model, ok: false, superseded: true, latencyMs: now() - t0, ...(retry ? { retry } : {}) }));
+        // The answer stays the last attempt.
+        if (slow.length) attempts.splice(attempts.length - 1, 0, ...slow);
+        resolve({ result, busy, refused });
+      };
+      const next = () => {
+        clearTimeout(timer);
+        const model = refused || timeLeft(keep) < MIN_CALL_MS || (!retry && tried >= maxAttempts) ? undefined : queue.shift();
+        if (!model) {
+          if (!running.size) finish();
+          return;
+        }
+        if (!retry) tried++;
+        running.set(model, now());
+        void tryModel(name, provider, model, requestFor(name, model, req)!, { keep, retry, late: () => done }).then((r) => {
+          if (done) return;
+          running.delete(model);
+          if (typeof r === "object") return finish(r);
+          // A key the provider refuses fails for its other models too.
+          if (r === "auth") refused = true;
+          if (r === "unavailable") busy.push(model);
+          next();
+        });
+        if (hold?.hedgeMs && queue.length) timer = setTimeout(next, hold.hedgeMs);
+      };
+      next();
+    });
 
   let tried = 0;
   for (const name of order) {
@@ -179,30 +226,37 @@ export async function generateWithFallback(
     const again: string[] = [];
     let failedNow = false;
     let refused = false;
+    const best = provider.models.filter((m) => held(name, provider, m) && requestFor(name, m, req) && (!isResting(name, m, now()) || overloaded.has(restKey(name, m))));
+    if (best.length) {
+      const first = await askBest(name, provider, best, keep);
+      if (first.result) return first.result;
+      if (first.refused) continue;
+      if (first.busy.length && retryPauseMs && timeLeft(keep) >= retryPauseMs + MIN_CALL_MS) {
+        await wait(retryPauseMs);
+        const second = await askBest(name, provider, first.busy, keep, true);
+        if (second.result) return second.result;
+        if (second.refused) continue;
+      }
+    }
     for (const model of provider.models) {
+      if (held(name, provider, model)) continue;
       if (tried >= maxAttempts) break;
       const sent = requestFor(name, model, req);
       if (!sent) continue;
-      const best = held(name, provider, model);
       if (isResting(name, model, now())) {
-        const busy = overloaded.has(restKey(name, model));
-        if (busy && !best) again.push(model);
-        if (!busy || !best) continue;
+        if (overloaded.has(restKey(name, model))) again.push(model);
+        continue;
       }
       if (timeLeft(keep) < MIN_CALL_MS) break;
       tried++;
-      let r = await tryModel(name, provider, model, sent, { keep });
-      if (!r && best && retryPauseMs && attempts.at(-1)?.kind === "unavailable" && timeLeft(keep) >= retryPauseMs + MIN_CALL_MS) {
-        await wait(retryPauseMs);
-        r = await tryModel(name, provider, model, sent, { keep, retry: true });
-        if (!r) continue;
-      }
+      const r = await tryModel(name, provider, model, sent, { keep });
+      if (typeof r === "object") return r;
+      // A key the provider refuses fails for its other models too.
       if (r === "auth") {
         refused = true;
         break;
       }
-      if (r) return r;
-      if (attempts.at(-1)?.kind === "unavailable") {
+      if (r === "unavailable") {
         again.push(model);
         failedNow = true;
       }
@@ -216,7 +270,7 @@ export async function generateWithFallback(
       if (!sent || timeLeft(keep) < MIN_CALL_MS) break;
       const r = await tryModel(name, provider, model, sent, { keep, retry: true });
       if (r === "auth") break;
-      if (r) return r;
+      if (typeof r === "object") return r;
     }
   }
   // The reserve (paid Claude): its first available model, once, outside
@@ -227,7 +281,7 @@ export async function generateWithFallback(
     const model = provider?.models.find((m) => !isResting(name, m, now()) && fits(name, m, req));
     if (!provider || !model || timeLeft() < MIN_CALL_MS) continue;
     const r = await tryModel(name, provider, model, req);
-    if (r && r !== "auth") return r;
+    if (typeof r === "object") return r;
   }
   throw new AllProvidersFailed(attempts);
 }

@@ -145,12 +145,20 @@ export const LEARNING = process.env.AI_LEARNING === "1";
 // business that the customer is typing, so the wait is read from the
 // messages themselves (waitUntilQuiet): longer when the latest one looks
 // unfinished ("We want", "and...") or comes in a quick burst.
-const SETTLE_MS = 3000;
-const QUIET_MS = 7000;
-const QUIET_UNFINISHED_MS = 16000;
+// The waits are short because the answer takes a few seconds more to write, and
+// a message that comes meanwhile still stops it (answerChat `outdated`). Not
+// shorter: every answer written in vain uses up the best models' free quota.
+const SETTLE_MS = 1000;
+// "How much is it to Gudauri?": a whole sentence.
+const QUIET_FINISHED_MS = 3000;
+const QUIET_MS = 4000;
+const QUIET_BURST_MS = 6000;
+const QUIET_UNFINISHED_MS = 10000;
 // Only "hello" so far: what they want usually follows.
-const QUIET_GREETING_MS = 12000;
+const QUIET_GREETING_MS = 7000;
 const MAX_WAIT_MS = 24000;
+// The team's own message is often followed by a second one.
+const TEAM_SETTLE_MS = 6000;
 // After the team writes in a chat, the chat is theirs for this long.
 const HUMAN_PAUSE_MS = 4 * 60 * 60 * 1000;
 const HISTORY = 30;
@@ -359,6 +367,7 @@ async function recordUsage(attempts) {
         patch.answered = (fresh ? usage.answered || 0 : 0) + 1;
         continue;
       }
+      if (a.superseded) continue;
       const why = String(status || a.kind || "error");
       refused[model] = { ...refused[model], [why]: (refused[model]?.[why] || 0) + 1 };
       patch.lastError = { model, status: status || a.kind, message: String(message || "").slice(0, 400), at: Date.now() };
@@ -444,8 +453,6 @@ A request is ready ("requestReady" true) when the whole chat has: what they want
 - For every request set "tripKind" ("tour", "transfer", "package" for several days, or "other"), "tripDate" (the first date as YYYY-MM-DD, empty if not known) and "tripTime" (pickup or landing time as HH:MM, or the flight number; empty if nobody said it).
 
 Unless the request is ready, set "handoff" to true (a team member must answer) when the customer complains or is unhappy, asks about a refund, a cancellation or a change of an existing booking, wants to talk to a person, asks for a specific date's availability or a confirmation, sends something you cannot understand (only a photo, a voice message), or asks what neither the brief nor the team's answers cover. Still write a short polite reply with any facts that help.
-
-Now it is {TODAY} (Batumi time).
 
 Company brief:
 {BRIEF}`;
@@ -628,6 +635,34 @@ async function briefWithKnowledge() {
   return knowledge ? `${full}\n## Knowledge base (approved by the owner)\n${knowledge}\n` : full;
 }
 
+// The brief and the tours, kept for a minute per server instance: read while we
+// wait for the customer to finish, and not again for each of their messages.
+const COMPANY_DATA_MS = 60 * 1000;
+let companyData = null;
+function loadCompanyData() {
+  if (companyData && Date.now() - companyData.at < COMPANY_DATA_MS) return companyData.load;
+  const load = Promise.all([
+    briefWithKnowledge(),
+    tourCatalog().catch((err) => (console.error("[inbox ai] tours not loaded:", err?.message || err), [])),
+  ]);
+  const entry = { at: Date.now(), load };
+  companyData = entry;
+  // Data that did not load (no tours) is not kept.
+  const drop = () => void (companyData === entry && (companyData = null));
+  load.then(([, tours]) => tours.length || drop(), drop);
+  return load;
+}
+
+// Never throws: the answer loads what is missing itself.
+async function prepareAnswer() {
+  try {
+    if ((await getAiSettings()).mode === "off") return;
+    await Promise.all([loadCompanyData(), skipSpentAccounts(), LEARNING ? null : approvedExamples()]);
+  } catch (err) {
+    console.warn("[inbox ai] not prepared:", err?.message || err);
+  }
+}
+
 // The brief plus the price of the trip the customer is asking about: the
 // owner's listed price, or an estimate drawn from the price list for a route
 // that is not listed (transfers/tripEstimate.js).
@@ -643,10 +678,10 @@ const batumiNow = () =>
 
 // The same question for the models that cannot take the full prompt
 // (ai/compact.ts); undefined when the data for it cannot be loaded.
-async function shortVersion(channel, contents, { instructions = "", language = "", chat = "" } = {}) {
+async function shortVersion(channel, contents, { instructions = "", language = "", chat = "", loaded = null } = {}) {
   const turns = toTurns(contents);
   try {
-    const knowledge = await compactKnowledge(turns);
+    const knowledge = loaded || (await compactKnowledge(turns));
     return compactPrompt(
       {
         channel: CHANNEL_LABELS[channel],
@@ -666,8 +701,9 @@ async function shortVersion(channel, contents, { instructions = "", language = "
 }
 
 function systemPrompt(channel, brief, { instructions = "", learned = "", learnedActive = false, examples = [], language = "" } = {}) {
-  const today = batumiNow();
-  let prompt = RULES.replace("{CHANNEL}", CHANNEL_LABELS[channel]).replace("{TODAY}", today).replace("{BRIEF}", brief);
+  // The time comes near the end: a beginning that is the same for every
+  // customer can be read from the model's cache, which is faster.
+  let prompt = RULES.replace("{CHANNEL}", CHANNEL_LABELS[channel]).replace("{BRIEF}", () => brief);
   if (learnedActive && learned.trim()) prompt += LEARNED.replace("{LEARNED}", learned.trim());
   if (examples.length) {
     const text = examples.map((e) => `Customer: ${clip(e.question, 300)}\nWe: ${clip(e.reply, 500)}`).join("\n\n");
@@ -678,6 +714,7 @@ function systemPrompt(channel, brief, { instructions = "", learned = "", learned
   // The notes and examples are mostly Georgian; the reply still follows the customer.
   const name = languageName(language);
   if (language === "ka") prompt += `\n\n${GEORGIAN_PHRASES}`;
+  prompt += `\n\nNow it is ${batumiNow()} (Batumi time).`;
   prompt +=
     '\n\nLanguage: write "reply" in the language of the customer\'s latest message (English → English, Russian → Russian, and so on), even though the notes and examples above are in Georgian. Only "requestSummary" is always Georgian.' +
     (name ? ` This customer writes in ${name}: "reply" must be in ${name}, and "language" is "${name}".` : "") +
@@ -972,20 +1009,27 @@ function toTurns(contents) {
   }));
 }
 
+// Usage counts are read, changed and written: one after another.
+// recordUsage never throws.
+let usageWrites = Promise.resolve();
+
 // One JSON answer in the given shape (Gemini's schema dialect is fine);
 // { out, model, provider, compact }. The free models are tried in turn
 // (app/lib/ai/json.ts); `prefer` picks the provider tried first, `compact` is
 // the short version for the models the prompt is too large for.
-export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer = "auto", budgetMs, compact } = {}) {
+export async function generate(system, contents, schema = REPLY_SCHEMA, { prefer = "auto", budgetMs, compact, countLater = false } = {}) {
   const turns = toTurns(contents);
   await skipSpentAccounts();
   try {
     const result = await generateJson({ system, turns, schema: toJsonSchema(schema), prefer, budgetMs, compact });
-    await recordUsage(result.attempts);
+    // The customer does not wait for our own statistics.
+    usageWrites = usageWrites.then(() => recordUsage(result.attempts));
+    if (!countLater) await usageWrites;
     return { out: result.json, model: result.model, provider: result.provider, compact: result.compact === true };
   } catch (err) {
     const attempts = err?.attempts || [];
-    await recordUsage(attempts);
+    usageWrites = usageWrites.then(() => recordUsage(attempts));
+    await usageWrites;
     // Every model with its status first (all of them fit in the panel),
     // then the messages.
     const message = attempts.length
@@ -1842,7 +1886,7 @@ export async function noteTeamMessages(items) {
   for (const i of items) if (i.text && i.id && i.channel !== "email" && !(latest.get(`${i.channel}:${i.id}`)?.at > i.at)) latest.set(`${i.channel}:${i.id}`, i);
   if (!latest.size || !aiReady()) return;
   // Often followed by a second message ("... ხვალ 10-ზე მოგაკითხავთ").
-  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS * 2));
+  await new Promise((resolve) => setTimeout(resolve, TEAM_SETTLE_MS));
   for (const { channel, id, at } of latest.values()) {
     try {
       const settings = await getAiSettings();
@@ -1865,21 +1909,33 @@ const bookForTeam = (channel, id, words) => bookFromChat({ channel, id, generate
 // Answers the latest customer message of one chat, if the settings allow.
 // `since`: a chat from the waiting list, whose message at that time only got
 // the fixed "our team will reply" text; throws when still no model answers.
-async function answerChat(channel, id, { since = 0 } = {}) {
-  const settings = await getAiSettings();
+async function answerChat(channel, id, options) {
+  try {
+    return await writeAnswer(channel, id, options);
+  } finally {
+    await usageWrites;
+  }
+}
+
+async function writeAnswer(channel, id, { since = 0 } = {}) {
+  const [settings, conversation, isManager, latest] = await Promise.all([
+    getAiSettings(),
+    getConversation(channel, id),
+    isForwardTarget(channel, id),
+    listMessages(channel, id, HISTORY + 20),
+  ]);
   const mode = modeFor(settings, channel);
   if (mode === "off" || !settings.ready || settings.channels[channel] === false) return;
 
-  const conversation = await getConversation(channel, id);
   if (!conversation || conversation.aiOff) return;
   // The manager's chat: their answers go back to the customers.
-  if (await isForwardTarget(channel, id)) return relayManagerReply(id, settings);
+  if (isManager) return relayManagerReply(id, settings);
   // A reaction (🙏, 👍) is not a message to answer. The manager's reactions
   // are: they were read above.
   // Of several photos we sent in a row only the last one counts: a car's
   // photos must not push the customer's own words out of the history.
   const ourPhoto = (m) => m?.direction === "out" && m.source === "ai" && m.type === "image";
-  const messages = (await listMessages(channel, id, HISTORY + 20))
+  const messages = latest
     .filter((m) => !isReaction(m))
     .filter((m, i, all) => !(ourPhoto(m) && ourPhoto(all[i + 1])))
     .slice(-HISTORY);
@@ -1928,8 +1984,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const lastOut = messages.findLastIndex((m) => m.direction === "out");
   const fresh = messages.slice(lastOut + 1).filter((m) => m.direction === "in" && m.text);
   // Not in e-mail: those fixed texts are chat messages, without greeting and closing.
-  const request = await findOpenRequest(channel, id).catch(() => null);
-  const bookedBefore = await savedFromChat(channel, id).catch(() => []);
+  const [request, bookedBefore] = await Promise.all([findOpenRequest(channel, id).catch(() => null), savedFromChat(channel, id).catch(() => [])]);
   // The price they have and whether these words are the answer to it: "yes" or
   // "dear" (too expensive). Settled in code too: the model must not miss it.
   const settled = ["sent", "drafted"].includes(request?.offer?.status) ? request.offer : null;
@@ -1961,13 +2016,15 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     }
   }
 
-  const [baseBrief, pairs, photoAsk, catalog] = await Promise.all([
-    briefWithKnowledge(),
+  const contents = toContents(messages);
+  const [[baseBrief, allTours], pairs, photoAsk, shortKnowledge] = await Promise.all([
+    loadCompanyData(),
     LEARNING ? teamReplies().catch(() => []) : approvedExamples().catch(() => []),
     photoState().then((s) => s.items.find((a) => sameChat(a, { channel, id })) || null, () => null),
-    // An e-mail is written as one text, with the tour in it.
-    channel === "email" ? [] : tourCatalog().catch((err) => (console.error("[inbox ai] tours not loaded:", err?.message || err), [])),
+    compactKnowledge(toTurns(contents)).catch(() => null),
   ]);
+  // An e-mail is written as one text, with the tour in it.
+  const catalog = channel === "email" ? [] : allTours;
   const facts = factsOf(messages, bookedBefore[0]?.at || 0);
   const tours = toursOf(catalog, messages, bookedBefore[0]?.at || 0);
   const forwardedBefore = Boolean(conversation.requestForwardedAt && Date.now() - conversation.requestForwardedAt < 24 * 60 * 60 * 1000);
@@ -1978,7 +2035,6 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   // The customer's language, from their own messages (language.ts), so the
   // model is told it and its reply is checked against it.
   const language = chatLanguage(messages.filter((m) => m.direction === "in").map(customerWords));
-  const contents = toContents(messages);
   const chat =
     chatSoFar(messages, conversation, request) +
     factsNote(facts) +
@@ -1986,12 +2042,12 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     (managerOn ? "" : "\n\nThe manager is not taking requests now: never write that anything was passed to a manager; say that our team will write.") +
     (photoAsk && photoAsk.status !== "sent" ? "\n\nThe photos of the car this customer asked for are being prepared. If they ask again, say they will come shortly." : "");
   const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chat;
-  const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat });
+  const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat, loaded: shortKnowledge });
   let out;
   // The answer in use as the model gave it, before our code changes it.
   let written;
   try {
-    written = await generate(system, contents, REPLY_SCHEMA, { compact });
+    written = await generate(system, contents, REPLY_SCHEMA, { compact, countLater: true });
     out = written.out;
   } catch (err) {
     // Every model and every key failed: the customer still gets a short
@@ -2174,10 +2230,10 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     sent.some((m) => similarity(out.reply, m.text) > 0.7) &&
       "It repeats an earlier message: write a different, shorter answer to the customer's latest message only, without greeting or introducing yourself.",
   ].filter(Boolean);
-  if (await outdated()) return;
   if (problems.length) {
+    if (await outdated()) return;
     const fix = `\n\nYour first draft was: "${clip(out.reply, 400)}". ${problems.join(" ")}`;
-    const again = await generate(system + fix, contents, REPLY_SCHEMA, { budgetMs: 25000, compact: compact && { ...compact, system: compact.system + fix } }).catch(() => null);
+    const again = await generate(system + fix, contents, REPLY_SCHEMA, { budgetMs: 25000, countLater: true, compact: compact && { ...compact, system: compact.system + fix } }).catch(() => null);
     const second = again?.out?.reply ? settle(again.out) : null;
     if (second && !mixedScript(second.reply) && !wrongLanguage(second.reply) && !unfilled(second)) [out, written] = [second, again];
   }
@@ -2406,6 +2462,14 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   }
 }
 
+// How long the customer must have been quiet after this message.
+export function quietNeeded(text, burst = false) {
+  if (looksUnfinished(text)) return QUIET_UNFINISHED_MS;
+  if (quickReply(text)?.intent === "greeting") return QUIET_GREETING_MS;
+  if (burst) return QUIET_BURST_MS;
+  return /[.!?？؟]\s*$/u.test(text) ? QUIET_FINISHED_MS : QUIET_MS;
+}
+
 // Waits while the customer is still writing (see QUIET_MS), at most until
 // MAX_WAIT_MS after the webhook. A newer message's own run answers it then;
 // claimAiTurn makes sure only one of them does.
@@ -2416,7 +2480,7 @@ async function waitUntilQuiet(channel, id, started) {
     if (!last) return;
     const prev = incoming.at(-2);
     const burst = prev && last.timestamp - prev.timestamp < 25000;
-    const need = looksUnfinished(last.text) ? QUIET_UNFINISHED_MS : quickReply(last.text || "")?.intent === "greeting" ? QUIET_GREETING_MS : burst ? QUIET_MS + 3000 : QUIET_MS;
+    const need = quietNeeded(last.text || "", burst);
     const quietFor = Date.now() - last.timestamp;
     if (quietFor >= need) return;
     await new Promise((resolve) => setTimeout(resolve, Math.min(need - quietFor, 4000, MAX_WAIT_MS - (Date.now() - started)) + 200));
@@ -2429,6 +2493,8 @@ export async function answerNewMessages(chats) {
   const started = Date.now();
   const unique = [...new Map(chats.map((c) => [`${c.channel}:${c.id}`, c])).values()];
   if (!unique.length || !aiReady()) return;
+  // What the answer needs is loaded during the wait, not after it.
+  const loading = prepareAnswer();
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
   await Promise.all(unique.map((c) => waitUntilQuiet(c.channel, c.id, started).catch(() => {})));
   await Promise.all(
@@ -2439,6 +2505,7 @@ export async function answerNewMessages(chats) {
       })
     )
   );
+  await loading;
   await sendDueOffers().catch((err) => console.error("[inbox ai] offers:", err?.message || err));
   // Chats that got no real answer while every model was busy.
   if (Date.now() - started < 45000) {
