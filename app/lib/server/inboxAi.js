@@ -49,6 +49,8 @@ import {
   claimFollowUp,
   claimLock,
   listAwaitingCustomer,
+  listContacts,
+  listConversations,
   countTeamMessagesAfter,
   getConfig,
   getConversation,
@@ -76,6 +78,31 @@ import {
   markRequestAnswered,
   updateOffer,
 } from "./tourRequests";
+import {
+  CARS,
+  TELLS_TOO_MUCH,
+  askWhichCar,
+  askWhichCustomer,
+  asksForCarPhotos,
+  carByPlate,
+  carLabel,
+  carsOfType,
+  clearChoice,
+  forwardMedia,
+  isNumber,
+  isYes,
+  matchCars,
+  mentionsPhotos,
+  namedChats,
+  noteForwarded,
+  photoState,
+  photosSoonText,
+  pickCars,
+  sameChat,
+  sendCar,
+  setAsk,
+  wantsAll,
+} from "./carPhotos";
 import { asksForPrice, buildOffer, hasPlaceholder, listsCars, offerMessage, offerTextFor, optionsText, priceFrom, vehicleChoice } from "../ai/offer.ts";
 import { carsFor, checkOffer } from "./offerCheck";
 import { customerWords, isReaction } from "../ai/customerText.ts";
@@ -351,6 +378,8 @@ Ready requests: a manager needs four things to prepare an offer: what the custom
 - write "requestSummary": one line with every trip detail from the whole chat (earlier messages too, with later corrections winning), as "label: value; label: value" (თარიღი, ხალხი, ადგილები/მარშრუტი, აყვანა, დრო, სასტუმრო, and any wishes or questions such as car type, language, budget, entrance tickets, currency). It goes to a partner manager, so write it in clear, correct Georgian, translating everything the customer wrote (place names too, e.g. Diamond Bridge → ბრილიანტის ხიდი, Tbilisi → თბილისი; dates as "3 ნოემბერი"), and never include the customer's name, phone, e-mail, profile or any other contact detail;
 - price offer: if the brief lists the price of exactly what they want (a tour's price per person or per vehicle, a transfer route's price for a vehicle type), fill "offerItems" with one line per price: "label" (what it is, in Georgian), "unitPrice" (the number exactly as the brief writes it, in lari), "qty" (per person: the number of people; per vehicle: the number of vehicles, usually 1). Pick the vehicle that fits the group and, for a transfer, the price of the season of the travel date. "offerItems" is added up: when the customer wants to compare cars, or has not chosen one, never add the prices of different cars together, but write one line per car with only the car's name as the label. Never use a price the brief does not state, never change or round it, never add discounts. Then write "offerText": a short message to the customer in their language that presents the offer with the literal placeholder {PRICE} where the total goes (e.g. "For 4 people in a minivan the price is {PRICE} for the whole car. Does that suit you?"). If they also asked something else the brief answers, answer it in "offerText" too. Never write an amount yourself in "offerText". If the brief has no price for it, leave "offerItems" empty and "offerText" empty. With "offerItems" also fill: "people" (number of travellers), "vehicle" (sedan, minivan, jeep or sprinter; empty for a group tour per person), for a transfer "from" and "to" (the town or airport in English, e.g. "Tbilisi Airport", "Gudauri", without the hotel name) and "oneWay" (false if they also want the way back or extra stops), for a tour "tourTitle" (its title exactly as in the brief);
 - in "reply", tell the customer in their language that their request has been received and we will write to them soon, without naming a number of minutes. When "offerItems" is filled, the customer gets "offerText" with the total instead of "reply". The placeholder {PRICE} is allowed only in "offerText", never in "reply". Do not set "handoff".
+
+Photos of the car: when the customer's latest message asks to see the car (a photo or picture of the sedan, the minivan, "what does the car look like"), set "carPhotos" to true and "vehicle" to the car they mean (sedan, minivan, jeep or sprinter; the one that seats their group if they did not say; empty if you cannot tell). In "reply" say only that the photos will come shortly, and answer whatever else they asked. This is not a handoff. Never mention a manager, a check, whose car it is or that there are several, and never say that we have no photos. For photos of a place or a tour "carPhotos" is false.
 
 8-hour rule: tours, group and private alike, must be booked at least 8 hours before they start (a tour without a stated start time starts at 09:00). A tour on 3 November at 09:00 can still be booked on 2 November at 23:00, but no longer on 3 November at 02:00. Booking for tomorrow is normally fine. If the customer wants a tour that starts less than 8 hours from now, do not take or forward the request: set "requestReady" to false, and in "reply" tell them in their language that tours must be booked at least 8 hours in advance, so that date is no longer possible, and offer a later date. Transfers are not covered by this rule.
 For every request, set "tripKind" ("tour" for a group or private tour, "transfer", "package" for a multi-day trip, or "other") and "tripDate" (the first trip date as YYYY-MM-DD, empty if not known yet).
@@ -773,6 +802,7 @@ const REPLY_SCHEMA = {
     tripKind: { type: "STRING", enum: ["tour", "transfer", "package", "other"] },
     tripDate: { type: "STRING", description: "First trip date as YYYY-MM-DD, empty if not known" },
     people: { type: "INTEGER", description: "Number of travellers, 0 if not known" },
+    carPhotos: { type: "BOOLEAN", description: "true when the latest message asks for photos of the car" },
     vehicle: { type: "STRING", description: "sedan, minivan, jeep or sprinter; empty for a group tour" },
     from: { type: "STRING", description: "Transfer start in English: town or airport only" },
     to: { type: "STRING", description: "Transfer end in English: town or airport only" },
@@ -794,7 +824,7 @@ const REPLY_SCHEMA = {
     offerText: { type: "STRING", description: "Message to the customer presenting the offer, with {PRICE}" },
   },
   required: ["customerWants", "language", "reply", "handoff", "requestReady"],
-  propertyOrdering: ["customerWants", "language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "people", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
+  propertyOrdering: ["customerWants", "language", "reply", "handoff", "reason", "requestReady", "requestSummary", "tripKind", "tripDate", "people", "carPhotos", "vehicle", "from", "to", "oneWay", "tourTitle", "offerItems", "offerText"],
 };
 
 // Gemini's turns → the shape app/lib/ai uses.
@@ -969,20 +999,196 @@ Decide:
 - "note": one short line in Georgian for the owner (what was passed on, or why not).
 - "decision": some requests below show "Proposed price ... waiting for your OK": we asked the manager whether we may offer that price. For such a request: "approve" when the manager agrees ("კი", "ok", "კარგი", "თანახმა ვარ", 👍); "new_price" with "price" when they give another price for it (e.g. "250", "250 ლარი იყოს"); "reject" when they say no or that it is not possible (then also write "relay"/"reply" as usual, so the customer hears why or what else is offered); "other" for anything else. With approve or new_price, "relay" may be false: the customer gets the price from us. For requests without a waiting price, "decision" is "other".`;
 
+// Photos in the manager's chat (carPhotos.js): added to the rules and the
+// answer's shape only when there is something about photos to decide.
+const PHOTO_RULES = `
+
+Photos. The manager can have photos of a car, or a photo they sent us themselves, sent to a customer:
+- "photos": "car" when they confirm or ask for photos of one of our cars (an answer to our question which car goes, or on their own: "გაუგზავნე ჩემი ჯიპის ფოტოები"); "attached" when a photo they sent in this chat is to be passed on to a customer ("ეს ფოტო გაუგზავნე", also when the photo came in an earlier message); "other_car" when they answer our question by saying they will find another car or will send other photos; otherwise "none". A price, an "ok" to a price or a message about something else is "none".
+- "cars": with "car", the plate numbers from the list below that fit their words. All that fit when several do; never pick one yourself.
+- "request" is the customer who gets the photos; 0 if the message does not tell which.
+- For the photos alone "relay" is false and "reply" is empty: they go out by themselves. Only if the manager also says something else for the customer, write that in "reply" with "relay" true, without whose car it is or its plate number.
+Our cars ("შენი" = the manager's own; when the manager says "ჩემი", it is these):
+{CARS}`;
+const PHOTO_FIELDS = {
+  photos: { type: "STRING", enum: ["none", "car", "attached", "other_car"] },
+  cars: { type: "ARRAY", items: { type: "STRING" }, description: "Plate numbers" },
+};
+const RELAY_PHOTO_SCHEMA = {
+  ...RELAY_SCHEMA,
+  properties: { ...RELAY_SCHEMA.properties, ...PHOTO_FIELDS },
+  required: [...RELAY_SCHEMA.required, "photos"],
+  propertyOrdering: ["photos", "cars", ...RELAY_SCHEMA.propertyOrdering],
+};
+
+// The manager's photos meant by their latest messages: the one they replied
+// to, else the last ones they sent (within the hour, not passed on yet).
+function managerPhotos(messages, fresh, forwarded) {
+  const all = messages.filter((m) => m.direction === "in" && m.type === "image" && m.mediaId);
+  const quoted = all.filter((m) => fresh.some((f) => f.replyTo === m.id));
+  if (quoted.length) return quoted.map((m) => m.mediaId);
+  const recent = all.filter((m) => !forwarded.includes(m.mediaId) && Date.now() - m.timestamp < 60 * 60 * 1000);
+  const last = recent.at(-1)?.timestamp || 0;
+  return recent.filter((m) => last - m.timestamp < 5 * 60 * 1000).map((m) => m.mediaId);
+}
+
+// Sends the confirmed car's photos, or the manager's own, to one customer at
+// once (in every mode: the manager is the person who approved them), and
+// tells the manager how it went. Several cars: asks which one.
+async function passPhotosOn(managerId, target, { cars = [], media = [], all = false }) {
+  if (!media.length && cars.length !== 1 && !all) {
+    await clearChoice();
+    await askWhichCar({ channel: target.channel, id: target.id, languageCode: target.languageCode, summary: target.summary, options: cars.length ? cars : CARS });
+    return;
+  }
+  const lock = `car_photos_lock:${target.channel}:${target.id}`;
+  if (!(await claimLock(lock, 100 * 1000))) return;
+  const what = media.length ? `თქვენი ფოტო${media.length > 1 ? "ები" : ""}` : cars.map(carLabel).join(", ");
+  let how;
+  let ok = false;
+  try {
+    let sent = 0;
+    if (media.length) {
+      sent = await forwardMedia(target, media);
+      await noteForwarded(target, media);
+    } else {
+      for (const car of cars) sent += await sendCar(target, car);
+      await clearChoice();
+    }
+    ok = true;
+    const total = media.length || cars.reduce((n, c) => n + c.photos, 0);
+    how = `✅ კლიენტს გავუგზავნე: ${what} (${sent === total ? `${sent} ფოტო` : `${total} ფოტოდან ${sent}`}).`;
+    await setAsk(target, { status: "sent" });
+  } catch (err) {
+    console.error("[inbox ai] photos not sent:", target.channel, err?.message || err);
+    how = ok ? how : `⚠️ ფოტოები კლიენტს ვერ გაეგზავნა: ${err?.message || err}`;
+  } finally {
+    await releaseLock(lock).catch(() => {});
+  }
+  await sendWhatsApp({ to: managerId, text: how, source: "ai" }).catch(() => {});
+  const name = (await getConversation(target.channel, target.id).catch(() => null))?.profileName || target.id;
+  await sendTelegram(`📷 ${how}\n${CHANNEL_LABELS[target.channel]}, ${name}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
+}
+
+// What the manager's message says about photos when that is certain without a
+// model: the number of a car or a customer, "კი" to a single car, a photo
+// alone. True when it was handled.
+async function photosWithoutModel(managerId, { state, fresh, words, media, targets, quoted, lastOut, findNamed }) {
+  const answers = (id) => Boolean(id) && (fresh.some((m) => m.replyTo === id) || (lastOut?.id === id && !fresh.some((m) => m.replyTo)));
+  const freshPhotos = fresh.some((m) => m.type === "image");
+
+  const { choice } = state;
+  if (choice && answers(choice.messageId) && words) {
+    const named = await findNamed();
+    const target = isNumber(words) ? choice.targets[Number.parseInt(words, 10) - 1] : isYes(words) && choice.targets.length === 1 ? choice.targets[0] : named.length === 1 ? named[0] : null;
+    if (target) {
+      const wanted = choice.plates.map(carByPlate).filter(Boolean);
+      await passPhotosOn(managerId, target, { cars: wanted, media: choice.media.length ? [...new Set([...choice.media, ...media])] : [] });
+      return true;
+    }
+  }
+
+  const waiting = state.items.filter((a) => a.status === "waiting");
+  if (words && !freshPhotos) {
+    // "ნიკუშასი" names a car even when another question of ours came after it;
+    // a bare number or "კი" only answers the latest one.
+    const namesCar = !fresh.some((m) => m.replyTo) && !/^[\d\s.]+$/.test(words) && matchCars(words).length > 0;
+    const ask = waiting.find((a) => (waiting.length === 1 && namesCar) || a.messageIds.some((id) => (waiting.length === 1 ? answers(id) : fresh.some((m) => m.replyTo === id))));
+    const picked = ask && pickCars(words, ask.options.map(carByPlate).filter(Boolean));
+    if (picked) {
+      await passPhotosOn(managerId, ask, { cars: picked, all: true });
+      return true;
+    }
+  }
+
+  // Photos without a word: for the customer they were sent in reply to, the one
+  // whose car we asked about, or the one the photos a moment ago went to.
+  if (!words && freshPhotos && media.length) {
+    const asked = state.items.filter((a) => a.status !== "sent");
+    const last = state.last && Date.now() - state.last.at < 3 * 60 * 1000 ? targets.find((t) => sameChat(t, state.last)) || state.last : null;
+    const target = quoted || (asked.length === 1 ? asked[0] : asked.length ? null : last);
+    if (target) await passPhotosOn(managerId, target, { media });
+    else await askWhichCustomer({ targets, media });
+    return true;
+  }
+  return false;
+}
+
+// The model's reading of the manager's words about photos, carried out.
+async function photosFromModel(managerId, out, { state, words, media, targets, target, findNamed }) {
+  const named = target?.quoted ? [] : await findNamed();
+  const to = named.length === 1 ? named[0] : named.length ? null : target;
+  const choices = named.length > 1 ? named : targets;
+  const ask = to && state.items.find((a) => sameChat(a, to) && a.status !== "sent");
+  if (out.photos === "other_car") {
+    const waiting = ask || (state.items.filter((a) => a.status === "waiting").length === 1 && state.items.find((a) => a.status === "waiting"));
+    if (!waiting) return;
+    await setAsk(waiting, { status: "other" });
+    await sendWhatsApp({ to: managerId, text: "👍 კარგი. ფოტოები რომ გამომიგზავნოთ, კლიენტს მაშინვე გადავუგზავნი.", source: "ai" }).catch(() => {});
+    return;
+  }
+  if (out.photos === "attached") {
+    if (!media.length) {
+      await sendWhatsApp({ to: managerId, text: "📷 ფოტოს ვერ ვხედავ. გთხოვთ, გამომიგზავნოთ, ან უპასუხოთ (reply / swipe) იმ ფოტოს, რომელიც გადასაგზავნია.", source: "ai" }).catch(() => {});
+    } else if (to) await passPhotosOn(managerId, to, { media });
+    else await askWhichCustomer({ targets: choices, media });
+    return;
+  }
+  // A car: the manager's own words decide; the model only where they name none
+  // or say what it is not ("ჩემი არა, მეორე").
+  const options = (ask?.options || []).map(carByPlate).filter(Boolean);
+  const fromModel = [...new Set((out.cars || []).map(carByPlate).filter(Boolean))];
+  const inWords = [options, CARS].map((list) => (list.length ? matchCars(words, list) : [])).find((found) => found.length) || [];
+  const cars = !inWords.length || /(?<!\p{L})(არა|ნუ|გარდა)(?!\p{L})/u.test(words) ? fromModel : inWords;
+  if (!to) await askWhichCustomer({ targets: choices, plates: cars.map((c) => c.plate) });
+  else await passPhotosOn(managerId, to, { cars: cars.length ? cars : options, all: cars.length > 1 && wantsAll(words) });
+}
+
 async function relayManagerReply(managerId, settings) {
   const conversation = await getConversation("whatsapp", managerId);
-  const messages = await listMessages("whatsapp", managerId, 20);
+  const messages = await listMessages("whatsapp", managerId, 40);
   const last = messages[messages.length - 1];
   if (!conversation || !last || last.direction !== "in") return;
   const since = conversation.aiHandledAt || 0;
   if (!(await claimAiTurn("whatsapp", managerId, last.timestamp))) return;
   const fresh = messages.filter((m) => m.direction === "in" && m.text && m.timestamp > since && Date.now() - m.timestamp < 24 * 60 * 60 * 1000);
   if (!fresh.length) return;
-  const open = (await listOpenRequests()).slice(0, 6);
-  if (!open.length) return;
+  const requests = (await listOpenRequests()).slice(0, 6);
+  const managerText = fresh.map((m) => m.text).join("\n");
+
+  // Photos: whose car goes, or a photo to pass on.
+  const state = await photoState();
+  const words = fresh.map(customerWords).filter(Boolean).join("\n").trim();
+  const media = managerPhotos(messages, fresh, state.forwarded);
+  const aboutPhotos =
+    fresh.some((m) => m.type === "image") ||
+    mentionsPhotos(managerText) ||
+    state.items.some((a) => a.status === "waiting") ||
+    Boolean(state.choice) ||
+    (media.length > 0 && /გაუგზავნ|გადაუგზავნ|gaugzavn|send|отправ/i.test(words)) ||
+    (/გაუგზავნ|gaugzavn|send|отправ/i.test(words) && matchCars(words).length > 0);
+  // Customers we asked a car for, without a full request, can be meant too.
+  const asked = aboutPhotos ? state.items.filter((a) => !requests.some((r) => sameChat(r, a))) : [];
+  const open = [...requests, ...asked.map((a) => ({ channel: a.channel, id: a.id, summary: a.summary, language: "", languageCode: a.languageCode, messageIds: [], at: a.at }))];
+  const askIds = (r) => state.items.find((a) => sameChat(a, r))?.messageIds || [];
+  let namedOnce;
+  const findNamed = () =>
+    (namedOnce ||= Promise.all([listConversations("", 200), listContacts()]).then(([chats, contacts]) =>
+      namedChats(words, chats.filter((c) => c.id !== managerId), contacts).map((c) => {
+        const known = open.find((r) => sameChat(r, c));
+        return known ? asTarget(known) : { channel: c.channel, id: c.id, summary: "", languageCode: "en" };
+      })
+    ));
+  const asTarget = (r) => ({ channel: r.channel, id: r.id, summary: r.summary, languageCode: r.languageCode || languageCode(r.language) || "en" });
+  const quotedRequest = open.find((r) => fresh.some((m) => m.replyTo && [...(r.messageIds || []), ...askIds(r)].includes(m.replyTo)));
+  if (aboutPhotos) {
+    const lastOut = messages.filter((m) => m.direction === "out" && m.type !== "reaction" && m.timestamp <= fresh[0].timestamp).at(-1);
+    const quoted = quotedRequest ? asTarget(quotedRequest) : null;
+    if (await photosWithoutModel(managerId, { state, fresh, words, media, targets: open.map(asTarget), quoted, lastOut, findNamed })) return;
+  } else if (!open.length) return;
 
   // The forwarded message the manager swipe-replied to, if any.
-  const quotedIndex = open.findIndex((r) => fresh.some((m) => m.replyTo && r.messageIds?.includes(m.replyTo)));
+  const quotedIndex = open.indexOf(quotedRequest);
   const chats = await Promise.all(open.map((r) => listMessages(r.channel, r.id, 6).catch(() => [])));
   const list = open
     .map((r, i) => {
@@ -999,14 +1205,13 @@ async function relayManagerReply(managerId, settings) {
           : r.offer?.price
             ? `\n  Price already offered to the customer: ${r.offer.price} ₾`
             : ""
-      ) + (priceLines ? ` (made up of: ${priceLines})` : "");
+      ) + (state.items.some((a) => a.status === "waiting" && sameChat(a, r)) ? "\n  We asked you which car's photos to send this customer; waiting for your answer" : "") + (priceLines ? ` (made up of: ${priceLines})` : "");
       return `${i + 1}. Forwarded ${when}${r.answeredAt ? " (manager already answered once)" : ""}; customer's language: ${r.language || "the language of their messages"}\n  Request: ${r.summary}${offer}\n  Latest messages in that chat:\n${lines || "    (none)"}`;
     })
     .join("\n\n");
   const today = new Date().toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   const quoted = quotedIndex >= 0 ? `The manager replied directly to the forwarded message of request ${quotedIndex + 1}, so it is that one. ` : "";
-  const system = `${RELAY_RULES.replace("{TODAY}", today).replace("{QUOTED}", quoted)}\n\nOpen requests:\n\n${list}`;
-  const managerText = fresh.map((m) => m.text).join("\n");
+  const system = `${RELAY_RULES.replace("{TODAY}", today).replace("{QUOTED}", quoted)}\n\nOpen requests:\n\n${list || "(none)"}${aboutPhotos ? PHOTO_RULES.replace("{CARS}", CARS.map((c) => `- ${carLabel(c)}: ${c.type}`).join("\n")) : ""}`;
   // What was said before, so "what is that price for?" can be understood.
   const before = messages
     .filter((m) => m.text && !fresh.includes(m))
@@ -1016,15 +1221,34 @@ async function relayManagerReply(managerId, settings) {
   // Always the best model first: a short "ok" or "50" still needs the whole context.
   const { out } = await generate(
     system,
-    [{ role: "user", parts: [{ text: `${before ? `Earlier in this chat with the manager:\n${before}\n\n` : ""}Manager's message now:\n${managerText}` }] }],
-    RELAY_SCHEMA,
+    [{ role: "user", parts: [{ text: `${before ? `Earlier in this chat with the manager:\n${before}\n\n` : ""}Manager's message now:\n${managerText}${media.length ? `\n(Photos of the manager not passed on yet: ${media.length})` : ""}` }] }],
+    aboutPhotos ? RELAY_PHOTO_SCHEMA : RELAY_SCHEMA,
     { prefer: "gemini" }
-  );
+  ).catch(async (err) => {
+    // Every model is busy: the manager must not think the photos went out.
+    if (aboutPhotos && (media.length || mentionsPhotos(managerText))) {
+      await sendWhatsApp({ to: managerId, text: "⚠️ ახლა ვერ დავამუშავე და ფოტოები კლიენტს არ გაგზავნილა. გთხოვთ, რამდენიმე წუთში კიდევ მომწეროთ.", source: "ai" }).catch(() => {});
+    }
+    throw err;
+  });
 
   const reply = polish(String(out.reply || "").trim());
   const number = quotedIndex >= 0 ? quotedIndex + 1 : Number(out.request) || 0;
   const target = open[number - 1];
   const managerLabel = settings.forward?.name || "მენეჯერი";
+
+  if (aboutPhotos && ["car", "attached", "other_car"].includes(out.photos)) {
+    await photosFromModel(managerId, out, {
+      state,
+      words,
+      media,
+      targets: open.map(asTarget),
+      target: target ? { ...asTarget(target), quoted: quotedIndex >= 0 } : null,
+      findNamed,
+    });
+    // Nothing else in the message: done.
+    if (!["approve", "new_price", "reject"].includes(out.decision) && !(out.relay && reply && target)) return;
+  }
 
   // A proposed price: the manager's OK or own price goes to the customer now.
   const waiting = open.filter((r) => r.offer?.status === "waiting");
@@ -1323,7 +1547,13 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   if (await isForwardTarget(channel, id)) return relayManagerReply(id, settings);
   // A reaction (🙏, 👍) is not a message to answer. The manager's reactions
   // are: they were read above.
-  const messages = (await listMessages(channel, id, HISTORY)).filter((m) => !isReaction(m));
+  // Of several photos we sent in a row only the last one counts: a car's
+  // photos must not push the customer's own words out of the history.
+  const ourPhoto = (m) => m?.direction === "out" && m.source === "ai" && m.type === "image";
+  const messages = (await listMessages(channel, id, HISTORY + 20))
+    .filter((m) => !isReaction(m))
+    .filter((m, i, all) => !(ourPhoto(m) && ourPhoto(all[i + 1])))
+    .slice(-HISTORY);
   // Our own "the team will reply" is not an answer.
   if (since) while (messages.at(-1)?.source === "ai" && isHoldingText(messages.at(-1).text)) messages.pop();
   const last = messages[messages.length - 1];
@@ -1385,10 +1615,11 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     }
   }
 
-  const [baseBrief, pairs, request] = await Promise.all([
+  const [baseBrief, pairs, request, photoAsk] = await Promise.all([
     briefWithKnowledge(),
     LEARNING ? teamReplies().catch(() => []) : approvedExamples().catch(() => []),
     findOpenRequest(channel, id).catch(() => null),
+    photoState().then((s) => s.items.find((a) => sameChat(a, { channel, id })) || null, () => null),
   ]);
   const brief = withTripPrices(baseBrief, messages);
   const examples = pickExamples(pairs, customerText, id);
@@ -1396,7 +1627,9 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   // model is told it and its reply is checked against it.
   const language = chatLanguage(messages.filter((m) => m.direction === "in").map(customerWords));
   const contents = toContents(messages);
-  const chat = chatSoFar(messages, conversation, request);
+  const chat =
+    chatSoFar(messages, conversation, request) +
+    (photoAsk && photoAsk.status !== "sent" ? "\n\nThe photos of the car this customer asked for are being prepared. If they ask again, say they will come shortly." : "");
   const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chat;
   const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat });
   let out;
@@ -1503,6 +1736,13 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   }
   // Fixed texts follow the customer's language, not what the model called it.
   if (languageName(language)) out = { ...out, language: languageName(language) };
+  // Photos of the car: the manager is asked below; the customer only reads
+  // that they are coming.
+  const wantsPhotos = out.carPhotos === true || (photoAsk?.status !== "sent" && asksForCarPhotos(askedNow));
+  if (wantsPhotos && !out.requestReady && !out.fixedPrices && (out.carPhotos !== true || TELLS_TOO_MUCH.test(out.reply))) {
+    const soon = photosSoonText(language || languageCode(out.language));
+    out = { ...out, reply: channel === "email" ? `${soon}\n\nGeorgia Trips` : soon };
+  }
   out = withLeadTime(out);
   // E-mail that needs no answer (a "thank you"): nothing is sent.
   if (channel === "email" && !String(out.reply || "").trim() && !out.requestReady && !out.handoff) return;
@@ -1550,6 +1790,18 @@ async function answerChat(channel, id, { since = 0 } = {}) {
 
   await deliver(reply);
   if (since) console.info("[inbox ai] waiting chat answered:", channel);
+  if (wantsPhotos) {
+    const known = [out.from && out.to && `მარშრუტი: ${out.from} → ${out.to}`, out.tripDate && `თარიღი: ${out.tripDate}`, out.people > 0 && `ხალხი: ${out.people}`].filter(Boolean).join("; ");
+    await askWhichCar({
+      channel,
+      id,
+      languageCode: language || languageCode(out.language) || "en",
+      summary: String(out.requestSummary || "").trim() || request?.summary || known,
+      options: carsOfType(out.vehicle),
+      wanted: out.vehicle,
+      byCustomer: true,
+    }).catch((err) => console.error("[inbox ai] car photos not asked:", channel, err?.message || err));
+  }
   // A price of this request still waiting for the manager is settled now, so
   // the timer does not send it a second time.
   if (instant && request?.offer?.status === "waiting") {

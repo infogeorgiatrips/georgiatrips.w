@@ -421,6 +421,16 @@ export async function sendText({ to, text, source = "site", replyTo }) {
 const PHOTO_TYPES = { "image/jpeg": "photo.jpg", "image/png": "photo.png" };
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
+// The file behind a media id of a received message (Meta keeps it 30 days).
+export async function downloadMedia(mediaId) {
+  const { token } = await connectedConfig();
+  const { url, mime_type: mimeType } = await graph(`/${digits(mediaId)}`, { token });
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new WhatsAppError(`Meta media ${res.status}`, 502);
+  const type = String(mimeType || res.headers.get("content-type") || "image/jpeg").split(";")[0];
+  return new File([await res.arrayBuffer()], PHOTO_TYPES[type] || "photo", { type });
+}
+
 // Sends a photo (a File / Blob) with an optional caption.
 export async function sendPhoto({ to, file, caption, source = "site", replyTo }) {
   const phone = digits(to);

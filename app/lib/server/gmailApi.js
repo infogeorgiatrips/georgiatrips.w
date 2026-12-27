@@ -7,6 +7,7 @@
 // the address, the Gmail push state and the sync state. GMAIL_REFRESH_TOKEN
 // in the environment wins for the first one. Tokens never leave the server.
 
+import { randomUUID } from "node:crypto";
 import { getConfig, getConversation, saveMessages, setConfig } from "./inboxStore";
 
 export const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -109,10 +110,24 @@ export function replySubject(subject) {
   return /^(re|aw|ответ|отв)\s*:/i.test(s) ? s : `Re: ${s}`;
 }
 
+// The body of an e-mail with attached files (File objects).
+async function withFiles(textPart, files) {
+  const boundary = `gt-${randomUUID()}`;
+  const parts = await Promise.all(
+    files.map(async (f, i) => {
+      const name = `photo-${i + 1}.${f.type === "image/png" ? "png" : "jpg"}`;
+      const data = wrap76(Buffer.from(await f.arrayBuffer()).toString("base64"));
+      return `Content-Type: ${clean(f.type) || "image/jpeg"}; name="${name}"\r\nContent-Disposition: attachment; filename="${name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${data}`;
+    })
+  );
+  const body = [textPart, ...parts].map((p) => `--${boundary}\r\n${p}\r\n`).join("");
+  return `Content-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n${body}--${boundary}--`;
+}
+
 // Sends `text` to the customer's e-mail chat `to` (their address), in the
 // Gmail thread they last wrote in, and stores it in the inbox like the other
-// channels' replies. `source`: "ai" for the assistant, "site" for the admin.
-export async function sendEmail({ to, text, source = "site" }) {
+// channels' replies. `files`: photos to attach. `source`: "ai" for the assistant, "site" for the admin.
+export async function sendEmail({ to, text, source = "site", files = [] }) {
   const address = String(to || "").trim().toLowerCase();
   const body = String(text || "").trim();
   if (!address || !body) throw Object.assign(new Error("მიმღები ან ტექსტი ცარიელია."), { status: 400 });
@@ -133,17 +148,16 @@ export async function sendEmail({ to, text, source = "site" }) {
     meta.messageId ? `In-Reply-To: ${clean(meta.messageId)}` : "",
     references ? `References: ${clean(references)}` : "",
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
   ].filter(Boolean);
-  const raw = `${headers.join("\r\n")}\r\n\r\n${wrap76(Buffer.from(body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64"))}`;
+  const textPart = `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(Buffer.from(body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64"))}`;
+  const raw = `${headers.join("\r\n")}\r\n${files.length ? await withFiles(textPart, files) : textPart}`;
 
   const token = await accessToken(key);
   const sent = await gmail(token, "/messages/send", {
     method: "POST",
     body: { raw: Buffer.from(raw, "utf8").toString("base64url"), ...(meta.threadId ? { threadId: meta.threadId } : {}) },
   });
-  const record = { id: sent.id, direction: "out", source, text: body, timestamp: Date.now(), status: "sent" };
+  const record = { id: sent.id, direction: "out", source, text: files.length ? `${body}\n\n📷 ფოტო × ${files.length}` : body, timestamp: Date.now(), status: "sent" };
   if (record.id) await saveMessages("email", [{ conversationId: address, record }]);
   return record;
 }

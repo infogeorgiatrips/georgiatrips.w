@@ -34,6 +34,8 @@ const store = {
   claimLock: async () => true,
   releaseLock: async () => {},
   listAwaitingCustomer: async () => [],
+  listContacts: async () => ({}),
+  listConversations: async () => [],
   countTeamMessagesAfter: async () => 0,
   getConfig: async (k) => config[k] || null,
   setConfig: async (k, v, { replace } = {}) => void (config[k] = replace ? v : { ...config[k], ...v }),
@@ -54,6 +56,8 @@ mock.module(at("server/whatsapp.js"), {
     digits: (s) => String(s || "").replace(/\D/g, ""),
     createTemplate: async () => {},
     getTemplate: async () => null,
+    downloadMedia: async () => null,
+    sendPhoto: async () => ({}),
     sendTemplate: async () => ({ id: "t" }),
     sendText: async ({ to, text }) => {
       if (to === MANAGER) forwards.push(text);
@@ -65,7 +69,7 @@ mock.module(at("server/whatsapp.js"), {
     },
   },
 });
-mock.module(at("server/messenger.js"), { exports: { sendText: async () => {} } });
+mock.module(at("server/messenger.js"), { exports: { sendText: async () => {}, sendPhoto: async () => {} } });
 mock.module(at("server/gmailApi.js"), { exports: { sendEmail: async () => {} } });
 mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () => {} } });
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });

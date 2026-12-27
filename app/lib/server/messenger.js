@@ -200,17 +200,36 @@ export async function sendText({ to, text, channel = "messenger", source = "site
     throw new WhatsAppError(`ტექსტი ძალიან გრძელია (მაქს. ${MAX_TEXT[channel]} სიმბოლო).`, 400);
   }
 
+  const id = await sendMessage(recipient, { text: body });
+  const record = { id, direction: "out", source, text: body, timestamp: Date.now(), status: "sent" };
+  if (record.id) await saveMessages(channel, [{ conversationId: recipient, record }]);
+  return record;
+}
+
+// Sends a photo by its public address: Meta fetches it from there.
+export async function sendPhoto({ to, url, channel = "messenger", source = "site" }) {
+  if (!MAX_TEXT[channel]) throw new WhatsAppError("unknown_channel", 400);
+  const recipient = String(to || "").replace(/\D/g, "");
+  if (!recipient || !url) throw new WhatsAppError("მიმღები ან ფოტო ცარიელია.", 400);
+  const id = await sendMessage(recipient, { attachment: { type: "image", payload: { url } } });
+  const record = { id, direction: "out", source, type: "image", text: ATTACHMENT_LABELS.image, mediaUrl: url, timestamp: Date.now(), status: "sent" };
+  if (record.id) await saveMessages(channel, [{ conversationId: recipient, record }]);
+  return record;
+}
+
+// One message through the Page; returns its id.
+async function sendMessage(recipient, message) {
   const cfg = await pageConfig();
   if (!cfg.pageToken) throw new WhatsAppError("Facebook Page ჯერ არ არის მიერთებული.", 409);
 
   // Instagram Direct replies go through the linked Page as well.
-  let data;
   try {
-    data = await graph(`/${cfg.pageId}/messages`, {
+    const data = await graph(`/${cfg.pageId}/messages`, {
       token: cfg.pageToken,
       method: "POST",
-      body: { recipient: { id: recipient }, messaging_type: "RESPONSE", message: { text: body } },
+      body: { recipient: { id: recipient }, messaging_type: "RESPONSE", message },
     });
+    return data.message_id;
   } catch (err) {
     // Code 10 / subcode 2018278: outside the 24-hour messaging window.
     if (err.code === 10 || /outside of allowed window/i.test(err.message)) {
@@ -218,8 +237,4 @@ export async function sendText({ to, text, channel = "messenger", source = "site
     }
     throw err;
   }
-
-  const record = { id: data.message_id, direction: "out", source, text: body, timestamp: Date.now(), status: "sent" };
-  if (record.id) await saveMessages(channel, [{ conversationId: recipient, record }]);
-  return record;
 }

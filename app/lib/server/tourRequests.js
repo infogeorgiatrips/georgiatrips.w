@@ -101,7 +101,7 @@ export async function submitTemplate() {
 }
 
 // What the AI wrote, minus anything that looks like contact details.
-const withoutContacts = (text) =>
+export const withoutContacts = (text) =>
   String(text || "")
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "")
     .replace(/\+?\d[\d\s()-]{6,}\d/g, (m) => (m.replace(/\D/g, "").length >= 9 ? "" : m))
@@ -113,6 +113,23 @@ const oneLine = (text, max) => {
   const flat = String(text || "").replace(/\s*\n+\s*/g, " · ").replace(/\s{2,}/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 };
+
+// One message to the manager: as text while their 24-hour window is open, else
+// in the approved template. { ok, how, messageId }.
+export async function sendToManager(text) {
+  const settings = await getForwardSettings();
+  if (!settings.enabled || !settings.phone) return { ok: false, how: "მენეჯერთან გადაგზავნა გამორთულია" };
+  try {
+    const manager = await getConversation("whatsapp", settings.phone);
+    const open = manager?.lastIncomingAt && Date.now() - manager.lastIncomingAt < WINDOW_MS;
+    const sent = open
+      ? await sendText({ to: settings.phone, text, source: "ai" })
+      : await sendTemplate({ to: settings.phone, name: TEMPLATE_NAME, language: TEMPLATE_LANGUAGE, params: [oneLine(text, 1000)], text });
+    return { ok: true, how: open ? "ტექსტით" : "შაბლონით", messageId: sent?.id || "" };
+  } catch (err) {
+    return { ok: false, how: err?.message || String(err) };
+  }
+}
 
 // Sends one ready request on, once a day per chat; within that day only an
 // update whose details changed (the customer added or corrected something)

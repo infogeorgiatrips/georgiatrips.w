@@ -1,0 +1,42 @@
+[
+  {
+    "plate": "NK-019-SH",
+    "name": "Ford Fusion",
+    "type": "sedan",
+    "mine": false,
+    "owner": "ნიკუშასი",
+    "photos": 4
+  },
+  {
+    "plate": "GL-017-SH",
+    "name": "Jeep Wrangler",
+    "type": "jeep",
+    "mine": true,
+    "owner": "",
+    "photos": 6
+  },
+  {
+    "plate": "GL-700-SH",
+    "name": "Mercedes Minivan",
+    "type": "minivan",
+    "mine": true,
+    "owner": "",
+    "photos": 13
+  },
+  {
+    "plate": "GT-888-RP",
+    "name": "Mercedes Sprinter",
+    "type": "sprinter",
+    "mine": true,
+    "owner": "",
+    "photos": 7
+  },
+  {
+    "plate": "GT-999-RP",
+    "name": "Toyota Camry",
+    "type": "sedan",
+    "mine": true,
+    "owner": "",
+    "photos": 10
+  }
+]

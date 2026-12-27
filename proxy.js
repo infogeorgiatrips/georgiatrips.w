@@ -320,7 +320,7 @@ export async function proxy(request) {
 // matches only the requests it has work for (2026-12, Vercel quota):
 //   - "/" (language redirect) and un-prefixed legacy URLs (308 to /ka/...);
 //   - tour and place detail URLs (old-ID redirects, real 404s);
-//   - API routes (bot filter, rate limits), except webhooks (signature-checked)
+//   - API routes (bot filter, rate limits), except webhooks and the photo address Meta fetches (signature-checked)
 //     and cron endpoints (secret-checked).
 // Every other page — catalogs, landing pages, transfers, /admin, /login — is
 // served straight from the CDN cache; its noindex headers are in
@@ -336,6 +336,6 @@ export const config = {
       missing: [{ type: "header", key: "rsc" }, { type: "header", key: "next-router-prefetch" }],
     },
     { source: "/:locale(ka|en|ru|tr|ar)/:kind(tours|places)/:slug", missing: [{ type: "header", key: "rsc" }, { type: "header", key: "next-router-prefetch" }] },
-    { source: "/api/((?!whatsapp/webhook|messenger/webhook|cron/).*)" },
+    { source: "/api/((?!whatsapp/webhook|whatsapp/photo$|messenger/webhook|cron/).*)" },
   ],
 };
