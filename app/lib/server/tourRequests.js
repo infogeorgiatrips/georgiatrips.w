@@ -19,6 +19,8 @@
 import { sendTelegram } from "./notifyBooking";
 import { SITE_URL } from "../siteConfig";
 import { getConfig, getConversation, markRequestForwarded, setConfig } from "./inboxStore";
+import { georgianDate, otherWords } from "../ai/tripFacts.ts";
+import { TRANSFER_LOCATIONS } from "../transfers/routeCalculator";
 import { createTemplate, digits, getTemplate, sendTemplate, sendText } from "./whatsapp";
 
 // "tour_request" (2026-10-26) carried a client field; this one has none.
@@ -53,9 +55,17 @@ export const OFFER_WAIT_MS = 15 * 60 * 1000;
 const OFFER_WAIT_MIN = OFFER_WAIT_MS / 60000;
 
 // The price question to the manager, in Georgian. A price from the price list
-// (offer.status set, see offerCheck.js) is already with the customer.
+// (offer.status set, see offerCheck.js) is already with the customer; with
+// `known` they went on with their request after reading it, so nothing is left
+// to offer: the manager only confirms.
 export function offerManagerLines(offer) {
   const items = (offer.items || []).map((i) => `• ${i.label}: ${i.unitPrice} ₾${i.qty > 1 ? ` × ${i.qty}` : ""}`).join("\n");
+  if (offer.known) {
+    return (
+      `💰 კლიენტმა ფასი უკვე იცის: ${offer.price || offer.total} ₾${items ? `\n${items}` : ""}\n\n` +
+      `თუ თანახმა ხართ, მომწერეთ „დადასტურებულია“: კლიენტს ვეტყვი და ჯავშნებში ჩავწერ. თუ სხვა ფასი ან დრო გჭირდებათ, მომწერეთ.`
+    );
+  }
   if (offer.status) {
     return (
       `💰 კლიენტს შევთავაზეთ ფასი ჩვენი ფასების სიიდან: ${offer.total} ₾${items ? `\n${items}` : ""}\n\n` +
@@ -134,6 +144,58 @@ export async function sendToManager(text) {
   }
 }
 
+// ── What changed since the request went to the manager ───────────────
+// The model words the summary anew each time, so the texts cannot be compared
+// (on 2026-12-27 the manager got the same request twice, the second time half in
+// English). The facts are: date, time, people, route, car and the customer's
+// answer to our offer.
+const FACTS = { date: "თარიღი", time: "დრო", people: "ხალხი", vehicle: "მანქანა" };
+const CARS_KA = { sedan: "სედანი", minivan: "მინივენი", jeep: "ჯიპი", sprinter: "სპრინტერი" };
+const showFact = (key, value) => (key === "date" ? georgianDate(value) : key === "vehicle" ? CARS_KA[value] || value : String(value));
+const YES = /თანახმა|აწყობს|ეთანხმ|დიახ|(?<!\p{L})კი(?!\p{L})|მოეწონა/u;
+const NO = /უარ|არ აწყობს|არ არის თანახმა|არ სურს|ძვირ/u;
+const answerIn = (summary) => (CUSTOMER_ANSWER.test(summary) ? String(summary).split(CUSTOMER_ANSWER).at(-1).replace(/^[\s:–-]+/, "") : "");
+const mood = (answer) => (NO.test(answer) ? "no" : YES.test(answer) ? "yes" : answer);
+
+// The changes in Georgian; [] when the customer only repeated themselves, null
+// when it cannot be told (a request without its facts).
+function changesSince(old, details, summary) {
+  if (!old?.facts || !details) return null;
+  const changes = Object.keys(FACTS)
+    // A car the model has only now filled in is not the customer's change.
+    .filter((k) => details[k] && String(details[k]) !== String(old.facts[k] || "") && (k !== "vehicle" || old.facts[k]))
+    .map((k) => `${FACTS[k]}: ${showFact(k, details[k])}`);
+  const answer = answerIn(summary);
+  if (answer && mood(answer) !== mood(answerIn(old.summary))) changes.push(`კლიენტის პასუხი: ${answer}`);
+  const more = withoutContacts(details.newDetails).trim();
+  if (!changes.length && more && otherWords(details.customerWords) >= 3) changes.push(more);
+  return changes;
+}
+
+const isGeorgian = (text) => {
+  const letters = String(text || "").match(/\p{L}/gu) || [];
+  return letters.filter((c) => /[\u10A0-\u10FF]/.test(c)).length >= letters.length * 0.6;
+};
+// "Batumi Airport" → its Georgian name; a place we do not know stays as written.
+const bare = (name) => String(name || "").toLowerCase().replace(/\(.*?\)|international/g, "").replace(/\s+/g, " ").trim();
+const placeKa = (name) => TRANSFER_LOCATIONS.find((l) => Object.values(l.names).some((n) => bare(n) === bare(name)))?.names.ka || name;
+// The request line by line, in Georgian: from its facts when the model wrote it
+// in another language.
+function requestLines(summary, details) {
+  const written = summary.split(/;\s*/).filter(Boolean);
+  const inGeorgian = (l) => l.replace(/(?<!\d)20\d\d-\d\d-\d\d(?!\d)/g, georgianDate);
+  const facts = details || {};
+  const own = isGeorgian(summary)
+    ? written.map(inGeorgian)
+    : [
+        facts.from && facts.to && `მარშრუტი: ${placeKa(facts.from)} → ${placeKa(facts.to)}`,
+        ...Object.keys(FACTS).filter((k) => facts[k]).map((k) => `${FACTS[k]}: ${showFact(k, facts[k])}`),
+        ...written.filter((l) => /\p{L}/u.test(l) && isGeorgian(l)).map(inGeorgian),
+      ].filter(Boolean);
+  if (facts.kind === "transfer" && !own.some((l) => /დრო|საათ|რეის|\d:\d\d/.test(l))) own.push(`დრო: ${facts.time && facts.time !== "now" ? facts.time : facts.time ? "ახლავე" : "კლიენტმა ჯერ არ თქვა"}`);
+  return own.join("\n");
+}
+
 // Sends one ready request on, once a day per chat; within that day only an
 // update whose details changed (the customer added or corrected something)
 // goes again, as the whole updated request. Returns how it went.
@@ -142,7 +204,7 @@ export async function sendToManager(text) {
 // the manager is asked to approve that price, change it or decline; without
 // an answer in OFFER_WAIT_MS the customer gets it anyway (inboxAi.js
 // sendDueOffers).
-export async function forwardTourRequest({ channel, id, name, summary, customerText, language = "", offer = null }) {
+export async function forwardTourRequest({ channel, id, name, summary, customerText, language = "", offer = null, details: facts = null }) {
   const settings = await getForwardSettings();
   if (!settings.enabled || !settings.phone) return null;
   const details = withoutContacts(summary);
@@ -150,20 +212,29 @@ export async function forwardTourRequest({ channel, id, name, summary, customerT
   const conversation = await getConversation(channel, id);
   const update = Boolean(conversation?.requestForwardedAt && Date.now() - conversation.requestForwardedAt < FORWARD_AGAIN_AFTER_MS);
   if (update && oneLine(details, 2000) === oneLine(conversation.requestSummary, 2000)) return null;
+  const old = await findOpenRequest(channel, id).catch(() => null);
+  const changes = update ? changesSince(old, facts, details) : null;
+  // The same request in other words: the manager has it already. A new price is
+  // news even then.
+  if (changes && !changes.length && !(offer && offer.total !== (old.offer?.price || old.offer?.total))) return null;
   await markRequestForwarded(channel, id, details);
 
   const who = [name, CHANNEL_LABELS[channel], channel === "whatsapp" ? `+${id}` : ""].filter(Boolean).join(" · ");
-  const lines = details.split(/;\s*/).filter(Boolean).join("\n");
+  const lines = requestLines(details, facts);
+  // The price already named for this request: the manager is not asked for one.
+  const priced = !offer && update && old?.offer && !["rejected", "held"].includes(old.offer.status) ? old.offer : null;
   const ask = offer
     ? `\n\n${offerManagerLines(offer)}`
-    : update
-      ? "\n\nგთხოვთ, შეთავაზება ამის მიხედვით მოამზადოთ."
-      : "\n\nგთხოვთ, მოამზადოთ შეთავაზება და გამოგვიგზავნოთ ფასი.";
+    : priced
+      ? `\n\n💰 ფასი: ${priced.price || priced.total} ₾${priced.status === "waiting" ? " (თქვენს თანხმობას ელოდება)" : " (კლიენტმა უკვე იცის)"}.`
+      : update
+        ? "\n\nგთხოვთ, შეთავაზება ამის მიხედვით მოამზადოთ."
+        : "\n\nგთხოვთ, მოამზადოთ შეთავაზება და გამოგვიგზავნოთ ფასი.";
   // The customer answered our offer: what is left is the manager's final word,
   // which puts the booking into the list (chatBookings.js).
   const final = update && CUSTOMER_ANSWER.test(details) ? `\n\n${FINAL_WORD}` : "";
   const text = update
-    ? `${GREETING} გიგზავნით განახლებას წინა მოთხოვნაზე (იგივე კლიენტი), სრული მოთხოვნა:\n\n${lines}${ask}${final}`
+    ? `${GREETING} გიგზავნით განახლებას წინა მოთხოვნაზე (იგივე კლიენტი), სრული მოთხოვნა:\n\n${changes?.length ? `🔄 შეიცვალა: ${changes.join("; ")}\n\n` : ""}${lines}${ask}${final}`
     : `${GREETING} გიგზავნით კლიენტის მოთხოვნას:\n\n${lines}${ask}`;
 
   let how;
@@ -180,7 +251,7 @@ export async function forwardTourRequest({ channel, id, name, summary, customerT
         language: TEMPLATE_LANGUAGE,
         // The approved template text is fixed, so the introduction rides in the parameter.
         params: [
-          oneLine(`${GREETING} გიგზავნით ${update ? "განახლებას წინა მოთხოვნაზე" : "კლიენტის მოთხოვნას"} — ${details}${offer ? ` — ${offerManagerLines(offer)}` : ""}${final}`, 1000),
+          oneLine(`${GREETING} გიგზავნით ${update ? "განახლებას წინა მოთხოვნაზე" : "კლიენტის მოთხოვნას"} — ${lines}${offer ? ` — ${offerManagerLines(offer)}` : ""}${final}`, 1000),
         ],
         text,
       });
@@ -197,7 +268,7 @@ export async function forwardTourRequest({ channel, id, name, summary, customerT
       : offer.status
         ? { ...offer, price: offer.total, by: "price_list", sentAt: Date.now() }
         : { ...offer, status: "waiting", proposedAt: Date.now(), dueAt: Date.now() + OFFER_WAIT_MS };
-    await rememberOpenRequest({ channel, id, name, summary: details, language, messageId: sent?.id || "", offer: waiting }).catch(() => {});
+    await rememberOpenRequest({ channel, id, name, summary: details, language, messageId: sent?.id || "", offer: waiting, facts }).catch(() => {});
   }
   await sendTelegram(
     `${ok ? "📨" : "⚠️"} ${update ? "მოთხოვნის განახლება" : "მზა მოთხოვნა"} ${ok ? "გადაეგზავნა" : "ვერ გადაეგზავნა"} ${settings.name || "მენეჯერს"}-ს (+${settings.phone}) — ${how}\n\n` +
@@ -228,12 +299,14 @@ async function saveOpenRequests(items) {
 
 // A new request, or an update of the same customer's, joins the list. A new
 // offer replaces the old one; an update without a price keeps the old one.
-async function rememberOpenRequest({ channel, id, name, summary, language, messageId, offer = null }) {
+async function rememberOpenRequest({ channel, id, name, summary, language, messageId, offer = null, facts = null }) {
   const items = await listOpenRequests();
   const old = items.find((r) => r.channel === channel && r.id === id);
   const rest = items.filter((r) => r !== old);
   const messageIds = [messageId, ...(old?.messageIds || [])].filter(Boolean).slice(0, 10);
   const entry = { channel, id, name, summary, language: language || old?.language || "", messageIds, at: Date.now() };
+  const known = facts && Object.fromEntries(["kind", "date", "time", "people", "from", "to", "vehicle"].map((k) => [k, facts[k] || old?.facts?.[k] || ""]));
+  if (known || old?.facts) entry.facts = known || old.facts;
   // Confirmed by the manager, but a detail was missing (chatBookings.js).
   if (old?.bookingMissing) entry.bookingMissing = old.bookingMissing;
   const kept = offer || old?.offer || null;

@@ -59,8 +59,13 @@ const SOURCE_STATUS = {
   ok: (s) => `გამოიყენება (…${s.end})`,
   empty: () => "ცარიელია",
   invalid: () => "გასაღებს არ ჰგავს, ხელახლა ჩააკოპირეთ",
+  unnamed: (s) => `Google-ის გასაღებია (…${s.end}), მაგრამ სახელში GEMINI არ წერია და არ გამოიყენება. დაარქვით მაგ. GEMINI_API_KEY_5`,
   duplicate: (s) => (s.sameAs === s.name ? "ერთი და იგივე გასაღები ორჯერ წერია" : `იგივე გასაღებია, რაც ${s.sameAs}`),
 };
+// Why a model did not answer, in plain words.
+const REFUSALS = { 429: "ლიმიტი", 503: "გადატვირთული იყო", 500: "Google-ის შეცდომა", timeout: "დააგვიანა", invalid_output: "არასწორი პასუხი", 404: "მოდელი არ არსებობს", 401: "გასაღები", 403: "გასაღები" };
+const refusals = (m) => Object.entries(m.refused || {}).map(([why, n]) => `${REFUSALS[why] || why}: ${n}`).join(", ");
+
 const sourceText = (s) => `${s.name}: ${SOURCE_STATUS[s.status](s)}`;
 
 // Who answers the next customer: the best model on the first account that
@@ -125,6 +130,12 @@ function Provider({ provider: p, checks, problems }) {
       {problems.map((s, i) => (
         <span key={s.name + i} className="ail-note">{sourceText(s)}</span>
       ))}
+      {p.id === "gemini" && (
+        <p>
+          საიტი ახლა {p.accounts.length} სხვადასხვა გასაღებს ხედავს. თუ Vercel-ში მეტია, შეამოწმეთ, რომ ცვლადს „Production“ აქვს მონიშნული, და გააკეთეთ Redeploy.
+          ლიმიტი Google-ის პროექტზეა: ერთი პროექტის ორი გასაღები ერთ ლიმიტს იყოფს.
+        </p>
+      )}
     </section>
   );
 }
@@ -210,7 +221,7 @@ export default function AiLimits({ usage, onRefresh }) {
         <div className="ail-table">
           <table>
             <thead>
-              <tr><th scope="col">მოდელი</th><th scope="col">სერვისი</th><th scope="col">დღეს</th></tr>
+              <tr><th scope="col">მოდელი</th><th scope="col">სერვისი</th><th scope="col">დღეს</th><th scope="col">ვერ უპასუხა</th></tr>
             </thead>
             <tbody>
               {providers.flatMap((p) => p.models).map((m) => (
@@ -218,6 +229,7 @@ export default function AiLimits({ usage, onRefresh }) {
                   <th scope="row">{shortName(m.name)}</th>
                   <td>{PROVIDERS[m.provider]?.name}</td>
                   <td>{m.used}</td>
+                  <td>{refusals(m) || "0"}</td>
                 </tr>
               ))}
             </tbody>

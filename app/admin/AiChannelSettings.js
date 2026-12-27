@@ -102,7 +102,7 @@ function AiBar({ ai, onChange, onRefresh }) {
         </small>
       )}
       {ai.mode === "suggest" && <small>AI წერს მონახაზს, თქვენ აგზავნით.</small>}
-      {ai.mode === "auto" && <small>AI თვითონ პასუხობს; ჩატში თქვენ თუ დაწერეთ, იქ 3 საათი ჩუმადაა.</small>}
+      {ai.mode === "auto" && <small>AI თვითონ პასუხობს; ჩატში თქვენ თუ დაწერეთ, იქ 4 საათი ჩუმადაა.</small>}
       {ai.ready && ai.usage && <AiLimits usage={ai.usage} onRefresh={onRefresh} />}
       {ai.ready && ai.chatLearn && <AiChatLearn learn={ai.chatLearn} onChange={onChange} />}
       {ai.ready && <AiInstructions saved={ai.instructions || ""} />}

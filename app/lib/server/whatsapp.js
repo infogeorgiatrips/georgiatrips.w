@@ -180,7 +180,9 @@ async function saveContacts(stateSync = []) {
 }
 
 // Handles one webhook delivery; returns new customer messages to alert about.
-export async function processWebhook(body) {
+// `team` is filled with what the team wrote from the phone, as [{ channel, id,
+// text, at }], for noteTeamMessages (inboxAi.js).
+export async function processWebhook(body, team = []) {
   const alerts = [];
   for (const entry of body?.entry || []) {
     for (const change of entry.changes || []) {
@@ -197,11 +199,13 @@ export async function processWebhook(body) {
           await applyStatuses(value.statuses);
           break;
         }
-        case "smb_message_echoes":
-          await saveMessages(
+        case "smb_message_echoes": {
+          const fresh = await saveMessages(
             (value.message_echoes || []).map((msg) => ({ phone: digits(msg.to), record: toRecord(msg, "out", "phone") }))
           );
+          team.push(...fresh.filter((m) => m.record.type === "text").map(({ phone, record }) => ({ channel: "whatsapp", id: phone, text: record.text, at: record.timestamp })));
           break;
+        }
         case "history":
           await saveHistory(value.history);
           break;

@@ -76,8 +76,14 @@ export function createGeminiProvider({
 
       const data = (await res.json().catch(() => ({}))) as any;
       if (!res.ok) {
-        const retryAfter = Number(res.headers.get("retry-after")) || null;
-        throw new ProviderError("gemini", model, failureFromStatus(res.status), data?.error?.message || res.statusText, {
+        // Which quota is spent stands only in the details ("...PerDay..."): the
+        // message says "limit: 20" for a daily and a per-minute one alike.
+        const details: any[] = Array.isArray(data?.error?.details) ? data.error.details : [];
+        const quotas = [...new Set(details.flatMap((d) => (d?.violations || []).filter((v: any) => v?.quotaId).map((v: any) => `${v.quotaId}${v.quotaValue ? ` limit: ${v.quotaValue}` : ""}`)))].join(", ");
+        const delay = Number.parseFloat(details.find((d) => d?.retryDelay)?.retryDelay) || 0;
+        const retryAfter = Number(res.headers.get("retry-after")) || Math.ceil(delay) || null;
+        const message = String(data?.error?.message || res.statusText).trim();
+        throw new ProviderError("gemini", model, failureFromStatus(res.status), quotas ? `[${quotas}] ${message}` : message, {
           status: res.status,
           retryAfterSec: retryAfter,
         });

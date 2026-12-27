@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
+import { noteTeamMessages } from "../../../lib/server/inboxAi";
 import { WhatsAppError } from "../../../lib/server/whatsapp";
 import { connectPage, getConnectionStatus, sendText } from "../../../lib/server/messenger";
 
@@ -8,6 +9,8 @@ import { connectPage, getConnectionStatus, sendText } from "../../../lib/server/
 //   POST { action: "connect", token, pageId? }   system-user token → Page token
 //   POST { action: "send", channel, to, text }   reply to a person (page- or Instagram-scoped ID)
 export const dynamic = "force-dynamic";
+// After a text the assistant reads whether it confirms a booking.
+export const maxDuration = 90;
 
 function fail(err) {
   if (!(err instanceof WhatsAppError)) console.error("[admin messenger]", err);
@@ -37,7 +40,10 @@ export async function POST(request) {
     if (payload.action === "send") {
       // See /api/admin/whatsapp: an unchanged AI draft stays marked "ai".
       const source = payload.fromAiDraft === true ? "ai" : "site";
-      return NextResponse.json(await sendText({ to: payload.to, text: payload.text, channel: payload.channel, source }));
+      const channel = payload.channel === "instagram" ? "instagram" : "messenger";
+      const sent = await sendText({ to: payload.to, text: payload.text, channel: payload.channel, source });
+      if (source === "site") after(() => noteTeamMessages([{ channel, id: String(payload.to).replace(/\D/g, ""), text: sent.text, at: sent.timestamp }]));
+      return NextResponse.json(sent);
     }
     return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   } catch (err) {

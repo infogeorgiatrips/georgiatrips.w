@@ -5,7 +5,7 @@ import { ProviderError, type FailureKind, type GenerateRequest, type Provider, t
 // Automatic fallback between providers, with a bounded number of attempts.
 //
 // Each model is tried once per reply. The one exception is an overloaded
-// provider (503): with `retryPauseMs` set, up to RETRY_MODELS of its models
+// provider (503): the best models (`hold`) are asked again at once, and with `retryPauseMs` set, up to RETRY_MODELS of its models
 // are asked a second time after a short pause, because such spikes often last
 // only seconds. There is no other retry loop, so a failing provider never
 // multiplies requests. A model that failed for a technical reason rests for a
@@ -113,6 +113,7 @@ export async function generateWithFallback(
     reserve = [],
     retryPauseMs = 0,
     keepForNextMs = 0,
+    hold,
     now = Date.now,
     wait = sleep,
   }: {
@@ -124,6 +125,10 @@ export async function generateWithFallback(
     // Time a provider leaves for the ones after it, so slow timeouts of the
     // first never use up the whole budget.
     keepForNextMs?: number;
+    // The first `models` of this provider (its best) are not left at the first
+    // 503: each is asked again after the pause before a weaker one, does not
+    // rest for it, and has a time limit of its own.
+    hold?: { provider: ProviderName; models: number; timeoutMs: number };
     now?: () => number;
     wait?: (ms: number) => Promise<void>;
   }
@@ -142,12 +147,13 @@ export async function generateWithFallback(
       : 0;
 
   // One model call; null when it failed (the attempt is recorded).
+  const held = (name: ProviderName, provider: Provider, model: string) => hold?.provider === name && provider.models.indexOf(model) < hold.models;
   const tryModel = async (name: ProviderName, provider: Provider, model: string, sent: GenerateRequest, { keep = 0, retry = false } = {}): Promise<FallbackResult | "auth" | null> => {
     const compact = sent !== req;
     const marks = { ...(compact ? { compact } : {}), ...(retry ? { retry } : {}) };
     const t0 = now();
     try {
-      const result = await provider.generate(model, { ...sent, timeoutMs: Math.min(req.timeoutMs, timeLeft(keep)) });
+      const result = await provider.generate(model, { ...sent, timeoutMs: Math.min(hold && held(name, provider, model) ? hold.timeoutMs : req.timeoutMs, timeLeft(keep)) });
       attempts.push({ provider: name, model, ok: true, latencyMs: now() - t0, ...marks, keys: (result as { keyLog?: KeyEvent[] }).keyLog });
       return { result, attempts, fellBack: name !== order[0], compact };
     } catch (err) {
@@ -177,13 +183,20 @@ export async function generateWithFallback(
       if (tried >= maxAttempts) break;
       const sent = requestFor(name, model, req);
       if (!sent) continue;
+      const best = held(name, provider, model);
       if (isResting(name, model, now())) {
-        if (overloaded.has(restKey(name, model))) again.push(model);
-        continue;
+        const busy = overloaded.has(restKey(name, model));
+        if (busy && !best) again.push(model);
+        if (!busy || !best) continue;
       }
       if (timeLeft(keep) < MIN_CALL_MS) break;
       tried++;
-      const r = await tryModel(name, provider, model, sent, { keep });
+      let r = await tryModel(name, provider, model, sent, { keep });
+      if (!r && best && retryPauseMs && attempts.at(-1)?.kind === "unavailable" && timeLeft(keep) >= retryPauseMs + MIN_CALL_MS) {
+        await wait(retryPauseMs);
+        r = await tryModel(name, provider, model, sent, { keep, retry: true });
+        if (!r) continue;
+      }
       if (r === "auth") {
         refused = true;
         break;

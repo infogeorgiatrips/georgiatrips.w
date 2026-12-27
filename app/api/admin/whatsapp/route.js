@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
+import { noteTeamMessages } from "../../../lib/server/inboxAi";
 import {
   WhatsAppError,
   connectWhatsApp,
@@ -20,8 +21,9 @@ import {
 //   POST { action: "react", to, messageId, emoji }  react to a message ("" takes it back)
 //   POST multipart: to, file, caption?, replyTo?    send a photo (JPG / PNG)
 export const dynamic = "force-dynamic";
-// A photo goes to Meta twice: the upload, then the message.
-export const maxDuration = 60;
+// A photo goes to Meta twice: the upload, then the message. After a text the
+// assistant reads whether it confirms a booking (noteTeamMessages).
+export const maxDuration = 90;
 
 function fail(err) {
   if (!(err instanceof WhatsAppError)) console.error("[admin whatsapp]", err);
@@ -63,7 +65,9 @@ export async function POST(request) {
       // An AI draft the admin sent unchanged stays marked "ai": it does not
       // pause the assistant in that chat, and it is not "learned" as the team's.
       const source = payload.fromAiDraft === true ? "ai" : "site";
-      return NextResponse.json(await sendText({ to: payload.to, text: payload.text, source, replyTo: payload.replyTo }));
+      const sent = await sendText({ to: payload.to, text: payload.text, source, replyTo: payload.replyTo });
+      if (source === "site") after(() => noteTeamMessages([{ channel: "whatsapp", id: String(payload.to).replace(/\D/g, ""), text: sent.text, at: sent.timestamp }]));
+      return NextResponse.json(sent);
     }
     if (payload.action === "react") {
       return NextResponse.json(await sendReaction({ to: payload.to, messageId: payload.messageId, emoji: payload.emoji }));

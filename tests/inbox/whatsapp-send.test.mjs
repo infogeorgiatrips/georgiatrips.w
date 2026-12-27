@@ -21,6 +21,9 @@ mock.module(at("server/inboxStore.js"), {
     saveMessages: async (_c, items, options) => void saved.push({ ...items[0], options }),
   },
 });
+// The booking reader has tests of its own (confirm-flow.test.mjs).
+const noted = [];
+mock.module(at("server/inboxAi.js"), { exports: { noteTeamMessages: async (items) => void noted.push(...items) } });
 globalThis.fetch = async (url, { body }) => {
   calls.push({ url: String(url), body: typeof body === "string" ? JSON.parse(body) : body });
   if (metaError) return Response.json({ error: metaError }, { status: 400 });

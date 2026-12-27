@@ -123,6 +123,9 @@ export function vehicleChoice(offerItems: unknown): { vehicle: VehicleKey; item:
   return trips.size === out.length ? null : out;
 }
 
+/** The cars a text names. */
+export const vehiclesIn = (text: string): VehicleKey[] => VEHICLE_WORDS.filter(([, re]) => String(text).toLowerCase().search(re) >= 0).map(([v]) => v);
+
 // Does a message list the prices of several cars (a choice, not an offer)?
 export const listsCars = (text: string) =>
   extractAmounts(text).length > 1 && VEHICLE_WORDS.filter(([, re]) => String(text).search(re) >= 0).length > 1;

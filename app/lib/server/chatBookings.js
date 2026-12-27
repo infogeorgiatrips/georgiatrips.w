@@ -1,6 +1,7 @@
 // Bookings out of the shared inbox (WhatsApp, Messenger, Instagram, e-mail).
 // Once the manager says that a customer's trip is finally confirmed
-// (relayManagerReply in inboxAi.js), the chat is read once more, the same
+// (relayManagerReply in inboxAi.js), or the team itself tells the customer so
+// in the chat (noteTeamMessages there), the chat is read once more, the same
 // values the admin would type into "+ ჯავშანი" / "+ ტრანსფერი" are filled in,
 // and the booking is stored like one typed in by hand: it is in the admin list
 // and in the team's Android app at once. The admin can also have the form
@@ -14,6 +15,8 @@ import { VEHICLES } from "../vehicles";
 import { SITE_URL } from "../siteConfig";
 import { isValidPhone } from "../bookingModel";
 import { extractAmounts } from "../ai/validator.ts";
+import { listsCars } from "../ai/offer.ts";
+import { georgianDate } from "../ai/tripFacts.ts";
 import { chatLanguage } from "../ai/language.ts";
 import { getCachedTours } from "./cachedData";
 import { claimLock, getConfig, getConversation, listContacts, listConversations, listMessages, releaseLock, setConfigEntry } from "./inboxStore";
@@ -35,10 +38,25 @@ const digitsOf = (value) => String(value || "").replace(/\D/g, "");
 const titleOf = (tour, lang) => (typeof tour.title === "string" ? tour.title : tour.title?.[lang] || tour.title?.en || tour.title?.ka || "");
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
 
+// ── Words of a confirmation ──────────────────────────────────────────
+// "დაადასტურე ტური", "დადასტურებულია", also mistyped ("დადასტირე").
+const CONFIRMS = /(?<!\p{L})(?:და|დაა|დაუ|დავა|დავუ)დასტ\p{L}*|(?<!\p{L})(?:ჩაწერე|ჩავწერე|ჩავნიშნე|დაჯავშნე|დავჯავშნე|დაჯავშნილია)(?!\p{L})|(?<!\p{L})(?:dadast|daadast|daudast|davadast)\p{L}*|(?<!\p{L})confirm(?:ed)?(?!\p{L})|подтвержд[её]н\p{L}*|подтверждаю|подтверди(?!\p{L})/iu;
+// Also what is still to come: "საღამოს დაგიდასტურებთ".
+const DOUBT = /[?？؟]|ტურებ(?!ულ)|(?<!\p{L})(?:არ|არა|ვერ|ვერა|ნუ|თუ|როცა|როდის|ჯერ|მერე|შემდეგ|ალბათ|აღარ|if|not|no|later|when|не|нет|если|когда|потом)(?!\p{L})/iu;
+/** The manager's plain last word on a booking: certain without a model. */
+export const finalWord = (text) => str(text).length <= 90 && CONFIRMS.test(text) && !DOUBT.test(text);
+
+// Anything the team may write to a customer when it takes a booking. Wide on
+// purpose: the model reads the chat afterwards and decides.
+const MAY_CONFIRM =
+  /დასტ|ჯავშ|ჩავწერ|ჩაგწერ|ჩავნიშნ|ჩაგნიშნ|ჩანიშნ|შევთანხმ|შეთანხმ|გელოდებ|დაგელოდებ|დაგხვდებ|მოგაკითხ|აგიყვან|წაგიყვან|მოვემსახურებ|მოგემსახურებ|მძღოლი|გადაწყვეტილ|მოგვარებულ|dadast|davadast|javsh|jav?shan|confirm|book|reserv|all set|it's a deal|see you|driver|pick you up|we(?:'ll| will) be (?:there|waiting)|подтвер|брон|договорил|жд[её]м|будем ждать|встрети|водител|забер[её]м|onay|rezerv|görüşürüz|şoför|bekliyor|تأكيد|مؤكد|أكد|حجز|السائق|بانتظارك|אישר|מאושר|הוזמ|נהג/iu;
+const SHORT_YES = /^[\s\p{P}]*(?:კი|დიახ|კარგი|აუცილებლად|რა თქმა უნდა|ki|diax|yes|yep|sure|of course|ok(?:ay)?|да|конечно|хорошо|evet|tabii|tamam|نعم|أكيد|תודה|כן|👍|✅)[\s\p{P}\p{S}]*$/iu;
+export const mayConfirm = (words, theirs = "") => MAY_CONFIRM.test(words) || (String(words || "").split("\n").some((l) => SHORT_YES.test(l)) && MAY_CONFIRM.test(theirs));
+
 const SCHEMA = {
   type: "OBJECT",
   properties: {
-    confirmed: { type: "BOOLEAN", description: "true only when the manager's message says this booking is final" },
+    confirmed: { type: "BOOLEAN", description: "true only when the manager's or our team's message now says this booking is final" },
     kind: { type: "STRING", enum: ["tour", "transfer"] },
     tourNumber: { type: "INTEGER", description: "Number of the tour in the list, 0 for a route of the customer's own" },
     route: { type: "STRING", description: "Only with tourNumber 0: the places of the individual tour" },
@@ -50,7 +68,7 @@ const SCHEMA = {
     adults: { type: "INTEGER", description: "0 if nobody said it" },
     children: { type: "INTEGER" },
     vehicle: { type: "STRING", description: "sedan, minivan, jeep or sprinter; empty if not said" },
-    price: { type: "NUMBER", description: "The agreed price of the whole booking, 0 if none was agreed" },
+    price: { type: "NUMBER", description: "The price of the whole booking: the one agreed, else the last one we told the customer; 0 only if nobody named a price" },
     currency: { type: "STRING", enum: ["GEL", "USD", "EUR", "GBP"] },
     name: { type: "STRING", description: "The customer's name, if they wrote it" },
     phone: { type: "STRING", description: "A phone number the customer wrote" },
@@ -68,12 +86,17 @@ const RULES = `You fill in the booking form of Georgia Trips, a tour and transfe
 - "kind": "transfer" for a ride from one place to another, "tour" for everything else.
 - A tour from the list: its "tourNumber". A tour put together for the customer (their own places, several days, a changed route) is an individual tour: "tourNumber" 0, its places in "route", "group" false.
 - "date": the first day, as YYYY-MM-DD; work out "tomorrow" and dates without a year from the date of the message they are in.
-- "price": the total for everybody that was agreed last (a price per person times the people).
+- "price": the total for everybody that was agreed last (a price per person times the people). A price we told the customer and they went on with is agreed: never 0 when we named one.
 - Write "from", "to" and "route" in {LANGUAGE}, with the hotel or address as it was given.
-- "confirmed": judge only by "Manager's message now". true when the manager says there that this booking is final ("დადასტურებულია", "ჯავშანი დადასტურდა", "ჩავწერე", "მივდივართ"), or plainly says yes right after we told them that the customer agreed. false when they only approve or name a price, ask or offer something, are not sure yet, or when the customer refused, has cancelled or has not answered our offer and the manager does not say it is settled. Without a manager's message: false.`;
+- "confirmed": judge only by "Manager's message now". true when the manager says there that this booking is final ("დადასტურებულია", "ჯავშანი დადასტურდა", "ჩავწერე", "მივდივართ"), tells us to confirm it ("დაადასტურე", "დაადასტურე ტური", also with typing mistakes), or plainly says yes right after we told them that the customer agreed. false when they only approve or name a price, ask or offer something, are not sure yet, or when the customer refused, has cancelled or has not answered our offer and the manager does not say it is settled. Without a manager's message: false.`;
+
+// The same when our own team wrote to the customer.
+const TEAM_RULES = `
+
+This time "confirmed" is judged by "Our team's message now", written by our own team to this customer. true when it tells the customer that the booking is taken or settled, in whatever words: "დადასტურებულია", "ჯავშანი მიღებულია", "ჩაგწერეთ", "ხვალ 10-ზე მოგაკითხავთ", "გელოდებით 28-ში", "the driver will be waiting for you", or "yes" to the customer's question whether it is confirmed. false when it only names a price, asks something, offers, describes a tour, says that they will check or let the customer know, or is about something else.`;
 
 // Customer's own facts are only accepted when they really stand in the chat.
-function checked(out, { channel, id, conversation, contacts, tours, messages, request, managerText, language }) {
+function checked(out, { channel, id, conversation, contacts, tours, messages, request, managerText, language, told }) {
   const theirs = messages.filter((m) => m.direction === "in").map((m) => m.text).join("\n");
   const type = out.kind === "transfer" ? "transfer" : "tour";
   const tour = type === "tour" ? tours[Number(out.tourNumber) - 1] || null : null;
@@ -86,7 +109,7 @@ function checked(out, { channel, id, conversation, contacts, tours, messages, re
   const children = Math.max(0, Math.trunc(Number(out.children)) || 0);
 
   // A price somebody wrote (or that times the people), else the one we offered.
-  const offered = Number(request?.offer?.price) || (request?.offer?.status === "waiting" ? 0 : Number(request?.offer?.total)) || 0;
+  const offered = Number(request?.offer?.price) || (request?.offer?.status === "waiting" ? 0 : Number(request?.offer?.total)) || (type === "transfer" ? told : 0) || 0;
   const said = new Set(extractAmounts([...messages.map((m) => m.text), managerText].join("\n")));
   const bare = new Set((String(managerText || "").match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(",", "."))));
   const people = adults + children;
@@ -133,12 +156,22 @@ function checked(out, { channel, id, conversation, contacts, tours, messages, re
   return { form, missing };
 }
 
+// The price our side last told the customer, when that message names just one
+// (not a list of cars to choose from, not a price per person).
+const PER_PERSON = /per person|a head|ადამიანზე|კაცზე|სულზე|с человека|за человека|на человека|kişi başı|للشخص|לאדם/iu;
+function toldPrice(messages) {
+  const m = messages.filter((x) => x.direction === "out" && extractAmounts(x.text).length).at(-1);
+  const amounts = m ? extractAmounts(m.text) : [];
+  return amounts.length === 1 && !listsCars(m.text) && !PER_PERSON.test(m.text) ? amounts[0] : 0;
+}
+
 /**
  * The booking form's values, read from one chat. `generate`: the model call
- * (inboxAi.js); `managerText`: the manager's words that confirm it.
+ * (inboxAi.js); `managerText`: the manager's words that confirm it, or with
+ * `by: "team"` our own team's words to the customer.
  * → { form, missing (Georgian names of what nobody said), confirmed }
  */
-export async function readChatBooking({ channel, id, generate, managerText = "", managerBefore = "" }) {
+export async function readChatBooking({ channel, id, generate, managerText = "", managerBefore = "", by = "manager" }) {
   const [conversation, all, request, contacts, tours] = await Promise.all([
     getConversation(channel, id),
     listMessages(channel, id, HISTORY),
@@ -154,18 +187,22 @@ export async function readChatBooking({ channel, id, generate, managerText = "",
   const day = (ms) => new Date(ms).toLocaleString("en-GB", { timeZone: "Asia/Tbilisi", weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const offer = request?.offer;
   const summary = request?.summary || conversation.requestDraft?.summary || "";
+  // An earlier booking of this chat had a price of its own.
+  const lastBooked = (await savedFromChat(channel, id).catch(() => []))[0]?.at || 0;
+  const told = toldPrice(messages.filter((m) => m.timestamp > lastBooked));
   const text = [
     `Tours:\n${tours.map((t, i) => `${i + 1}. ${titleOf(t, "en")} / ${titleOf(t, "ka")}`).join("\n") || "(none)"}`,
     summary && `The request as it went to the manager:\n${summary}`,
     offer && `Our price for it: ${offer.price || offer.total} ₾${offer.status === "waiting" ? " (not agreed yet)" : ""}`,
+    !offer && told && `The last price we told the customer: ${told} (see the chat for what it covers)`,
     `The chat with the customer:\n${messages.map((m) => `[${day(m.timestamp)}] ${m.direction === "in" ? "Customer" : "We"}: ${m.text.slice(0, 700)}`).join("\n") || "(empty)"}`,
     managerBefore && `Earlier in our chat with the manager (may be about other customers):\n${managerBefore}`,
-    managerText && `Manager's message now, about this customer:\n${managerText}`,
+    managerText && `${by === "team" ? "Our team's message now, to this customer" : "Manager's message now, about this customer"}:\n${managerText}`,
   ].filter(Boolean).join("\n\n");
-  const system = RULES.replace("{TODAY}", day(Date.now())).replace("{LANGUAGE}", language === "ka" ? "Georgian" : "English");
+  const system = RULES.replace("{TODAY}", day(Date.now())).replace("{LANGUAGE}", language === "ka" ? "Georgian" : "English") + (by === "team" ? TEAM_RULES : "");
   const { out } = await generate(system, [{ role: "user", parts: [{ text }] }], SCHEMA, { prefer: "gemini" });
   return {
-    ...checked(out || {}, { channel, id, conversation, contacts, tours, messages, request, managerText, language }),
+    ...checked(out || {}, { channel, id, conversation, contacts, tours, messages, request, managerText, language, told }),
     confirmed: Boolean(managerText) && out?.confirmed === true,
   };
 }
@@ -185,6 +222,15 @@ export async function noteChatBooking(channel, id, { bookingId, type, date, titl
   const entry = { bookingId: str(bookingId, 60), type: type === "transfer" ? "transfer" : "tour", date: str(date, 10), title: str(title, 200), at: Date.now() };
   await setConfigEntry(KEY, "list", `${channel}:${id}:${entry.bookingId}`, entry);
   await updateRequest(channel, id, { bookingMissing: null }).catch(() => {});
+  await setConfigEntry(KEY, "waiting", `${channel}:${id}`, null).catch(() => {});
+}
+
+// The team confirmed a booking to the customer, but a detail (the date) was
+// missing: the chat's next message is read again.
+const WAIT_MS = 24 * 60 * 60 * 1000;
+export async function confirmationWaits(channel, id) {
+  const w = (await getConfig(KEY).catch(() => null))?.waiting?.[`${channel}:${id}`];
+  return w && Date.now() - w.at < WAIT_MS ? w : null;
 }
 
 // The same trip of the same chat, unless that booking was cancelled or deleted since.
@@ -207,7 +253,7 @@ const describe = (booking, forManager = false) => {
   const { trip, pricing } = booking;
   return [
     `${booking.type === "transfer" ? "ტრანსფერი" : "ტური"}: ${booking.type === "transfer" ? `${own(trip.pickup)} → ${own(trip.dropoff)}` : own(booking.tourTitle)}`,
-    `თარიღი: ${trip.date}${trip.time ? `, ${trip.time}` : " (დრო არ არის ცნობილი)"}`,
+    `თარიღი: ${georgianDate(trip.date)}${trip.time ? `, ${trip.time}` : " (დრო არ არის ცნობილი)"}`,
     `ხალხი: ${trip.totalPeople}`,
     booking.type === "tour" && trip.pickup && `აყვანა: ${own(trip.pickup)}`,
     trip.vehicle && `მანქანა: ${VEHICLES[trip.vehicle].nameKa}`,
@@ -219,10 +265,13 @@ const describe = (booking, forManager = false) => {
 /**
  * The manager confirmed this customer's booking: it is stored, the team's
  * phones and Telegram are told, and `tellManager(text)` answers the manager,
- * without the customer's name or number. Never throws.
+ * without the customer's name or number. `sure`: the words are certain
+ * (finalWord), the model only fills in the form. `by: "team"`: our own team
+ * confirmed it to the customer. Never throws.
  * → "created", "waiting", "exists", "missing", "unsure", "busy" or "failed"
  */
-export async function bookFromChat({ channel, id, generate, managerText, managerBefore, tellManager }) {
+export async function bookFromChat({ channel, id, generate, managerText, managerBefore, tellManager, by = "manager", sure = false }) {
+  const byTeam = by === "team";
   const lock = `booking_lock:${channel}:${id}`;
   let who = CHANNEL_LABELS[channel];
   const team = (text) => sendTelegram(`${text}\n\nადმინი: ${SITE_URL}/admin`, "inbox-ai").catch(() => {});
@@ -230,11 +279,21 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
   try {
     locked = await claimLock(lock, 100 * 1000);
     if (!locked) return "busy";
-    const { form, missing, confirmed } = await readChatBooking({ channel, id, generate, managerText, managerBefore });
+    const waits = byTeam ? await confirmationWaits(channel, id) : null;
+    const { form, missing, confirmed } = await readChatBooking({ channel, id, generate, managerText: [waits?.text, managerText].filter(Boolean).join("\n"), managerBefore, by });
     who = `${CHANNEL_LABELS[channel]}, ${form.name}`;
-    if (!confirmed) {
+    if (!confirmed && !sure && !waits) {
+      // Most of the team's messages confirm nothing: no word about them.
+      if (byTeam) return "unsure";
       await team(`🤔 მენეჯერის პასუხი დადასტურებას ჰგავს, მაგრამ AI დარწმუნებული არ არის, ამიტომ ჯავშანი არ ჩაწერა — ${who}\n\nმენეჯერი: ${str(managerText, 500)}\n\nთუ დადასტურდა, ჩატში დააჭირეთ „📅 ჯავშნის დამატება“.`);
       return "unsure";
+    }
+    if (missing.length && byTeam) {
+      if (!waits) {
+        await setConfigEntry(KEY, "waiting", `${channel}:${id}`, { at: Date.now(), text: str(managerText, 500) });
+        await team(`📅 კლიენტს ჯავშანი დაუდასტურეთ, მაგრამ ჯავშნებში ჯერ ვერ ჩავწერე — ${who}\nაკლია: ${missing.join(", ")}. როგორც კი ჩატში დაიწერება, თვითონ ჩავწერ.`);
+      }
+      return "missing";
     }
     if (missing.length) {
       await updateRequest(channel, id, { bookingMissing: missing });
@@ -242,10 +301,13 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
       await team(`📅 მენეჯერმა დაადასტურა, მაგრამ ჯავშანი ჯერ არ ჩაწერილა — ${who}\nაკლია: ${missing.join(", ")}`);
       return "missing";
     }
-    if (await alreadyBooked(channel, id, form)) return "exists";
+    if (await alreadyBooked(channel, id, form)) {
+      if (waits) await setConfigEntry(KEY, "waiting", `${channel}:${id}`, null).catch(() => {});
+      return "exists";
+    }
 
     const booking = parseManualBooking(
-      { ...form, adults: form.adults || 1, children: form.adults ? form.children : Math.max(0, form.children - 1), adminNotes: `ჩაწერა AI-მ ჩატიდან (${CHANNEL_LABELS[channel]}), მენეჯერის დადასტურების შემდეგ.` },
+      { ...form, adults: form.adults || 1, children: form.adults ? form.children : Math.max(0, form.children - 1), adminNotes: `ჩაწერა AI-მ ჩატიდან (${CHANNEL_LABELS[channel]}), ${byTeam ? "როცა გუნდმა კლიენტს დაუდასტურა" : "მენეჯერის დადასტურების შემდეგ"}.` },
       BY
     );
     const result = await storeNewBooking(booking);
@@ -253,10 +315,10 @@ export async function bookFromChat({ channel, id, generate, managerText, manager
     await noteChatBooking(channel, id, { bookingId: booking.bookingId, type: booking.type, date: booking.trip.date, title: booking.tourTitle }).catch((err) =>
       console.error("[chat booking] not noted:", booking.bookingId, err?.message || err)
     );
-        await Promise.all([
+    await Promise.all([
       import("./pushDevices").then((m) => m.pushNewBooking(booking)).catch(() => {}),
       tellManager(`📅 ჯავშნებში ჩავწერე (${booking.bookingId}):\n${describe(booking, true).join("\n")}\n\nთუ რამე შეცვალეთ, მომწერეთ.`),
-      team(`📅 ახალი ჯავშანი ჩატიდან, დადასტურებული: ${booking.bookingId} — ${who}\n\n${describe(booking).join("\n")}${result === "waiting" ? "\n\n⚠️ ბაზა დროებით მიუწვდომელია: სიაში ცოტა ხანში გამოჩნდება." : ""}`),
+      team(`📅 ახალი ჯავშანი ჩატიდან, ${byTeam ? "თქვენ დაუდასტურეთ" : "დადასტურებული"}: ${booking.bookingId} — ${who}\n\n${describe(booking).join("\n")}${result === "waiting" ? "\n\n⚠️ ბაზა დროებით მიუწვდომელია: სიაში ცოტა ხანში გამოჩნდება." : ""}`),
     ]);
     return result;
   } catch (err) {

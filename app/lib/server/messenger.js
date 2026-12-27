@@ -83,7 +83,9 @@ async function profileName(channel, id, cfg) {
 // ── Webhook ──────────────────────────────────────────────────────────
 
 // Handles one webhook delivery; returns new customer messages to alert about.
-export async function processWebhook(body) {
+// `team` is filled with what the team wrote in Business Suite or the apps, as
+// [{ channel, id, text, at }], for noteTeamMessages (inboxAi.js).
+export async function processWebhook(body, team = []) {
   const channel = CHANNEL_OF_OBJECT[body?.object];
   if (!channel) return [];
   let cfg = null;
@@ -123,6 +125,7 @@ export async function processWebhook(body) {
 
       // Meta retries deliveries; saveMessages stores each message once.
       const fresh = await saveMessages(channel, [{ conversationId: personId, profileName: name, record }], { live: true });
+      if (fresh.length && record.source === "page") team.push({ channel, id: personId, text: record.text, at: record.timestamp });
       if (fresh.length && !echo) alerts.push({ channel, id: personId, name, record });
     }
   }

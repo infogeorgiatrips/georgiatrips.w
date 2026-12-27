@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { verifySignature } from "../../../lib/server/whatsapp";
 import { alertNewMessages, processWebhook } from "../../../lib/server/messenger";
-import { answerNewMessages, sendDueOffers } from "../../../lib/server/inboxAi";
+import { answerNewMessages, noteTeamMessages, sendDueOffers } from "../../../lib/server/inboxAi";
 import { keepManagerWindowOpen } from "../../../lib/server/tourRequests";
 
 // Meta's Page and Instagram webhook (Meta app → Messenger → Webhooks, objects
@@ -37,7 +37,10 @@ export async function POST(request) {
 
   // Saved before answering so Meta retries on an error; the alert waits.
   try {
-    const alerts = await processWebhook(body);
+    const team = [];
+    const alerts = await processWebhook(body, team);
+    // The team told a customer that the booking is confirmed: it is stored.
+    if (team.length) after(() => noteTeamMessages(team));
     if (alerts.length) {
       after(() => alertNewMessages(alerts));
       after(() => answerNewMessages(alerts));

@@ -133,7 +133,7 @@ test("confirmed: the transfer is stored, the phones, the owner and the manager a
   assert.deepEqual(toCustomer, ["Your trip is confirmed."]);
   const said = toManager.join("\n");
   assert.match(said, new RegExp(b.bookingId));
-  assert.match(said, new RegExp(DATE));
+  assert.match(said, new RegExp(`7 თებერვალი ${NEXT_YEAR}`));
   assert.doesNotMatch(said, /Ann|447700900000/);
   assert.match(telegram.join("\n"), /Ann/);
 });

@@ -153,7 +153,7 @@ test("schema: parses fenced JSON and normalizes fields", () => {
 
 test("config: model lists, bounds and defaults from env", () => {
   const c = readConfig({ GEMINI_MODEL: "a, b", GEMINI_FALLBACK_MODELS: "b,c", AI_TIMEOUT: "999999", AI_FALLBACK_ENABLED: "0", AI_DEFAULT_PROVIDER: "GROQ" });
-  assert.deepEqual(c.geminiModels, ["a", "b", "c"]);
+  assert.deepEqual(c.geminiModels.slice(0, 4), ["a", "b", "c", "gemini-helium"]);
   assert.equal(c.timeoutMs, 30000);
   assert.equal(c.fallbackEnabled, false);
   assert.equal(c.defaultProvider, "groq");
@@ -165,7 +165,7 @@ test("config: model lists, bounds and defaults from env", () => {
   ]);
   // Retired names left in Vercel are dropped or replaced.
   assert.deepEqual(readConfig({ GROQ_FALLBACK_MODELS: "meta-llama/llama-4-scout-17b-16e-instruct,x" }).groqModels, ["openai/gpt-oss-120b", "x"]);
-  assert.deepEqual(readConfig({ GEMINI_FALLBACK_MODELS: "gemini-3.5-flash,gemini-3.6-flash" }).geminiModels, ["gemini-3.6-flash"]);
+  assert.deepEqual(readConfig({ GEMINI_FALLBACK_MODELS: "gemini-3.5-flash,gemini-3.6-flash" }).geminiModels.filter((m) => m === "gemini-3.6-flash" || m === "gemini-3.5-flash"), ["gemini-3.6-flash"]);
   assert.deepEqual(readConfig({ OPENROUTER_API_KEY: "sk-or-12345", OPENROUTER_API_KEY_2: "sk-or-67890" }).openrouterKeys, ["sk-or-12345", "sk-or-67890"]);
   assert.deepEqual(readConfig({ GROQ_MODEL: "a", GROQ_FALLBACK_MODELS: "b,a" }).groqModels, ["a", "b"]);
   const best = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
@@ -173,7 +173,10 @@ test("config: model lists, bounds and defaults from env", () => {
   // The best first, whatever the old Vercel variable names; Georgian too.
   assert.deepEqual(readConfig({ GEMINI_MODEL: "gemini-3.5-flash-lite" }).geminiModels, best);
   assert.deepEqual(readConfig({ GEMINI_MODEL: "gemini-5-new" }).geminiModels, ["gemini-5-new", ...best]);
-  assert.equal(readConfig({}).geminiGeorgianModel, "gemini-helium");
+  // An old or weaker model in a variable never goes before the best ones.
+  assert.deepEqual(readConfig({ GEMINI_MODEL: "gemini-2.5-flash", GEMINI_FALLBACK_MODELS: "gemini-3.5-flash-lite,gemini-4-lite", GEMINI_GEORGIAN_MODEL: "gemini-3.1-flash-lite" }).geminiModels, [
+    ...best.slice(0, 3), "gemini-2.5-flash", "gemini-4-lite", ...best.slice(3),
+  ]);
 });
 
 // ── Providers (HTTP mocked) ──────────────────────────────────────────

@@ -173,10 +173,31 @@ const RECEIVED: Record<string, [string, string]> = {
   ],
 };
 
-export function requestReceivedText(language: string, withOffer: boolean): string | null {
-  const texts = RECEIVED[languageCode(language)];
+// The same when the customer already knows the price.
+const RECEIVED_PRICED: Record<string, string> = {
+  ka: "გმადლობთ! თქვენი მოთხოვნა მივიღეთ, ფასია {PRICE}. დადასტურებას მალე მოგწერთ.",
+  en: "Thank you! We have received your request, the price is {PRICE}. We will write to you soon to confirm it.",
+  ru: "Спасибо! Мы получили Ваш запрос, цена — {PRICE}. Скоро напишем Вам подтверждение.",
+  tr: "Teşekkürler! Talebinizi aldık, fiyat {PRICE}. Onay için kısa süre içinde size yazacağız.",
+  ar: "شكرًا لكم! استلمنا طلبكم، والسعر هو {PRICE}. سنكتب لكم قريبًا للتأكيد.",
+};
+
+export function requestReceivedText(language: string, withOffer: boolean, price = 0): string | null {
+  const code = languageCode(language);
+  if (price > 0) return RECEIVED_PRICED[code]?.replace("{PRICE}", `${price} ₾`) || null;
+  const texts = RECEIVED[code];
   return texts ? texts[withOffer ? 0 : 1] : null;
 }
+
+// The manager confirmed in a word or two ("დაადასტურე"): what the customer reads.
+const CONFIRMED: Record<string, string> = {
+  ka: "თქვენი ჯავშანი დადასტურებულია! გმადლობთ, რომ Georgia Trips აირჩიეთ.",
+  en: "Your booking is confirmed! Thank you for choosing Georgia Trips.",
+  ru: "Ваше бронирование подтверждено! Спасибо, что выбрали Georgia Trips.",
+  tr: "Rezervasyonunuz onaylandı! Georgia Trips'i seçtiğiniz için teşekkürler.",
+  ar: "تم تأكيد حجزكم! شكرًا لاختياركم Georgia Trips.",
+};
+export const confirmedText = (language: string) => CONFIRMED[languageCode(language)] || CONFIRMED.en;
 
 // The inbox model names the language ("English", "ქართული"); the website one
 // gives the ISO code. Either way: ka, en, ru, tr, ar, or "" for others.
@@ -251,7 +272,10 @@ export function followUpText(language: string, afterOffer: boolean): string {
 export const isFollowUpText = (text: string) => Object.values(FOLLOW_UP).some((t) => t.includes(String(text || "").trim()));
 
 // The fixed "request received" texts: then we wait for the manager, not the customer.
-export const isReceivedText = (text: string) => Object.values(RECEIVED).some((t) => t.includes(String(text || "").trim()));
+export const isReceivedText = (text: string) => {
+  const t = String(text || "").trim();
+  return Object.values(RECEIVED).some((x) => x.includes(t)) || Object.values(RECEIVED_PRICED).includes(t.replace(/\d+(?:[.,]\d+)? ₾/, "{PRICE}"));
+};
 
 // Looks unfinished: ends in a comma, "..." or a joining word, or is a few
 // words without an end mark in the middle of a burst.

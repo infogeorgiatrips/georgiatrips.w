@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { alertNewMessages, processWebhook, verifySignature } from "../../../lib/server/whatsapp";
-import { answerNewMessages, sendDueOffers } from "../../../lib/server/inboxAi";
+import { answerNewMessages, noteTeamMessages, sendDueOffers } from "../../../lib/server/inboxAi";
 import { keepManagerWindowOpen } from "../../../lib/server/tourRequests";
 
 // Meta's WhatsApp webhook (Meta app → WhatsApp → Configuration).
@@ -36,7 +36,10 @@ export async function POST(request) {
   // Saved before answering: on an error Meta gets a 500 and retries, so no
   // message is lost. Only the Telegram alert waits until after the reply.
   try {
-    const alerts = await processWebhook(body);
+    const team = [];
+    const alerts = await processWebhook(body, team);
+    // The team told a customer that the booking is confirmed: it is stored.
+    if (team.length) after(() => noteTeamMessages(team));
     if (alerts.length) {
       after(() => alertNewMessages(alerts));
       after(() => answerNewMessages(alerts.map((a) => ({ channel: "whatsapp", id: a.phone }))));

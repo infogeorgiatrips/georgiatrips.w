@@ -62,7 +62,7 @@ const AI_MODES = [
   ["auto", "ავტომატური"],
 ];
 
-const AI_PAUSE_MS = 3 * 60 * 60 * 1000;
+const AI_PAUSE_MS = 4 * 60 * 60 * 1000;
 
 const STATUS_TICKS = { sent: "✓", delivered: "✓✓", read: "✓✓", failed: "⚠" };
 
@@ -280,7 +280,7 @@ export default function InboxManager({ tours = [] }) {
   };
 
   // A suggested reply is shown until anything newer is written in the chat.
-  // The assistant pauses for 3 hours after the team writes in a chat (inboxAi.js).
+  // The assistant pauses for 4 hours after the team writes in a chat (inboxAi.js).
   const lastTeamAt = Math.max(0, ...messages.filter((m) => m.direction === "out" && m.source !== "ai" && m.type !== "reaction").map((m) => m.timestamp));
   const aiPausedUntil = lastTeamAt + AI_PAUSE_MS > Date.now() ? lastTeamAt + AI_PAUSE_MS : 0;
 

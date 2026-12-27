@@ -5,7 +5,7 @@ import { sendTelegram } from "../server/notifyBooking";
 import { readConfig, type AiConfig } from "./config.ts";
 import { generateWithFallback, AllProvidersFailed, type Attempt } from "./fallback.ts";
 import { buildSystemPrompt } from "./prompt.ts";
-import { configFor, providersFor } from "./json.ts";
+import { providersFor } from "./json.ts";
 import { knowledgeFor } from "./knowledge.ts";
 import { cacheable, quickReply, ReplyCache } from "./quick.ts";
 import { mixedScript, polish } from "./polish.ts";
@@ -148,7 +148,7 @@ export async function answer(input: AnswerInput, config: AiConfig = readConfig()
   const cached = cacheKey ? replyCache.get(cacheKey) : null;
   if (cached) out = fromReply(cached, { ...blankMeta("cache"), knowledge: retrieved.chunks });
 
-  const providers = providersFor(configFor(turns, config));
+  const providers = providersFor(config);
   const decision = route(turns, {
     defaultProvider: config.defaultProvider,
     fallbackEnabled: config.fallbackEnabled,

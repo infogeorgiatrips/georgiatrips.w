@@ -75,7 +75,7 @@ mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () =
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
 mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "- Tour \"Gonio Tour\": group ₾60 per person" } });
 // Only chatBookings.js reads the tours and stores bookings (chat-bookings.test.mjs).
-mock.module(at("server/chatBookings.js"), { exports: { bookFromChat: async () => "exists", readChatBooking: async () => ({}), savedFromChat: async () => [] } });
+mock.module(at("server/chatBookings.js"), { exports: { bookFromChat: async () => "exists", readChatBooking: async () => ({}), savedFromChat: async () => [], confirmationWaits: async () => null, finalWord: () => false, mayConfirm: () => false } });
 mock.module(at("server/siteBrief.js"), {
   exports: { buildSiteBrief: async () => "- [Gonio Tour](https://x/en/tours/gonio): group ₾60 per person; private, price per vehicle: sedan ₾250, Sprinter minibus ₾600. Stops: Gonio" },
 });
@@ -108,7 +108,7 @@ async function customer(text, type = "text") {
 }
 
 const QUESTION =
-  "Hi, what’s the total price for a private minibus for 12 passengers with luggage from Tbilisi Airport to Gudauri Lodge on Sunday, 7 February 2027?\n Thanks";
+  "Hi, what’s the total price for a private minibus for 12 passengers with luggage from Tbilisi Airport to Gudauri Lodge on Sunday, 7 February 2027 at 15:00?\n Thanks";
 const transfer = (patch = {}) => ({
   language: "English",
   reply: "For 12 passengers in a Sprinter minibus from Tbilisi Airport to Gudauri on 7 February 2027, the price is {PRICE}. Does that suit you? 🚐",

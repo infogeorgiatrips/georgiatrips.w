@@ -5,7 +5,6 @@ import { createGroqProvider } from "./providers/groq.ts";
 import { createOpenRouterProvider } from "./providers/openrouter.ts";
 import { createClaudeProvider } from "./providers/claude.ts";
 import { route } from "./router.ts";
-import { requestTokens } from "./limits.ts";
 import type { ChatTurn, Provider, ProviderName } from "./types.ts";
 
 // One JSON answer in a shape of the caller's own, from whichever free model
@@ -18,7 +17,7 @@ export interface JsonRequest {
   turns: ChatTurn[];
   // Plain JSON Schema (schema.ts toJsonSchema converts Gemini's dialect).
   schema: Record<string, unknown>;
-  // "auto": the router decides by the conversation.
+  // "auto": the best models first (BEST_ORDER).
   prefer?: "auto" | ProviderName;
   // A short version for models the full prompt is too large for (compact.ts).
   compact?: { system: string; turns: ChatTurn[] };
@@ -44,22 +43,23 @@ export function providersFor(config: AiConfig): Provider[] {
   ];
 }
 
-const LARGE_REQUEST = 8000;
+// Gemini's models write best and read the whole company brief; then OpenRouter,
+// which reads it too; Groq's free models take 8 000 tokens a minute, so they
+// come last, with the short version if there is one. Every request keeps to
+// this order, short ones too: no provider gets a turn while a better one still
+// has quota.
+const BEST_ORDER: ProviderName[] = ["gemini", "openrouter", "groq"];
+// The best Gemini models are not given up at the first "overloaded" (503):
+// they are asked again after a pause before a weaker one gets a turn, and the
+// next customer's request starts with them again.
+const HOLD_BEST = 2;
+// They think a little before they write: a slow answer of theirs is better
+// than a quick one of a weaker model.
+const BEST_TIMEOUT_MS = 22000;
 // An overloaded Gemini model is asked again after this pause (fallback.ts).
 const RETRY_PAUSE_MS = 2500;
 // Gemini's timeouts leave this much for the providers after it.
 const KEEP_FOR_NEXT_MS = 10000;
-
-const GEORGIAN = /[\u10A0-\u10FF\u1C90-\u1CBF]/u;
-
-// For a customer writing in Georgian, the Gemini model that writes Georgian
-// best goes first; the others stay as fallbacks.
-export function configFor(turns: ChatTurn[], config: AiConfig): AiConfig {
-  const latest = turns.filter((t) => t.role === "user").at(-1)?.text || "";
-  const first = config.geminiGeorgianModel;
-  if (!GEORGIAN.test(latest) || !first) return config;
-  return { ...config, geminiModels: [first, ...config.geminiModels.filter((m) => m !== first)] };
-}
 
 export function aiReady(config: AiConfig = readConfig()): boolean {
   return providersFor(config).some((p) => p.configured);
@@ -79,25 +79,21 @@ export function allModels(config: AiConfig = readConfig()): { provider: Provider
     .flatMap((p) => p.models.map((model) => ({ provider: p.name, model })));
 }
 
-export async function generateJson(req: JsonRequest, baseConfig: AiConfig = readConfig()): Promise<JsonResult> {
-  const config = configFor(req.turns, baseConfig);
-  const providers = providersFor(config);
+export async function generateJson(req: JsonRequest, config: AiConfig = readConfig(), providers: Provider[] = providersFor(config)): Promise<JsonResult> {
   const available = providers.filter((p) => p.configured).map((p) => p.name);
   const decision = route(req.turns, {
-    defaultProvider: req.prefer && req.prefer !== "auto" ? req.prefer : config.defaultProvider,
+    defaultProvider: req.prefer || "auto",
     fallbackEnabled: config.fallbackEnabled,
     available,
     claudeRole: config.claudeRole,
   });
-  // A large prompt (the inbox sends the whole company brief, ~11 000
-  // tokens) goes first to the providers that can read all of it: Gemini, then
-  // OpenRouter. Groq's free models take 8 000 tokens a minute, so they come
-  // after them, with the short version if there is one.
   const maxTokens = req.maxTokens || 1200;
-  if (requestTokens({ system: req.system, turns: req.turns, maxTokens }) > LARGE_REQUEST && decision.order.includes("gemini") && !(req.prefer && req.prefer !== "auto")) {
-    const free: ProviderName[] = (["gemini", "openrouter", "groq"] as ProviderName[]).filter((p) => decision.order.includes(p));
-    // The free ones in this order, in the places they already had; Claude stays where it is.
-    decision.order = decision.order.map((p) => (p === "claude" ? p : (free.shift() as ProviderName)));
+  if (config.fallbackEnabled) {
+    // The free ones in this order, in the places they already had; Claude and
+    // a provider asked for by name stay where they are.
+    const fixed = (p: ProviderName) => p === "claude" || p === req.prefer;
+    const free = BEST_ORDER.filter((p) => decision.order.includes(p) && !fixed(p));
+    decision.order = decision.order.map((p) => (fixed(p) ? p : (free.shift() as ProviderName)));
   }
   const models = providers.filter((p) => p.configured).reduce((n, p) => n + p.models.length, 0);
   const { result, attempts, compact } = await generateWithFallback(
@@ -106,7 +102,7 @@ export async function generateJson(req: JsonRequest, baseConfig: AiConfig = read
     { system: req.system, turns: req.turns, schema: req.schema, maxTokens, timeoutMs: config.timeoutMs, compact: req.compact },
     // Every free model once if need be: each has a free quota of its own.
     // Claude (paid) is held back as the reserve unless routed first.
-    { maxAttempts: Math.max(config.maxAttempts, models), budgetMs: req.budgetMs || 40000, reserve: decision.reserve, retryPauseMs: RETRY_PAUSE_MS, keepForNextMs: KEEP_FOR_NEXT_MS }
+    { maxAttempts: Math.max(config.maxAttempts, models), budgetMs: req.budgetMs || 45000, reserve: decision.reserve, retryPauseMs: RETRY_PAUSE_MS, keepForNextMs: KEEP_FOR_NEXT_MS, hold: { provider: "gemini", models: HOLD_BEST, timeoutMs: Math.max(config.timeoutMs, BEST_TIMEOUT_MS) } }
   );
   if (!result.json) throw new AllProvidersFailed(attempts);
   return { json: result.json, provider: result.provider, model: result.model, compact, attempts };

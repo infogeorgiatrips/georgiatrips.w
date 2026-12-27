@@ -150,3 +150,64 @@ test("follow-up: gentle, in the customer's language, recognised so it is never s
   assert.ok(!isFollowUpText("Hello"));
   assert.ok(isReceivedText(requestReceivedText("en", true)!));
 });
+
+// ── 27 December 2026: five Gemini keys in Vercel, two in the panel, and weaker
+// models used while the best one still had quota ──
+test("keys: every reasonable name is found; what is not used is named", async () => {
+  const { keySources } = await import("../keys.ts");
+  const key = (n: number) => `AIzaSy${String(n).repeat(33)}`;
+  const env = {
+    GEMINI_API_KEY: key(1), GEMINI_2: key(2), API_KEY_GEMINI_3: key(3), GOOGLE_API_KEY_4: key(4), GEMNI_5: key(5), GOOGLE_GENERATIVE_AI_API_KEY: key(6),
+    GEMINI_MODEL: "gemini-helium", GEMINI_THINKING_LEVEL: "low", GEMINI_API_KEY_9: key(1),
+    GOOGLE_PLACES_API_KEY: key(7), FIREBASE_API_KEY: key(8), NEXT_PUBLIC_GEMINI_KEY: key(8), MY_SECOND_ACCOUNT: key(9),
+  };
+  assert.deepEqual(new Set(keysFrom(env, "GEMINI")), new Set([1, 2, 3, 4, 5, 6].map(key)));
+  assert.equal(keysFrom(env, "GEMINI")[0], key(1));
+  const rest = keySources(env, "GEMINI").filter((s) => s.status !== "ok");
+  assert.deepEqual(rest.map((s) => [s.name, s.status]), [["GEMINI_API_KEY_9", "duplicate"], ["MY_SECOND_ACCOUNT", "unnamed"]]);
+});
+
+const env5 = { GEMINI_API_KEY: "AIzaKeyNumber1", GEMINI_API_KEY_2: "AIzaKeyNumber2", GROQ_API_KEY: "gsk_12345678", OPENROUTER_API_KEY: "sk-or-12345", AI_DEFAULT_PROVIDER: "groq" };
+const perDay = { error: { message: "You exceeded your current quota", details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "20" }] }, { retryDelay: "38s" }] } };
+
+test("best first: a short question too goes to the best model on every account before any other", async () => {
+  const { generateJson, providersFor } = await import("../json.ts");
+  const config = readConfig(env5);
+  const calls: string[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    const model = /models\/([^:]+):/.exec(url)![1];
+    calls.push(`${model} ${String((init?.headers as Record<string, string>)["x-goog-api-key"]).slice(-1)}`);
+    return model === "gemini-helium" ? json(perDay, 429) : ok();
+  };
+  const providers = [createGeminiProvider({ apiKey: config.geminiKeys, models: config.geminiModels, fetchImpl }), ...providersFor(config).slice(1)];
+  const ask = () => generateJson({ system: "s", turns: [{ role: "user", text: "How much is it?" }], schema }, config, providers);
+  const r = await ask();
+  assert.equal(r.provider, "gemini");
+  assert.deepEqual(calls, ["gemini-helium 1", "gemini-helium 2", "gemini-4-hydrogen 1"]);
+  // A daily quota, although Google also says "retry in 38 s"; its size is read.
+  assert.ok(r.attempts[0].keys?.every((k) => k.daily));
+  assert.match(r.attempts[0].message!, /limit: 20/);
+});
+
+test("best first: an overloaded best model is asked again before a weaker one, and by the next customer", async () => {
+  const calls: string[] = [];
+  let fail = 1;
+  const fetchImpl: FetchLike = async (url) => {
+    calls.push(/models\/([^:]+):/.exec(url)![1]);
+    return fail-- > 0 ? json({ error: { message: "overloaded" } }, 503) : ok();
+  };
+  const g = createGeminiProvider({ apiKey: "k", models: ["best", "second", "weak"], fetchImpl });
+  const run = () =>
+    generateWithFallback([g], ["gemini"], { system: "s", turns: [{ role: "user", text: "x" }], schema, maxTokens: 50, timeoutMs: 5000 }, {
+      maxAttempts: 9, budgetMs: 40000, retryPauseMs: 2500, wait: async () => {}, hold: { provider: "gemini", models: 2, timeoutMs: 20000 },
+    });
+  await run();
+  assert.deepEqual(calls, ["best", "best"]);
+  calls.length = 0;
+  fail = 2;
+  await run();
+  assert.deepEqual(calls, ["best", "best", "second"]);
+  calls.length = 0;
+  await run();
+  assert.deepEqual(calls, ["best"]);
+});

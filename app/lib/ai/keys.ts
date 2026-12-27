@@ -11,14 +11,16 @@ import { ProviderError, type ProviderName } from "./types.ts";
 // Keys come from the environment: GEMINI_API_KEY, GEMINI_API_KEY_2,
 // GEMINI_API_KEY_3 ... or several in one variable, separated by commas or
 // spaces. The name is read generously (GEMINI_API_KEY2, GEMINI_KEY_3,
-// gemini_api_key_4), and the admin panel names every variable that was found
-// but not used, because a key ignored in silence looks like a bug (the same for
-// GROQ_ and OPENROUTER_). A key that failed rests for a while (per server instance).
+// gemini_api_key_4, API_KEY_GEMINI_2, GEMINI_5, GOOGLE_API_KEY_3), and the
+// admin panel names every variable that was found but not used, because a key
+// ignored in silence looks like a bug (the same for GROQ_ and OPENROUTER_).
+// A key that failed rests for a while (per server instance).
 
 export interface KeySource {
   // The variable's name in Vercel; never its value.
   name: string;
-  status: "ok" | "empty" | "invalid" | "duplicate";
+  // "unnamed": holds a Google key, but the name does not say it is Gemini's.
+  status: "ok" | "empty" | "invalid" | "duplicate" | "unnamed";
   // Last 4 characters of a key in use.
   end?: string;
   // The variable that already holds the same key.
@@ -28,15 +30,26 @@ export interface KeySource {
 // Is this variable meant to hold a key of this provider?
 const isKeyName = (name: string, prefix: string) => {
   const n = name.toUpperCase();
-  return n.startsWith(prefix) && /KEY|API/.test(n.slice(prefix.length)) && !/MODEL|URL/.test(n);
+  if (/MODEL|URL|NEXT_PUBLIC/.test(n)) return false;
+  // The names Google's own examples use for a Gemini key.
+  if (prefix === "GEMINI" && /^GOOGLE_(GENERATIVE_AI_|GENAI_|AI_|AI_STUDIO_)?(API_?)?KEYS?_?\d*$/.test(n)) return true;
+  return n.includes(prefix) && /KEY|API/.test(n.replace(prefix, ""));
 };
+
+// Keys of Google AI Studio look like this; Maps and Firebase keys do too.
+const GOOGLE_KEY = /^["']?(AIza[\w-]{30,}|AQ\.[\w-]{20,})["']?$/;
+// Google keys of the site's other services, never to be used for the AI.
+const OTHER_GOOGLE = /NEXT_PUBLIC|FIREBASE|PLACE|MAP|YOUTUBE|CLIENT|OAUTH|SECRET|TOKEN|ANALYTICS|SEARCH|TRANSLATE|PAGESPEED|PSI|CRUX/;
+// "GEMINI_2", "GEMINI-3", "GEMNI_KEY": no KEY in the name, or a typing mistake,
+// but the value is a Google key.
+const nearlyGemini = (name: string) => /GEM+[IE]?N+[IY]|GIMINI|GENIMI|GEMIMI/.test(name.toUpperCase());
 
 function readKeys(env: Record<string, string | undefined>, prefix: string): { keys: string[]; sources: KeySource[] } {
   const main = `${prefix}_API_KEY`;
   // GEMINI_API_KEY is account 1, then by number; names without one are last.
   const place = (n: string) => (n === main ? 0 : Number(/\d+/.exec(n)?.[0] ?? Infinity));
   const names = Object.keys(env)
-    .filter((n) => isKeyName(n, prefix))
+    .filter((n) => isKeyName(n, prefix) || (prefix === "GEMINI" && nearlyGemini(n) && !OTHER_GOOGLE.test(n.toUpperCase()) && GOOGLE_KEY.test(String(env[n] || "").trim())))
     .sort((a, b) => (place(a) === place(b) ? a.localeCompare(b) : place(a) - place(b)));
   const owner = new Map<string, string>();
   const sources: KeySource[] = [];
@@ -53,6 +66,13 @@ function readKeys(env: Record<string, string | undefined>, prefix: string): { ke
         owner.set(key, name);
         sources.push({ name, status: "ok", end: key.slice(-4) });
       }
+    }
+  }
+  // A Google key under a name that says nothing about Gemini: shown, not used.
+  if (prefix === "GEMINI") {
+    for (const [name, value] of Object.entries(env)) {
+      const key = String(value || "").trim().replace(/^["']+|["']+$/g, "");
+      if (!names.includes(name) && !OTHER_GOOGLE.test(name.toUpperCase()) && GOOGLE_KEY.test(key) && !owner.has(key)) sources.push({ name, status: "unnamed", end: key.slice(-4) });
     }
   }
   return { keys: [...owner.keys()], sources };
