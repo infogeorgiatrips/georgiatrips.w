@@ -395,7 +395,13 @@ async function importToInbox(token, mail, account, ourAddresses) {
         timestamp: m.receivedAt,
       },
     }));
-  await saveMessages("email", items, { live: true });
+  const saved = (await saveMessages("email", items, { live: true })) || [];
+  // The team's Android app: the customer's newest mail, not the thread's history.
+  const arrived = saved.filter((i) => i.record.direction === "in" && Date.now() - i.record.timestamp < ANSWER_WITHIN_MS).pop();
+  if (arrived) {
+    const { pushChats } = await import("./pushDevices");
+    await pushChats([{ channel: "email", id: address, name: arrived.profileName || address, text: arrived.record.text, at: arrived.record.timestamp }]);
+  }
   const latestIn = [...list].reverse().find((m) => m.fromEmail.toLowerCase() === address) || mail;
   await setEmailMeta(address, {
     threadId: latestIn.threadId,

@@ -36,7 +36,7 @@ function setCached(token, data) {
   tokenCache.set(token, { timestamp: Date.now(), data });
 }
 
-function getAdminApp() {
+export function getAdminApp() {
   if (getApps().length) return getApps()[0];
 
   const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID || DEFAULT_PROJECT_ID;

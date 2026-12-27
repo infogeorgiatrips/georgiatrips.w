@@ -287,7 +287,11 @@ export async function importPartnerMails(mails, account, { upcomingOnly = false,
       if (total) total[result === "exists" ? "existing" : "created"]++;
       if (result === "exists") continue;
       booked.add(mail.id);
-      if (notify) await notifyNewBooking(booking, "✅ GetYourGuide: დადასტურებული ჯავშანი დაემატა ადმინში");
+      if (notify) {
+        await notifyNewBooking(booking, "✅ GetYourGuide: დადასტურებული ჯავშანი დაემატა ადმინში");
+        const { pushNewBooking } = await import("./pushDevices");
+        await pushNewBooking(booking);
+      }
     } catch (err) {
       console.error("[getyourguide]", reference, err?.message || err);
     }

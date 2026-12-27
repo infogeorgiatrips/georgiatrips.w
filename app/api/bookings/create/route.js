@@ -426,6 +426,8 @@ export async function POST(request) {
       )
     );
 
+    after(async () => (await import("../../../lib/server/pushDevices")).pushNewBooking(bookingDoc));
+
     // 8. Record coupon usage & increment count if discount was applied
     // (a booking in the backup records it when it is moved to Firestore).
     if (couponUse && !inBackup) {

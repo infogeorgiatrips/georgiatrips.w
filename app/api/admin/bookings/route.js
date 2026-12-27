@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
 import { parseManualBooking, storeNewBooking } from "../../../lib/server/newBookings";
 import { importGetYourGuide } from "../../../lib/server/mailReader";
@@ -22,6 +22,8 @@ export async function POST(request) {
       if (result === "exists") {
         return NextResponse.json({ error: `ჯავშანი ${booking.bookingId} უკვე არის სიაში.` }, { status: 409 });
       }
+      // The rest of the team, on their phones.
+      after(async () => (await import("../../../lib/server/pushDevices")).pushNewBooking(booking));
       return NextResponse.json({ bookingId: booking.bookingId, waiting: result === "waiting" });
     }
     if (payload.action === "import-getyourguide") return NextResponse.json(await importGetYourGuide());

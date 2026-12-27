@@ -218,6 +218,9 @@ export async function processWebhook(body) {
 
 export async function alertNewMessages(alerts) {
   if (!alerts.length) return;
+  // The team's Android app (loaded here: replies and photos never need it).
+  const { pushChats } = await import("./pushDevices");
+  await pushChats(alerts.filter((a) => a.record.type !== "reaction").map(({ phone, profileName, record }) => ({ channel: "whatsapp", id: phone, name: profileName, text: record.text, at: record.timestamp })));
   const lines = alerts.map(({ phone, profileName, record }) => `${profileName || `+${phone}`} (+${phone}):\n${record.text}`);
   const phones = [...new Set(alerts.map((a) => a.phone))];
   await sendTelegram(

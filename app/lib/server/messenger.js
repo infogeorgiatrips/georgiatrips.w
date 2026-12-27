@@ -131,6 +131,9 @@ export async function processWebhook(body) {
 
 export async function alertNewMessages(alerts) {
   if (!alerts.length) return;
+  // The team's Android app.
+  const { pushChats } = await import("./pushDevices");
+  await pushChats(alerts.map(({ channel, id, name, record }) => ({ channel, id, name, text: record.text, at: record.timestamp })));
   const label = CHANNEL_LABELS[alerts[0].channel];
   const lines = alerts.map(({ name, record }) => `${name || "მომხმარებელი"}:\n${record.text}`);
   await sendTelegram(`💬 ${label}\n\n${lines.join("\n\n")}\n\nადმინი: ${SITE_URL}/admin`, alerts[0].channel);
