@@ -82,6 +82,8 @@ mock.module(at("server/gmailApi.js"), { exports: { sendEmail: async () => {} } }
 mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () => {} } });
 mock.module(at("server/aiExamples.js"), { exports: { approvedExamples: async () => [] } });
 mock.module(at("ai/knowledge.ts"), { exports: { publishedKnowledgeText: async () => "", compactKnowledge: async () => () => "" } });
+// Only chatBookings.js reads the tours and stores bookings (chat-bookings.test.mjs).
+mock.module(at("server/chatBookings.js"), { exports: { bookFromChat: async () => "exists", readChatBooking: async () => ({}), savedFromChat: async () => [] } });
 mock.module(at("server/siteBrief.js"), { exports: { buildSiteBrief: async () => "brief" } });
 mock.module(at("ai/json.ts"), {
   exports: {

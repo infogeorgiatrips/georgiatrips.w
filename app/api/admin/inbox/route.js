@@ -4,6 +4,7 @@ import {
   CHANNELS,
   InboxError,
   getConfig,
+  getConversation,
   listContacts,
   listConversations,
   listMessages,
@@ -17,11 +18,13 @@ import {
 import { importFromFirestore } from "../../../lib/server/inboxImport";
 import { autoLearnChats, learnFromSelection } from "../../../lib/server/chatLearning";
 import { checkKeys } from "../../../lib/ai/json.ts";
+import { chatOrders, noteChatBooking } from "../../../lib/server/chatBookings";
 import { saveForwardSettings, submitTemplate, templateStatus } from "../../../lib/server/tourRequests";
 import {
   AI_MODES,
   MAX_INSTRUCTIONS,
   PILOT,
+  chatBookingForm,
   discardLearnedDraft,
   forwardRequestDraft,
   getAiSettings,
@@ -49,6 +52,9 @@ import {
 //   POST { action: "ai-learned-discard" }            drop the notes it proposed since the last approval
 //   POST { action: "request-forward", channel, id, summary }  pilot: send a ready request on to the manager
 //   POST { action: "request-draft-clear", channel, id }       pilot: drop a ready request
+//   POST { action: "booking-orders" }                         orders in the chats that are not booked yet
+//   POST { action: "booking-form", channel, id }              the booking form's values, read from the chat
+//   POST { action: "booking-saved", channel, id, bookingId, type, date, title }  that chat's booking was stored
 export const dynamic = "force-dynamic";
 // The AI test and a round of learning may wait on three Gemini models in turn.
 export const maxDuration = 120;
@@ -164,6 +170,22 @@ export async function POST(request) {
     // Is every Gemini / Groq key accepted? (no quota is spent)
     if (payload.action === "ai-keys-check") {
       return NextResponse.json({ keys: await checkKeys() });
+    }
+    if (payload.action === "booking-orders") return NextResponse.json({ orders: await chatOrders() });
+    if (payload.action === "booking-form") {
+      const channel = channelOf(payload.channel);
+      try {
+        return NextResponse.json(await chatBookingForm(channel, String(payload.id || "")));
+      } catch (err) {
+        return NextResponse.json({ error: `ჩატი ვერ წავიკითხე: ${err.message}` }, { status: err.status || 502 });
+      }
+    }
+    if (payload.action === "booking-saved") {
+      const channel = channelOf(payload.channel);
+      const id = String(payload.id || "");
+      if (!payload.bookingId || !(await getConversation(channel, id))) throw new InboxError("not_found", 404);
+      await noteChatBooking(channel, id, payload);
+      return NextResponse.json({ ok: true });
     }
     if (payload.action === "ai-chat") {
       await setAiOff(channelOf(payload.channel), String(payload.id || ""), payload.off);

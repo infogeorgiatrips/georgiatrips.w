@@ -9,6 +9,7 @@ import {
   BOOKING_STATUSES,
   generateAccessToken,
   generateBookingId,
+  individualTourTitle,
   isValidPhone,
   splitCommission,
 } from "../bookingModel";
@@ -110,16 +111,19 @@ export function parseManualBooking(input, by) {
   if (!Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 100) throw invalid("საკომისიო 0-დან 100%-მდე უნდა იყოს.");
   if (type === "transfer" && (!pickup || !dropoff)) throw invalid("ჩაწერეთ, საიდან და სად არის ტრანსფერი.");
   const title = clip(f.tourTitle, 300);
-  if (type === "tour" && !title) throw invalid("ჩაწერეთ ან აირჩიეთ ტური.");
+  // The customer's own route: stored as a private tour, titled as such.
+  const custom = type === "tour" && f.tourType === "custom";
+  if (type === "tour" && !title) throw invalid(custom ? "ჩაწერეთ ტურის მარშრუტი." : "ჩაწერეთ ან აირჩიეთ ტური.");
+  const language = LANGUAGES.includes(f.language) ? f.language : "en";
 
   return buildBooking({
     bookingId: source === "getyourguide" && GYG_REFERENCE.test(reference) ? reference : generateBookingId(),
     status: f.status === BOOKING_STATUSES.PENDING ? BOOKING_STATUSES.PENDING : BOOKING_STATUSES.CONFIRMED,
     type,
-    tourId: type === "tour" ? clip(f.tourId, 200) : "",
-    tourTitle: type === "transfer" ? `Transfer: ${pickup.slice(0, 80)} → ${dropoff.slice(0, 80)}` : title,
-    tourType: type === "transfer" || f.tourType === "private" ? "private" : "group",
-    customer: { fullName: name, phone, whatsapp: phone, email: clip(f.email, 160), language: LANGUAGES.includes(f.language) ? f.language : "en" },
+    tourId: type === "tour" && !custom ? clip(f.tourId, 200) : "",
+    tourTitle: type === "transfer" ? `Transfer: ${pickup.slice(0, 80)} → ${dropoff.slice(0, 80)}` : custom ? individualTourTitle(title, language) : title,
+    tourType: type === "transfer" || custom || f.tourType === "private" ? "private" : "group",
+    customer: { fullName: name, phone, whatsapp: phone, email: clip(f.email, 160), language },
     trip: {
       date,
       time,

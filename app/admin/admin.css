@@ -1040,7 +1040,7 @@
 .wa-conv-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 0.85rem; }
 .wa-thread { display: flex; flex-direction: column; min-height: 0; background: #f7f5f0; }
 .wa-empty { margin: auto; }
-.wa-thread-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: #fff; border-bottom: 1px solid #e2e8f0; }
+.wa-thread-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; background: #fff; border-bottom: 1px solid #e2e8f0; }
 .wa-thread-head div { display: flex; flex-direction: column; }
 .wa-thread-head small { font-size: 0.8rem; }
 .wa-back { display: none; }
@@ -1460,6 +1460,14 @@
 .mbk-head { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 1.25rem; border-bottom: 1px solid #e2e8f0; }
 .mbk-head h3 { margin: 0; font-size: 1.15rem; color: var(--gt-ink, #1e293b); }
 .mbk-body { margin: 0; padding: 1.1rem 1.25rem; overflow-y: auto; }
+.mbk-note { margin: 0; padding: 0.6rem 0.8rem; border-radius: 10px; background: #eef7f1; color: #236b48; font-size: 0.88rem; }
+.mbk-note.is-warn { background: #fbefd5; color: #7a5712; }
+.mbk-orders { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; font-size: 0.88rem; color: #334155; }
+.mbk-orders small { color: #64748b; }
+.mbk-orders ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; max-height: 11rem; margin: 0.3rem 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.mbk-orders button { width: 100%; padding: 0.5rem 0.7rem; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mbk-orders button:hover, .mbk-orders button:focus-visible { border-color: #236b48; }
+.mbk-orders button span { display: block; overflow: hidden; color: #64748b; font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
 .mbk-body .mbk-currency { flex: 0 0 6.5rem; }
 .mbk-net { margin: 0; padding: 0.6rem 0.8rem; border-radius: 10px; background: #eef7f1; color: #236b48; }
 .mbk-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; color: #334155; cursor: pointer; }

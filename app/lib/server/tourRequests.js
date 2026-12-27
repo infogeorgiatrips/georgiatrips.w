@@ -40,6 +40,9 @@ const PING_TEXT =
   "🤖 გამარჯობა! მე ვარ Georgia Trips-ის ასისტენტი გიდო, ეს სატესტო შეტყობინებაა. გთხოვთ, უპასუხეთ ნებისმიერი სიტყვით (მაგ. „ok“), რომ AI-მ მომდევნო 24 საათი შეძლოს ტურების მოთხოვნების გამოგზავნა.";
 // How the assistant opens every message to the manager.
 const GREETING = "📨 გამარჯობა! მე ვარ Georgia Trips-ის ასისტენტი გიდო.";
+// "requestSummary" of a customer who answered our offer (chatSoFar in inboxAi.js).
+export const CUSTOMER_ANSWER = /კლიენტის პასუხი/;
+const FINAL_WORD = "📅 თუ ჯავშანი საბოლოოდ დადასტურებულია, მომწერეთ „დადასტურებულია“ და ჯავშნებში ჩავწერ.";
 const CHANNEL_LABELS = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", email: "E-mail" };
 
 const DEFAULTS = { enabled: true, phone: "995599186927", name: "Travel Georgia" };
@@ -156,8 +159,11 @@ export async function forwardTourRequest({ channel, id, name, summary, customerT
     : update
       ? "\n\nგთხოვთ, შეთავაზება ამის მიხედვით მოამზადოთ."
       : "\n\nგთხოვთ, მოამზადოთ შეთავაზება და გამოგვიგზავნოთ ფასი.";
+  // The customer answered our offer: what is left is the manager's final word,
+  // which puts the booking into the list (chatBookings.js).
+  const final = update && CUSTOMER_ANSWER.test(details) ? `\n\n${FINAL_WORD}` : "";
   const text = update
-    ? `${GREETING} გიგზავნით განახლებას წინა მოთხოვნაზე (იგივე კლიენტი), სრული მოთხოვნა:\n\n${lines}${ask}`
+    ? `${GREETING} გიგზავნით განახლებას წინა მოთხოვნაზე (იგივე კლიენტი), სრული მოთხოვნა:\n\n${lines}${ask}${final}`
     : `${GREETING} გიგზავნით კლიენტის მოთხოვნას:\n\n${lines}${ask}`;
 
   let how;
@@ -174,7 +180,7 @@ export async function forwardTourRequest({ channel, id, name, summary, customerT
         language: TEMPLATE_LANGUAGE,
         // The approved template text is fixed, so the introduction rides in the parameter.
         params: [
-          oneLine(`${GREETING} გიგზავნით ${update ? "განახლებას წინა მოთხოვნაზე" : "კლიენტის მოთხოვნას"} — ${details}${offer ? ` — ${offerManagerLines(offer)}` : ""}`, 1000),
+          oneLine(`${GREETING} გიგზავნით ${update ? "განახლებას წინა მოთხოვნაზე" : "კლიენტის მოთხოვნას"} — ${details}${offer ? ` — ${offerManagerLines(offer)}` : ""}${final}`, 1000),
         ],
         text,
       });
@@ -228,6 +234,8 @@ async function rememberOpenRequest({ channel, id, name, summary, language, messa
   const rest = items.filter((r) => r !== old);
   const messageIds = [messageId, ...(old?.messageIds || [])].filter(Boolean).slice(0, 10);
   const entry = { channel, id, name, summary, language: language || old?.language || "", messageIds, at: Date.now() };
+  // Confirmed by the manager, but a detail was missing (chatBookings.js).
+  if (old?.bookingMissing) entry.bookingMissing = old.bookingMissing;
   const kept = offer || old?.offer || null;
   // The customer has been waiting since the first request: their further
   // messages do not start the wait again.
@@ -243,6 +251,14 @@ export async function findOpenRequest(channel, id) {
 export async function updateOffer(channel, id, patch) {
   const items = await listOpenRequests();
   await saveOpenRequests(items.map((r) => (r.channel === channel && r.id === id && r.offer ? { ...r, offer: { ...r.offer, ...patch } } : r)));
+}
+
+// Changes one open request.
+export async function updateRequest(channel, id, patch) {
+  const items = await listOpenRequests();
+  if (items.some((r) => r.channel === channel && r.id === id)) {
+    await saveOpenRequests(items.map((r) => (r.channel === channel && r.id === id ? { ...r, ...patch } : r)));
+  }
 }
 
 // Marks a request as answered by the manager (it stays open for follow-ups).

@@ -68,6 +68,7 @@ export const BOOKING_SOURCES = {
   whatsapp: { label: "WhatsApp" },
   facebook: { label: "Facebook / Messenger" },
   instagram: { label: "Instagram" },
+  email: { label: "E-mail" },
   office: { label: "ადგილზე / ნაცნობი" },
   partner: { label: "პარტნიორი / სასტუმრო" },
   getyourguide: { label: "GetYourGuide", platform: true, commission: GETYOURGUIDE_COMMISSION },
@@ -76,6 +77,10 @@ export const BOOKING_SOURCES = {
   bookingcom: { label: "Booking.com", platform: true },
   other: { label: "სხვა" },
 };
+
+// A tour put together for one customer, not one of the site's: its title.
+const INDIVIDUAL_TOUR = { ka: "ინდივიდუალური ტური", en: "Individual tour", ru: "Индивидуальный тур", tr: "Özel tur", ar: "جولة خاصة" };
+export const individualTourTitle = (route, lang) => `${INDIVIDUAL_TOUR[lang] || INDIVIDUAL_TOUR.en}: ${route}`;
 
 const cents = (value) => Math.round((Number(value) || 0) * 100) / 100;
 

@@ -8,6 +8,7 @@ import { listAllBookingsAdmin } from "../lib/bookingsFirestore";
 import { STATUS_CONFIG } from "../lib/bookingModel";
 import { InstagramIcon, MailIcon, MessengerIcon, WhatsAppIcon } from "../components/Icons";
 import { MessageMedia, chatKey, importOldChats, inboxAction, messageCaption, useInbox } from "./useInbox";
+import ManualBookingForm from "./ManualBookingForm";
 import WhatsAppConnection from "./WhatsAppConnection";
 import PageConnection from "./PageConnection";
 
@@ -107,7 +108,7 @@ function ChannelBadge({ channel }) {
   );
 }
 
-export default function InboxManager() {
+export default function InboxManager({ tours = [] }) {
   const [selected, setSelected] = useState(null);
   const [channelFilter, setChannelFilter] = useState("");
   const [filter, setFilter] = useState("");
@@ -118,6 +119,8 @@ export default function InboxManager() {
   const [bookingsByPhone, setBookingsByPhone] = useState(null);
   // Back from Meta's WhatsApp signup page, the settings open to finish it.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The chat a booking is being added from.
+  const [bookingChat, setBookingChat] = useState(null);
   const threadEnd = useRef(null);
 
   const { loaded, conversations, contacts, imported, ai, messages, error, markRead, refresh } = useInbox(selected);
@@ -494,6 +497,9 @@ export default function InboxManager() {
                         : "AI ჩართულია"}
                   </button>
                 )}
+                <button type="button" className="admin-btn-ghost" onClick={() => setBookingChat({ channel: current.channel, id: current.id, name: displayName(current) })}>
+                  📅 ჯავშნის დამატება
+                </button>
                 {current.requestForwardedAt > 0 && (
                   <small className="wa-connected" title="AI-მ მზა მოთხოვნა მენეჯერს გადაუგზავნა">
                     📨 გადაეგზავნა {formatClock(current.requestForwardedAt)}
@@ -698,6 +704,18 @@ export default function InboxManager() {
           )}
         </section>
       </div>
+
+      {bookingChat && (
+        <ManualBookingForm
+          chat={bookingChat}
+          tours={tours}
+          onClose={() => setBookingChat(null)}
+          onSaved={({ bookingId }) => {
+            setBookingChat(null);
+            showMsg("success", `✓ ჯავშანი ${bookingId} დაემატა.`);
+          }}
+        />
+      )}
 
       <details className="tp-card wa-demo" open={settingsOpen} onToggle={(e) => setSettingsOpen(e.currentTarget.open)}>
         <summary className="tp-subtitle">არხების მიერთება და სტატუსი</summary>

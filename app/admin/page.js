@@ -2338,7 +2338,7 @@ export default function AdminPage() {
 
           {/* TAB: INBOX (WhatsApp, Messenger and Instagram chats together) */}
           {activeTab === "inbox" && (
-            <InboxManager />
+            <InboxManager tours={existingTours} />
           )}
 
           {/* TAB: TOURS ON OTHER SITES (GetYourGuide, Tripster) */}

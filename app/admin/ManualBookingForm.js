@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "../lib/apiClient";
 import { BOOKING_CURRENCIES, BOOKING_SOURCES, formatMoney, splitCommission } from "../lib/bookingModel";
 import { VEHICLES } from "../lib/vehicles";
+import { inboxAction } from "./useInbox";
 
 // Admin "ჯავშნები" → a tour or a transfer that was agreed by phone, WhatsApp,
 // GetYourGuide or in person. Saved by /api/admin/bookings (newBookings.js).
+// It can fill itself in from a customer's chat (chatBookings.js): `chat` opens
+// it for one chat; otherwise the orders waiting in the chats are listed on top.
 
 const LANGUAGES = { en: "ინგლისური", ru: "რუსული", tr: "თურქული", ar: "არაბული", ka: "ქართული" };
 
@@ -36,19 +39,62 @@ const emptyForm = (type) => ({
   adminNotes: "",
 });
 
+const CHAT_LABELS = { whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", email: "E-mail" };
+
 const titleIn = (tour, lang) => (typeof tour.title === "string" ? tour.title : tour.title?.[lang] || tour.title?.ka || tour.title?.en || "");
 
-export default function ManualBookingForm({ type, tours = [], onClose, onSaved }) {
+export default function ManualBookingForm({ type = "tour", tours = [], chat = null, onClose, onSaved }) {
   const [form, setForm] = useState(() => emptyForm(type));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const isTransfer = type === "transfer";
+  // The chat the values came from, the orders to choose from, what the AI said.
+  const [from, setFrom] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState(null);
+  const isTransfer = form.type === "transfer";
+  const isCustom = !isTransfer && form.tourType === "custom";
   const source = BOOKING_SOURCES[form.source];
 
   const set = (key) => (e) => {
     const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     setForm((prev) => ({ ...prev, [key]: value }));
   };
+  // Another title is another tour.
+  const setTitle = (e) => setForm((prev) => ({ ...prev, tourTitle: e.target.value, tourId: "" }));
+
+  const fillFrom = async ({ channel, id, name }) => {
+    setReading(true);
+    setNote(null);
+    setError("");
+    try {
+      const { form: read, missing, saved } = await inboxAction({ action: "booking-form", channel, id });
+      const tour = tours.find((t) => t.id === read.tourId);
+      setForm({ ...emptyForm(read.type), ...read, tourTitle: tour ? titleIn(tour, "ka") : read.tourTitle, price: String(read.price), adults: String(read.adults), children: String(read.children) });
+      setFrom({ channel, id });
+      setNote({
+        warn: missing.length > 0 || saved.length > 0,
+        text: [
+          `შევსებულია ჩატიდან (${CHAT_LABELS[channel]}, ${read.name || name}). შეამოწმეთ და შეინახეთ.`,
+          missing.length > 0 && `ჩატში არ წერია: ${missing.join(", ")}.`,
+          saved.length > 0 && `ამ ჩატიდან უკვე ჩაწერილია: ${saved.slice(0, 3).map((b) => `${b.bookingId} (${b.date})`).join(", ")}.`,
+        ].filter(Boolean).join(" "),
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReading(false);
+    }
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    if (chat) fillFrom(chat);
+    // No list (the inbox is not set up): the form works without it.
+    else inboxAction({ action: "booking-orders" }).then((d) => setOrders(d.orders || []), () => {});
+  });
+
   // A platform brings its usual commission and is paid by the customer there.
   const setSource = (e) => {
     const next = BOOKING_SOURCES[e.target.value];
@@ -77,7 +123,7 @@ export default function ManualBookingForm({ type, tours = [], onClose, onSaved }
     setError("");
     try {
       // A tour picked from the list is saved under its name in the customer's language.
-      const tour = isTransfer ? null : tours.find((t) => titleIn(t, "ka") === form.tourTitle.trim());
+      const tour = isTransfer || isCustom ? null : tours.find((t) => titleIn(t, "ka") === form.tourTitle.trim());
       const booking = tour ? { ...form, tourId: tour.id, tourTitle: titleIn(tour, form.language) } : form;
       const res = await adminFetch("/api/admin/bookings", {
         method: "POST",
@@ -86,6 +132,12 @@ export default function ManualBookingForm({ type, tours = [], onClose, onSaved }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "შენახვა ვერ მოხერხდა.");
+      // So the same trip is not added from that chat again.
+      if (from) {
+        const { type: kind, date } = form;
+        const title = isTransfer ? `${form.pickup} → ${form.dropoff}` : form.tourTitle;
+        await inboxAction({ action: "booking-saved", ...from, bookingId: data.bookingId, type: kind, date, title }).catch(() => {});
+      }
       onSaved(data);
     } catch (err) {
       setError(err.message);
@@ -103,7 +155,28 @@ export default function ManualBookingForm({ type, tours = [], onClose, onSaved }
           </button>
         </header>
 
-        <div className="tpl-form mbk-body">
+        <div className="tpl-form mbk-body" inert={reading}>
+          {orders.length > 0 && !from && (
+            <div className="mbk-orders tpl-field--wide">
+              <strong>შეკვეთები ჩატებიდან</strong>
+              <small>აირჩიეთ და ფორმა თავისით შეივსება.</small>
+              <ul>
+                {orders.map((o) => (
+                  <li key={`${o.channel}:${o.id}`}>
+                    <button type="button" onClick={() => fillFrom(o)}>
+                      <b>{o.name}</b> · {CHAT_LABELS[o.channel]}
+                      <span>{o.summary}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(reading || note) && (
+            <p className={`mbk-note tpl-field--wide${note?.warn && !reading ? " is-warn" : ""}`} role="status">
+              {reading ? "🤖 AI კითხულობს ჩატს და ავსებს ფორმას..." : note.text}
+            </p>
+          )}
           {isTransfer ? (
             <>
               <label className="tpl-field">
@@ -118,22 +191,31 @@ export default function ManualBookingForm({ type, tours = [], onClose, onSaved }
           ) : (
             <>
               <label className="tpl-field tpl-field--wide">
-                ტური *
-                <input className="tpl-input" list="mbk-tours" value={form.tourTitle} onChange={set("tourTitle")} required maxLength={300} placeholder="აირჩიეთ სიიდან ან ჩაწერეთ" />
+                ტიპი
+                <select className="tpl-input" value={form.tourType} onChange={set("tourType")}>
+                  <option value="group">ჯგუფური ტური</option>
+                  <option value="private">საიტის ტური, კერძოდ</option>
+                  <option value="custom">ინდივიდუალური ტური (კლიენტის მარშრუტი)</option>
+                </select>
+              </label>
+              <label className="tpl-field tpl-field--wide">
+                {isCustom ? "მარშრუტი *" : "ტური *"}
+                <input
+                  className="tpl-input"
+                  list={isCustom ? undefined : "mbk-tours"}
+                  value={form.tourTitle}
+                  onChange={setTitle}
+                  required
+                  maxLength={300}
+                  placeholder={isCustom ? "მაგ. ბათუმი, მარტვილის კანიონი, ქუთაისი (2 დღე)" : "აირჩიეთ სიიდან ან ჩაწერეთ"}
+                />
                 <datalist id="mbk-tours">
                   {tourNames.map((name) => (
                     <option key={name} value={name} />
                   ))}
                 </datalist>
               </label>
-              <label className="tpl-field">
-                ტიპი
-                <select className="tpl-input" value={form.tourType} onChange={set("tourType")}>
-                  <option value="group">ჯგუფური</option>
-                  <option value="private">ინდივიდუალური</option>
-                </select>
-              </label>
-              <label className="tpl-field">
+              <label className="tpl-field tpl-field--wide">
                 აყვანის ადგილი
                 <input className="tpl-input" value={form.pickup} onChange={set("pickup")} maxLength={400} placeholder="სასტუმრო ან მისამართი" />
               </label>
@@ -262,7 +344,7 @@ export default function ManualBookingForm({ type, tours = [], onClose, onSaved }
           <button type="button" className="admin-btn-ghost" onClick={onClose} disabled={saving}>
             გაუქმება
           </button>
-          <button type="submit" className="admin-btn-primary" disabled={saving}>
+          <button type="submit" className="admin-btn-primary" disabled={saving || reading}>
             {saving ? "ინახება..." : "შენახვა"}
           </button>
         </footer>
