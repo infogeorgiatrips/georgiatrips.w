@@ -54,6 +54,15 @@ const CHANNELS = {
     noWindow: true,
   },
 };
+// Who wrote the assistant's message (inboxAi.js authorOf): "gemini-helium", or
+// "fixed:gemini-helium" when our code replaced the model's words with its own.
+const aiAuthor = (by) => {
+  if (!by) return "";
+  if (!by.startsWith("fixed")) return by;
+  const model = by.slice("fixed:".length);
+  return model ? `საიტის მზა ტექსტი (პასუხობდა ${model})` : "საიტის მზა ტექსტი";
+};
+
 const FILTERS = [["", "ყველა"], ...Object.entries(CHANNELS).map(([key, c]) => [key, c.label])];
 
 const AI_MODES = [
@@ -570,6 +579,7 @@ export default function InboxManager({ tours = [] }) {
                         )}
                         <small>
                           {info.sources[m.source] && `${info.sources[m.source]} · `}
+                          {m.source === "ai" && m.aiModel && <b className="inbox-ai-model">{aiAuthor(m.aiModel)} · </b>}
                           {formatTime(m.timestamp)}
                           {m.direction === "out" && STATUS_TICKS[m.status] && current.channel === "whatsapp" && (
                             <span className={m.status === "read" ? "wa-read" : ""} title={m.error || undefined}> {STATUS_TICKS[m.status]}</span>
@@ -617,7 +627,7 @@ export default function InboxManager({ tours = [] }) {
 
               {aiDraft && canReply && (
                 <div className="inbox-ai-draft">
-                  <small>🤖 AI-ის შემოთავაზებული პასუხი</small>
+                  <small>🤖 AI-ის შემოთავაზებული პასუხი{current.aiDraftModel && ` · ${aiAuthor(current.aiDraftModel)}`}</small>
                   <p>{aiDraft}</p>
                   <div>
                     <button type="button" className="admin-btn-primary" disabled={sending} onClick={(e) => handleSend(e, aiDraft, { fromAiDraft: true })}>

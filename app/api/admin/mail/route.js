@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
+import { noteDraftModel } from "../../../lib/server/inboxStore";
 import { connectUrl, disconnectMail, mailOverview, setMailDone, syncMail } from "../../../lib/server/mailReader";
 import { sendEmail } from "../../../lib/server/gmailApi";
 
@@ -44,7 +45,9 @@ export async function POST(request) {
       try {
         // An AI draft sent unchanged stays marked "ai" (as in WhatsApp).
         const source = payload.fromAiDraft === true ? "ai" : "site";
-        return NextResponse.json(await sendEmail({ to: payload.to, text: payload.text, source }));
+        const sent = await sendEmail({ to: payload.to, text: payload.text, source });
+        if (source === "ai" && sent.id) await noteDraftModel("email", sent.id).catch(() => {});
+        return NextResponse.json(sent);
       } catch (err) {
         return NextResponse.json({ error: err.message }, { status: err.status || 502 });
       }

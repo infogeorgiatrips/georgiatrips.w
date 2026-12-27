@@ -12,8 +12,9 @@ const MANAGER = "995599000000";
 const CUSTOMER = "447700900000";
 const TOMORROW = new Date(Date.now() + 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
 
-let config, chats, conversation, handled, drafts, toManager, toCustomer, telegram, answers, calls, docs, during, clock;
+let config, chats, conversation, handled, drafts, toManager, toCustomer, telegram, answers, calls, docs, during, clock, authors;
 beforeEach(() => {
+  authors = [];
   config = { ai: { mode: "auto", forward: { enabled: true, phone: MANAGER, name: "M" } } };
   chats = { [CUSTOMER]: [], [MANAGER]: [] };
   conversation = { channel: "whatsapp", id: CUSTOMER, profileName: "Ann" };
@@ -38,7 +39,7 @@ mock.module(at("server/inboxStore.js"), {
     listMessages: async (_c, id, n) => (chats[id] || []).slice(-n),
     listMessagesBetween: async () => [], listTeamMessagesAfter: async () => [], listTeamReplies: async () => [],
     markRequestForwarded: async (_c, _id, s) => void Object.assign(conversation, { requestForwardedAt: Date.now(), requestSummary: s }),
-    setAiDraft: async (_c, _id, text) => void drafts.push(text), setRequestDraft: async () => {}, teamMessageTimeFromEnd: async () => 0,
+    noteAiModel: async (_c, _id, by) => void authors.push(by), setAiDraft: async (_c, _id, text) => void drafts.push(text), setRequestDraft: async () => {}, teamMessageTimeFromEnd: async () => 0,
   },
 });
 mock.module(at("server/whatsapp.js"), {
@@ -274,6 +275,21 @@ test("one open request: the manager's answer is for it, nobody asks which one", 
   await manager("მძღოლი აეროპორტში დახვდება");
   assert.deepEqual(toCustomer, ["მძღოლი აეროპორტში დაგხვდებათ."]);
   assert.doesNotMatch(toManager.join("\n"), /რომელ/);
+});
+
+test("every message to a customer is kept with the model that wrote it, or as our fixed text", async () => {
+  answers = [reply()];
+  await customer(ASK);
+  assert.deepEqual([toCustomer, authors], [[PRICE], ["s"]]);
+  // The model asked again for what was written: our own words went instead.
+  answers = [reply({ reply: AGAIN }), reply({ reply: AGAIN })];
+  await customer("ხვალ 3 ადამიანი");
+  assert.notEqual(toCustomer[1], AGAIN);
+  assert.equal(authors[1], "fixed:s");
+  // No model at all.
+  chats[CUSTOMER] = [];
+  await customer("გამარჯობა");
+  assert.equal(authors[2], "fixed");
 });
 
 test("switched on again by the owner: the waiting customer is answered at once, until the owner writes again", async () => {

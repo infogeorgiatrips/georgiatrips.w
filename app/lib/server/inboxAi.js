@@ -59,6 +59,7 @@ import {
   listTeamMessagesAfter,
   listTeamReplies,
   releaseLock,
+  noteAiModel,
   setAiDraft,
   setConfig,
   setConfigEntry,
@@ -213,8 +214,21 @@ export function modeFor(settings, channel) {
   return settings.mode;
 }
 
-// One message to a customer's chat, in its own channel.
-async function sendToChat(channel, id, text) {
+// Who wrote a message, for the admin's chat: the model's name, or "fixed:" and
+// the name when our code put its own words in place of the model's answer.
+// `drafts`: what the model wrote (its reply, its offer text).
+const FIXED = "fixed";
+const authorOf = (text, model, drafts) =>
+  drafts.map((d) => polish(String(d || "").trim())).some((d) => d && (text.startsWith(d) || similarity(text, d) > 0.7)) ? model : `${FIXED}:${model}`;
+
+// One message to a customer's chat, in its own channel. `by`: see authorOf.
+async function sendToChat(channel, id, text, by = FIXED) {
+  const sent = await sendInChannel(channel, id, text);
+  if (sent?.id) await noteAiModel(channel, sent.id, by).catch((err) => console.error("[inbox ai] model not noted:", err?.message || err));
+  return sent;
+}
+
+async function sendInChannel(channel, id, text) {
   // The last gate: a text with an unfilled field ("{PRICE}") never goes out.
   if (hasPlaceholder(text)) throw new Error("ტექსტში შეუვსებელი ველია, არ გაიგზავნა.");
   if (channel === "whatsapp") return sendWhatsApp({ to: id, text, source: "ai" });
@@ -1372,7 +1386,7 @@ async function relayManagerReply(managerId, settings) {
     .map((m) => `${m.direction === "in" ? "Manager" : "We"}: ${clip(m.text, 600)}`)
     .join("\n");
   // Always the best model first: a short "ok" or "50" still needs the whole context.
-  const { out } = await generate(
+  const { out, model } = await generate(
     system,
     [{ role: "user", parts: [{ text: `${before ? `Earlier in this chat with the manager:\n${before}\n\n` : ""}Manager's message now:\n${managerText}${media.length ? `\n(Photos of the manager not passed on yet: ${media.length})` : ""}` }] }],
     aboutPhotos ? RELAY_PHOTO_SCHEMA : RELAY_SCHEMA,
@@ -1480,15 +1494,16 @@ async function relayManagerReply(managerId, settings) {
 
   // Sends the customer `text` and tells the owner; → whether it went.
   const deliver = async (text) => {
+    const by = authorOf(text, model, [out.reply]);
     const name = (await getConversation(target.channel, target.id).catch(() => null))?.profileName || (target.channel === "whatsapp" ? `+${target.id}` : "მომხმარებელი");
     let how;
     const relayMode = await chatMode(settings, target.channel, target.id);
     try {
       if (relayMode === "auto") {
-        await sendToChat(target.channel, target.id, text);
+        await sendToChat(target.channel, target.id, text, by);
         how = "გაეგზავნა კლიენტს";
       } else {
-        await setAiDraft(target.channel, target.id, text);
+        await setAiDraft(target.channel, target.id, text, by);
         how = "მონახაზად ჩაიწერა კლიენტის ჩატში";
       }
     } catch (err) {
@@ -1569,10 +1584,10 @@ async function deliverOffer(request, price, by) {
     const text = polish(offerMessage(offer.text, price));
     let status;
     if ((await chatMode(settings, request.channel, request.id)) === "auto") {
-      await sendToChat(request.channel, request.id, text);
+      await sendToChat(request.channel, request.id, text, offer.writtenBy);
       status = "sent";
     } else {
-      await setAiDraft(request.channel, request.id, text);
+      await setAiDraft(request.channel, request.id, text, offer.writtenBy || FIXED);
       status = "drafted";
     }
     await updateOffer(request.channel, request.id, { status, price, by, sentAt: Date.now() });
@@ -1858,11 +1873,11 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     const newer = (await listMessages(channel, id, 6)).filter((m) => !isReaction(m) && m.timestamp > last.timestamp);
     return newer.some((m) => (m.direction === "in" ? !since : m.source !== "ai"));
   };
-  const deliver = async (text) => {
+  const deliver = async (text, by = FIXED) => {
     if (mode === "auto") {
-      await sendToChat(channel, id, text);
+      await sendToChat(channel, id, text, by);
     } else {
-      await setAiDraft(channel, id, text);
+      await setAiDraft(channel, id, text, by);
     }
   };
 
@@ -1923,8 +1938,11 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const system = systemPrompt(channel, brief, { ...settings, examples, language }) + chat;
   const compact = await shortVersion(channel, contents, { instructions: settings.instructions, language, chat });
   let out;
+  // The answer in use as the model gave it, before our code changes it.
+  let written;
   try {
-    ({ out } = await generate(system, contents, REPLY_SCHEMA, { compact }));
+    written = await generate(system, contents, REPLY_SCHEMA, { compact });
+    out = written.out;
   } catch (err) {
     // Every model and every key failed: the customer still gets a short
     // answer in their language, and the team is told to take over.
@@ -2055,7 +2073,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
     const fix = `\n\nYour first draft was: "${clip(out.reply, 400)}". ${problems.join(" ")}`;
     const again = await generate(system + fix, contents, REPLY_SCHEMA, { budgetMs: 25000, compact: compact && { ...compact, system: compact.system + fix } }).catch(() => null);
     const second = again?.out?.reply ? settle(again.out) : null;
-    if (second && !mixedScript(second.reply) && !wrongLanguage(second.reply) && !unfilled(second)) out = second;
+    if (second && !mixedScript(second.reply) && !wrongLanguage(second.reply) && !unfilled(second)) [out, written] = [second, again];
   }
   // Still no price: the price list answers, in fixed words.
   if (priceMissing(out)) {
@@ -2173,7 +2191,9 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const reason = checked.ok ? out.reason || "" : `AI-ის პასუხი შეიცვალა (${checked.issues.join(", ")})`;
   if (!reply || (await outdated())) return;
 
-  await deliver(reply);
+  const byModel = (text) => authorOf(text, written.model, [written.out.reply, written.out.offerText]);
+  if (offer) offer.writtenBy = byModel(offer.text);
+  await deliver(reply, byModel(reply));
   if (since) console.info("[inbox ai] waiting chat answered:", channel);
   if (wantsPhotos) {
     const known = [out.from && out.to && `მარშრუტი: ${out.from} → ${out.to}`, out.tripDate && `თარიღი: ${out.tripDate}`, out.people > 0 && `ხალხი: ${out.people}`].filter(Boolean).join("; ");

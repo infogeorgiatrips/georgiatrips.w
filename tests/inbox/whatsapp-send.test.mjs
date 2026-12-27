@@ -13,7 +13,7 @@ beforeEach(() => {
 mock.module(at("server/adminAuth.js"), { exports: { getAdminDb: () => null, requireAdmin: async () => ({ user: {} }) } });
 mock.module(at("server/notifyBooking.js"), { exports: { sendTelegram: async () => true } });
 mock.module(at("server/inboxStore.js"), {
-  exports: {
+  exports: { noteDraftModel: async () => {},
     getConfig: async () => ({ token: "T", phoneNumberId: "111" }),
     setConfig: async () => {},
     saveContacts: async () => {},

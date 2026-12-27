@@ -48,7 +48,7 @@ mock.module(at("server/inboxStore.js"), {
     listMessages: async (_c, id, n) => (chats[id] || []).slice(-n),
     listMessagesBetween: async () => [], listTeamMessagesAfter: async () => [], listTeamReplies: async () => [],
     markRequestForwarded: async (_c, _id, s) => void Object.assign(conversation, { requestForwardedAt: Date.now(), requestSummary: s }),
-    setAiDraft: async (_c, _id, text) => void drafts.push(text), setRequestDraft: async () => {}, teamMessageTimeFromEnd: async () => 0,
+    noteAiModel: async () => {}, setAiDraft: async (_c, _id, text) => void drafts.push(text), setRequestDraft: async () => {}, teamMessageTimeFromEnd: async () => 0,
   },
 });
 mock.module(at("server/whatsapp.js"), {

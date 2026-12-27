@@ -57,7 +57,7 @@ mock.module(at("server/inboxStore.js"), {
     listTeamMessagesAfter: async () => [],
     listTeamReplies: async () => [],
     markRequestForwarded: async () => {},
-    setAiDraft: async () => {},
+    noteAiModel: async () => {}, setAiDraft: async () => {},
     setRequestDraft: async () => {},
     teamMessageTimeFromEnd: async () => 0,
   },

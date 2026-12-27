@@ -76,6 +76,10 @@ const SCHEMA = [
   // When the assistant was switched on in this chat by hand: what the team
   // wrote before that no longer pauses it (inboxAi.js teamActive).
   `alter table inbox_conversations add column if not exists ai_resumed_at bigint`,
+  // Which model wrote the assistant's message, and its waiting draft
+  // (inboxAi.js authorOf). For the team only.
+  `alter table inbox_messages add column if not exists ai_model text`,
+  `alter table inbox_conversations add column if not exists ai_draft_model text`,
   `create table if not exists inbox_contacts (
     phone text primary key,
     name text not null default '',
@@ -264,6 +268,7 @@ const toConversation = (row) => ({
   aiOff: Boolean(row.ai_off),
   aiResumedAt: Number(row.ai_resumed_at) || 0,
   aiDraft: row.ai_draft || "",
+  aiDraftModel: row.ai_draft_model || "",
   aiDraftAt: Number(row.ai_draft_at) || 0,
   aiHandledAt: Number(row.ai_handled_at) || 0,
   requestForwardedAt: Number(row.request_forwarded_at) || 0,
@@ -309,6 +314,7 @@ export async function listMessages(channel, conversationId, limit = 300) {
     replyTo: r.reply_to || "",
     status: r.status || "",
     error: r.error || "",
+    aiModel: r.ai_model || "",
   }));
 }
 
@@ -384,13 +390,30 @@ export async function claimFollowUp(channel, id, at) {
   return rows.length > 0;
 }
 
-export async function setAiDraft(channel, id, text) {
-  await query(`update inbox_conversations set ai_draft = $3, ai_draft_at = $4 where channel = $1 and id = $2`, [
+export async function setAiDraft(channel, id, text, model = "") {
+  await query(`update inbox_conversations set ai_draft = $3, ai_draft_at = $4, ai_draft_model = $5 where channel = $1 and id = $2`, [
     channel,
     id,
     text || null,
     text ? Date.now() : null,
+    (text && model) || null,
   ]);
+}
+
+// Who wrote a message the assistant sent. A write of its own, after the
+// message is stored: Meta's echo of a Messenger message may store it first.
+export async function noteAiModel(channel, messageId, model) {
+  await query(`update inbox_messages set ai_model = $3 where channel = $1 and id = $2`, [channel, messageId, model]);
+}
+
+// The same for a draft the admin has sent unchanged.
+export async function noteDraftModel(channel, messageId) {
+  await query(
+    `update inbox_messages m set ai_model = c.ai_draft_model
+     from inbox_conversations c
+     where m.channel = $1 and m.id = $2 and c.channel = m.channel and c.id = m.conversation_id`,
+    [channel, messageId]
+  );
 }
 
 // When a ready tour request went to the manager, and what it said.

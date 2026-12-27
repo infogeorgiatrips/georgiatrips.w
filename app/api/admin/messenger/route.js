@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
+import { noteDraftModel } from "../../../lib/server/inboxStore";
 import { noteTeamMessages } from "../../../lib/server/inboxAi";
 import { WhatsAppError } from "../../../lib/server/whatsapp";
 import { connectPage, getConnectionStatus, sendText } from "../../../lib/server/messenger";
@@ -42,6 +43,7 @@ export async function POST(request) {
       const source = payload.fromAiDraft === true ? "ai" : "site";
       const channel = payload.channel === "instagram" ? "instagram" : "messenger";
       const sent = await sendText({ to: payload.to, text: payload.text, channel: payload.channel, source });
+      if (source === "ai" && sent.id) await noteDraftModel(channel, sent.id).catch(() => {});
       if (source === "site") after(() => noteTeamMessages([{ channel, id: String(payload.to).replace(/\D/g, ""), text: sent.text, at: sent.timestamp }]));
       return NextResponse.json(sent);
     }

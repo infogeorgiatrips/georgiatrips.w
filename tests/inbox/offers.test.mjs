@@ -46,7 +46,7 @@ const store = {
   listTeamMessagesAfter: async () => [],
   listTeamReplies: async () => [],
   markRequestForwarded: async (_c, _id, s) => void Object.assign(conversation, { requestForwardedAt: Date.now(), requestSummary: s }),
-  setAiDraft: async () => {},
+  noteAiModel: async () => {}, setAiDraft: async () => {},
   setRequestDraft: async () => {},
   teamMessageTimeFromEnd: async () => 0,
 };
