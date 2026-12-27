@@ -73,6 +73,9 @@ const SCHEMA = [
   // When the assistant last sent a gentle follow-up in this chat (inboxAi.js
   // sendFollowUps): at most one per message of ours.
   `alter table inbox_conversations add column if not exists ai_nudged_at bigint`,
+  // When the assistant was switched on in this chat by hand: what the team
+  // wrote before that no longer pauses it (inboxAi.js teamActive).
+  `alter table inbox_conversations add column if not exists ai_resumed_at bigint`,
   `create table if not exists inbox_contacts (
     phone text primary key,
     name text not null default '',
@@ -259,6 +262,7 @@ const toConversation = (row) => ({
   lastIncomingAt: Number(row.last_incoming_at) || 0,
   unread: row.unread || 0,
   aiOff: Boolean(row.ai_off),
+  aiResumedAt: Number(row.ai_resumed_at) || 0,
   aiDraft: row.ai_draft || "",
   aiDraftAt: Number(row.ai_draft_at) || 0,
   aiHandledAt: Number(row.ai_handled_at) || 0,
@@ -406,8 +410,15 @@ export async function setRequestDraft(channel, id, draft) {
   ]);
 }
 
+// Off: until it is switched on again. On: at once, also when the assistant was
+// only pausing because the team had written.
 export async function setAiOff(channel, id, off) {
-  await query(`update inbox_conversations set ai_off = $3 where channel = $1 and id = $2`, [channel, id, Boolean(off)]);
+  await query(
+    `update inbox_conversations
+     set ai_off = $3::boolean, ai_resumed_at = case when $3::boolean then ai_resumed_at else $4::bigint end
+     where channel = $1 and id = $2`,
+    [channel, id, Boolean(off), Date.now()]
+  );
 }
 
 // The team's own replies (not the assistant's) with the customer messages

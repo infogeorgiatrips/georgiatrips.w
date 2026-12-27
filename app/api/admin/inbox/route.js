@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireAdmin } from "../../../lib/server/adminAuth";
 import {
   CHANNELS,
@@ -24,6 +24,7 @@ import {
   AI_MODES,
   MAX_INSTRUCTIONS,
   PILOT,
+  answerResumed,
   chatBookingForm,
   discardLearnedDraft,
   forwardRequestDraft,
@@ -41,7 +42,8 @@ import {
 //   POST { action: "import" }              copy the old chats over from Firestore
 //   POST { action: "ai-settings", mode, channels, emailAuto? }   inbox assistant mode (off / suggest / auto);
 //                                          emailAuto: e-mail replies go out by themselves
-//   POST { action: "ai-chat", channel, id, off }     assistant on/off for one chat
+//   POST { action: "ai-chat", channel, id, off }     assistant on/off for one chat;
+//                                          on also ends the pause after the team's own message
 //   POST { action: "ai-draft-clear", channel, id }  drop a suggested reply
 //   POST { action: "ai-test", question? }            one test request to Gemini
 //   POST { action: "ai-instructions", text }         the owner's own rules for the assistant
@@ -188,7 +190,10 @@ export async function POST(request) {
       return NextResponse.json({ ok: true });
     }
     if (payload.action === "ai-chat") {
-      await setAiOff(channelOf(payload.channel), String(payload.id || ""), payload.off);
+      const channel = channelOf(payload.channel);
+      const id = String(payload.id || "");
+      await setAiOff(channel, id, payload.off);
+      if (!payload.off) after(() => answerResumed(channel, id).catch((err) => console.error("[admin/inbox] resumed chat not answered:", err?.message || err)));
       return NextResponse.json({ ok: true });
     }
     if (payload.action === "request-forward") {

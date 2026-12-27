@@ -1598,7 +1598,7 @@ export async function sendFollowUps(now = Date.now()) {
     const last = messages.at(-1);
     if (!last || last.direction !== "out" || last.source !== "ai" || !last.text) continue;
     // The team took over this chat, or the customer never wrote (24-hour window).
-    if (messages.some((m) => m.direction === "out" && m.source !== "ai" && now - m.timestamp < HUMAN_PAUSE_MS)) continue;
+    if (teamActive(messages, c.aiResumedAt, now)) continue;
     const incoming = messages.filter((m) => m.direction === "in" && m.text);
     if (!incoming.length || now - incoming.at(-1).timestamp > 23 * 60 * 60 * 1000) continue;
     // Only after a price or a question, and not after our own fixed texts
@@ -1711,12 +1711,25 @@ export async function answerPending({ budgetMs = 45000 } = {}) {
 }
 
 // Our side wrote in this chat a short while ago: it is theirs, and the
-// assistant sends nothing there.
-const teamActive = (messages) => messages.some((m) => m.direction === "out" && m.source !== "ai" && !isReaction(m) && Date.now() - m.timestamp < HUMAN_PAUSE_MS);
+// assistant sends nothing there, unless it was switched on again since
+// (`resumedAt`: the button in the admin chat).
+const teamActive = (messages, resumedAt = 0, now = Date.now()) =>
+  messages.some((m) => m.direction === "out" && m.source !== "ai" && !isReaction(m) && m.timestamp > resumedAt && now - m.timestamp < HUMAN_PAUSE_MS);
 const chatMode = async (settings, channel, id) => {
   const mode = modeFor(settings, channel);
-  return mode === "auto" && teamActive(await listMessages(channel, id, HISTORY).catch(() => [])) ? "suggest" : mode;
+  if (mode !== "auto") return mode;
+  const [messages, conversation] = await Promise.all([listMessages(channel, id, HISTORY).catch(() => []), getConversation(channel, id).catch(() => null)]);
+  return teamActive(messages, conversation?.aiResumedAt) ? "suggest" : mode;
 };
+
+// The assistant was switched on again in a chat: a message the customer wrote
+// meanwhile, and nobody answered, gets its answer now.
+export async function answerResumed(channel, id) {
+  const conversation = await getConversation(channel, id);
+  if (!conversation || Date.now() - conversation.lastIncomingAt > 24 * 60 * 60 * 1000) return;
+  if (await isForwardTarget(channel, id)) return;
+  await answerChat(channel, id);
+}
 
 // The team wrote to customers itself (from the phone, the apps or this site),
 // as [{ channel, id, text, at }]. When those words confirm the booking, it goes
@@ -1772,7 +1785,7 @@ async function answerChat(channel, id, { since = 0 } = {}) {
   const last = messages[messages.length - 1];
   // Someone already answered while we waited.
   if (!last || last.direction !== "in") return;
-  if (teamActive(messages)) {
+  if (teamActive(messages, conversation.aiResumedAt)) {
     // The team confirmed this booking and only a detail was missing: perhaps
     // the customer has just given it.
     if (await confirmationWaits(channel, id)) await bookForTeam(channel, id, "");

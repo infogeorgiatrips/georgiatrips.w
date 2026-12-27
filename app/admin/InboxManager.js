@@ -250,6 +250,7 @@ export default function InboxManager({ tours = [] }) {
   // Text selected in the open chat, for "🧠 ასწავლე AI-ს" (chatLearning.js).
   const [selection, setSelection] = useState("");
   const [learning, setLearning] = useState(false);
+  const [aiSwitching, setAiSwitching] = useState(false);
   useEffect(() => setSelection(""), [selected?.channel, selected?.id]);
   const readSelection = () => {
     const sel = typeof window !== "undefined" ? window.getSelection() : null;
@@ -280,9 +281,18 @@ export default function InboxManager({ tours = [] }) {
   };
 
   // A suggested reply is shown until anything newer is written in the chat.
-  // The assistant pauses for 4 hours after the team writes in a chat (inboxAi.js).
-  const lastTeamAt = Math.max(0, ...messages.filter((m) => m.direction === "out" && m.source !== "ai" && m.type !== "reaction").map((m) => m.timestamp));
+  // The assistant pauses for 4 hours after the team writes in a chat, unless it
+  // was switched on again since (inboxAi.js teamActive).
+  const lastTeamAt = Math.max(0, ...messages.filter((m) => m.direction === "out" && m.source !== "ai" && m.type !== "reaction" && m.timestamp > (current?.aiResumedAt || 0)).map((m) => m.timestamp));
   const aiPausedUntil = lastTeamAt + AI_PAUSE_MS > Date.now() ? lastTeamAt + AI_PAUSE_MS : 0;
+
+  // One button: running → off; off or pausing → running again at once.
+  const aiAnswers = Boolean(current) && !current.aiOff && !aiPausedUntil;
+  const switchAi = async () => {
+    setAiSwitching(true);
+    await runAction({ action: "ai-chat", channel: current.channel, id: current.id, off: aiAnswers });
+    setAiSwitching(false);
+  };
 
   const aiDraft = current?.aiDraft && current.aiDraftAt >= current.lastMessageAt ? current.aiDraft : "";
 
@@ -485,16 +495,18 @@ export default function InboxManager({ tours = [] }) {
                 {ai && ai.mode !== "off" && (
                   <button
                     type="button"
-                    className={`admin-btn-ghost inbox-ai-toggle${current.aiOff ? "" : " is-on"}`}
-                    onClick={() => runAction({ action: "ai-chat", channel: current.channel, id: current.id, off: !current.aiOff })}
-                    title="AI-ის პასუხები ამ ჩატში"
+                    className={`admin-btn-ghost inbox-ai-toggle${aiAnswers ? " is-on" : ""}`}
+                    disabled={aiSwitching}
+                    onClick={switchAi}
+                    title={aiAnswers ? "დააჭირეთ და AI ამ ჩატში გაჩერდება" : "დააჭირეთ და AI ამ ჩატში ისევ უპასუხებს"}
                   >
                     🤖{" "}
                     {current.aiOff
-                      ? "AI გამორთულია"
+                      ? "AI გათიშულია"
                       : aiPausedUntil
                         ? `AI პაუზაზეა ${formatClock(aiPausedUntil)}-მდე`
                         : "AI ჩართულია"}
+                    <b>{aiAnswers ? "⏸ გათიშვა" : "▶ ჩართვა"}</b>
                   </button>
                 )}
                 <button type="button" className="admin-btn-ghost" onClick={() => setBookingChat({ channel: current.channel, id: current.id, name: displayName(current) })}>

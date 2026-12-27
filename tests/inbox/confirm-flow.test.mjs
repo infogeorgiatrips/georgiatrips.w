@@ -79,7 +79,7 @@ mock.module(at("ai/json.ts"), {
   },
 });
 
-const { answerNewMessages, noteTeamMessages } = await import("../../app/lib/server/inboxAi.js");
+const { answerNewMessages, answerResumed, noteTeamMessages } = await import("../../app/lib/server/inboxAi.js");
 const { bookingConfirmedText, besidesConfirmation } = await import("../../app/lib/ai/bookingConfirmed.ts");
 const { finalWord, mayConfirm } = await import("../../app/lib/server/chatBookings.js");
 
@@ -265,6 +265,35 @@ test("the owner answers: the assistant is silent for 4 hours, also when it was j
   answers = [reply()];
   await customer("რა ღირს?");
   assert.equal(toCustomer.length, 1);
+});
+
+test("switched on again by the owner: the waiting customer is answered at once, until the owner writes again", async () => {
+  add(CUSTOMER, { direction: "in", source: "customer", text: ASK });
+  add(CUSTOMER, { direction: "out", source: "site", text: "ერთი წუთით" });
+  await customer("რა ღირს?");
+  assert.deepEqual(toCustomer, []);
+
+  Object.assign(conversation, { aiResumedAt: clock, lastIncomingAt: Date.now() });
+  answers = [reply()];
+  await answerResumed("whatsapp", CUSTOMER);
+  assert.deepEqual(toCustomer, [PRICE]);
+  await answerResumed("whatsapp", CUSTOMER);
+  assert.equal(toCustomer.length, 1, "nothing new to answer");
+
+  add(CUSTOMER, { direction: "out", source: "phone", text: "მე გიპასუხებთ" });
+  await customer("კარგი, გელოდებით");
+  assert.equal(toCustomer.length, 1);
+});
+
+test("switched on again: no answer when the owner wrote last, or to yesterday's message", async () => {
+  add(CUSTOMER, { direction: "in", source: "customer", text: ASK });
+  Object.assign(conversation, { aiResumedAt: Date.now(), lastIncomingAt: Date.now() - 25 * 3600 * 1000 });
+  await answerResumed("whatsapp", CUSTOMER);
+  add(CUSTOMER, { direction: "out", source: "site", text: "50 ლარი" });
+  conversation.lastIncomingAt = Date.now();
+  await answerResumed("whatsapp", CUSTOMER);
+  assert.deepEqual(toCustomer, []);
+  assert.equal(calls.length, 0);
 });
 
 test("the manager's answer in a chat the owner has taken over waits as a draft", async () => {
