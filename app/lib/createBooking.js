@@ -1,29 +1,53 @@
 import { mayBeSignedIn } from "./authSession";
 
+async function signedInToken() {
+  const { auth } = await import("./firebase");
+  // Firebase may have only just loaded: wait until it knows who is signed in.
+  await auth.authStateReady();
+  return (await auth.currentUser?.getIdToken(/* forceRefresh */ true)) || null;
+}
+
+/** The booking just made, for the success page: shown at once, checked with the server after. */
+const madeKey = (bookingId) => `gt_booking_${bookingId}`;
+export function rememberBooking(booking) {
+  try {
+    sessionStorage.setItem(madeKey(booking.bookingId), JSON.stringify(booking));
+  } catch (_) {}
+}
+export function recallBooking(bookingId) {
+  try {
+    const booking = JSON.parse(sessionStorage.getItem(madeKey(bookingId)) || "null");
+    return booking?.bookingId === bookingId ? booking : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * The visitor has begun to fill in a booking form: the slow parts of sending
+ * it (the bot check) start now, so the button answers at once.
+ */
+export async function warmBooking() {
+  try {
+    (await import("./turnstileClient")).warmTurnstile("booking");
+  } catch (_) {}
+}
+
 /**
  * Submit an online booking via the secure API endpoint.
  * Returns null when it could not be saved; validation errors are thrown.
  */
 export async function createBooking(payload) {
   try {
-    // A coupon only counts for a signed-in user, so the server needs to know
-    // who is booking. A visitor without a session sends the form at once.
+    const [idToken, turnstileToken] = await Promise.all([
+      // A coupon only counts for a signed-in user, so only then the server
+      // needs to know who is booking; Firebase is not loaded for anyone else.
+      payload.couponCode && mayBeSignedIn() ? signedInToken().catch(() => null) : null,
+      // Bot check (Cloudflare Turnstile); null when it is not configured.
+      import("./turnstileClient").then((m) => m.getTurnstileToken("booking")).catch(() => null),
+    ]);
     const headers = { "Content-Type": "application/json" };
-    if (mayBeSignedIn()) {
-      try {
-        const { auth } = await import("./firebase");
-        // Firebase may have only just loaded: wait until it knows who is signed in.
-        await auth.authStateReady();
-        const token = await auth.currentUser?.getIdToken(/* forceRefresh */ true);
-        if (token) headers.Authorization = `Bearer ${token}`;
-      } catch (_) {}
-    }
-    // Bot check (Cloudflare Turnstile); null when it is not configured.
-    let turnstileToken = null;
-    try {
-      const { getTurnstileToken } = await import("./turnstileClient");
-      turnstileToken = await getTurnstileToken("booking");
-    } catch (_) {}
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
     const res = await fetch("/api/bookings/create", {
       method: "POST",
       headers,

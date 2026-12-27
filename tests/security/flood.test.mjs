@@ -14,7 +14,7 @@ mock.module(at("app/lib/server/serverStore.js"), {
     SERVER_TIME: Symbol("t"),
     readDoc: async (c, id) => docs.get(`${c}/${id}`) || null,
     writeDoc: async (c, id, data) => void docs.set(`${c}/${id}`, data),
-    createDoc: async () => true,
+    createDoc: async (c, id, data) => !docs.has(`${c}/${id}`) && Boolean(docs.set(`${c}/${id}`, data)),
     findOne: async () => null,
     countWhere: async () => 0,
   },

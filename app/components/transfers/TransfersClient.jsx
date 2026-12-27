@@ -407,6 +407,11 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
 
   const ui = TRANSFER_TRUST_LABELS[lang] || TRANSFER_TRUST_LABELS.ka;
 
+  // The slow parts of sending start while the form is being filled in.
+  const handleFormFocus = (e) => {
+    if (e.target.closest?.("input, select, textarea")) import("../../lib/createBooking").then((m) => m.warmBooking()).catch(() => {});
+  };
+
   const handleTransferSubmit = async (e) => {
     e.preventDefault();
 
@@ -599,7 +604,7 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
 
       {/* 2. The big map: route panel on the map, vehicles, details and booking */}
       <section className="gt-route" id="transfer-calculator" aria-labelledby="transfer-calculator-title">
-        <form onSubmit={handleTransferSubmit}>
+        <form onSubmit={handleTransferSubmit} onFocus={handleFormFocus}>
           <div className="gt-route-stage">
             <TransferMap
               from={pickupPoint}
@@ -844,9 +849,9 @@ export default function TransfersClient({ children, afterPerks = null, prices = 
                   </span>
                 )}
               </div>
-              <button type="submit" className="gt-route-submit" disabled={isSubmitting}>
+              <button type="submit" className="gt-route-submit" disabled={isSubmitting} aria-busy={isSubmitting}>
                 <WhatsAppIcon />
-                <span>{t("transfersPage.submitBtn") || "დაჯავშნა WhatsApp-ზე"}</span>
+                <span>{isSubmitting ? t("tourDetail.sending") : t("transfersPage.submitBtn") || "დაჯავშნა WhatsApp-ზე"}</span>
               </button>
               {!routeLoading && quote?.kind && quote.kind !== "fixed" ? (
                 <p className="gt-route-note">

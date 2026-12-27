@@ -1,7 +1,8 @@
 import { NextResponse, after } from "next/server";
 import { generateBookingId, generateAccessToken, isValidPhone, BOOKING_STATUSES } from "../../../lib/bookingModel";
 import { validateCouponServer, recordCouponUsage } from "../../../lib/server/couponUsage";
-import { SERVER_TIME, readDoc, writeDoc } from "../../../lib/server/serverStore";
+import { SERVER_TIME, createDoc, readDoc } from "../../../lib/server/serverStore";
+import { getCachedTours } from "../../../lib/server/cachedData";
 import { saveBackup } from "../../../lib/server/bookingBackup";
 import { VEHICLES, getPrivateVehiclePrices } from "../../../lib/vehicles";
 import { notifyNewBooking, sendTelegram } from "../../../lib/server/notifyBooking";
@@ -34,6 +35,40 @@ function cleanOldSubmissions() {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
+
+// How long the customer waits for Firestore. It answers in a moment, or (its
+// daily quota used up) not for a long time: then the tour's price comes from
+// the site's own cache and the booking goes to the backup.
+const TOUR_WAIT_MS = 2000;
+const SAVE_WAIT_MS = 3500;
+
+async function readTour(id) {
+  const reading = readDoc("tours", id);
+  let timer;
+  const slow = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("slow")), TOUR_WAIT_MS);
+  });
+  try {
+    return await Promise.race([reading, slow]);
+  } catch {
+    const cached = (await getCachedTours().catch(() => [])).find((t) => t.id === id);
+    return cached || (await reading);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Never over another customer's booking: an ID that is taken gets a new one.
+async function saveBooking(doc) {
+  for (let attempt = 0; ; attempt++) {
+    if (await createDoc("bookings", doc.bookingId, doc, { limitMs: SAVE_WAIT_MS })) return;
+    // Written by an earlier try of this same call whose answer was lost.
+    if ((await readDoc("bookings", doc.bookingId))?.accessToken === doc.accessToken) return;
+    if (attempt >= 3) throw new Error("no free booking ID");
+    doc.bookingId = generateBookingId();
+    doc.meta.eventId = doc.bookingId;
+  }
+}
 
 // The per-IP limits (proxy.js) do not stop a bot with many addresses. So the
 // whole site takes only this many bookings that did not pass Turnstile (it
@@ -96,7 +131,16 @@ export async function POST(request) {
       return NextResponse.json({ success: true, bookingId: generateBookingId(), accessToken: generateAccessToken() });
     }
 
-    const captcha = await verifyTurnstile({ token: body.turnstileToken, action: "booking", ip: getClientIp(request) });
+    // The same request sent twice is recognised by phone, tour, day and people
+    // (step 2). Looked up while Turnstile checks, used only after it.
+    // Keyed by a hash, so no phone number is stored in Redis.
+    const people0 = Math.min(MAX_PEOPLE, Math.max(1, parseInt(body.people ?? body.passengers ?? 1, 10) || 1));
+    const idempotencyKey = `${clip(body.phone || body.contactPhone, 32)}_${clip(body.tourId, 200)}_${clip(body.date, 40)}_${people0}`.toLowerCase();
+    const sharedKey = `booking:${crypto.createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 40)}`;
+    const [captcha, shared] = await Promise.all([
+      verifyTurnstile({ token: body.turnstileToken, action: "booking", ip: getClientIp(request) }),
+      recallShared(sharedKey),
+    ]);
     if (captcha.reason) logSecurityEvent("booking_turnstile_failed", request, { mode: captcha.mode, reason: captcha.reason });
     if (!captcha.ok) {
       return refuse(403, "captcha_failed", "Security check failed. Please try again or contact us on WhatsApp.");
@@ -139,7 +183,6 @@ export async function POST(request) {
     const totalPeople = Math.min(MAX_PEOPLE, Math.max(1, parseInt(people, 10) || 1));
 
     // 2. Anti-duplicate / Idempotency check (within 60 seconds)
-    const idempotencyKey = `${finalPhone}_${tourId}_${date}_${totalPeople}`.toLowerCase();
     if (recentSubmissions.has(idempotencyKey)) {
       const existing = recentSubmissions.get(idempotencyKey);
       if (Date.now() - existing.time < 60000) {
@@ -153,9 +196,6 @@ export async function POST(request) {
       }
     }
     // The same check across server instances (Upstash; skipped without it).
-    // Keyed by a hash, so no phone number is stored in Redis.
-    const sharedKey = `booking:${crypto.createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 40)}`;
-    const shared = await recallShared(sharedKey);
     if (shared && typeof shared === "object" && shared.bookingId) {
       logSecurityEvent("booking_duplicate", request, { scope: "distributed" });
       return NextResponse.json({
@@ -184,7 +224,7 @@ export async function POST(request) {
 
     if (type === "tour" && tourId) {
       try {
-        const tData = await readDoc("tours", tourId);
+        const tData = await readTour(tourId);
         if (tData) {
           if (tData.active === false) {
             return NextResponse.json(
@@ -313,14 +353,8 @@ export async function POST(request) {
     const finalTotalPrice = Math.max(0, baseTotalPrice - discountAmount);
 
     // 5. Generate unique Booking ID & Secure Access Token
-    // The ID is the document ID: never reuse one, or setDoc would overwrite
-    // another customer's booking.
+    // The ID is the document ID; saveBooking never overwrites one.
     let bookingId = generateBookingId();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const taken = await readDoc("bookings", bookingId).then(Boolean).catch(() => false);
-      if (!taken) break;
-      bookingId = generateBookingId();
-    }
     const accessToken = generateAccessToken();
 
     // 6. Build structured booking document
@@ -399,14 +433,16 @@ export async function POST(request) {
     };
 
     // 7. Save to Firestore (doc ID = bookingId). When it cannot take the
-    // booking (daily quota used up, outage), keep it in Neon until it can.
+    // booking (daily quota used up, outage) or takes too long, keep it in Neon
+    // until it can; if the slow write arrives after all, the backup is dropped.
     const couponUse =
       cleanCouponCode && discountAmount > 0
         ? { code: cleanCouponCode, ip: clientIp, userId: couponUser?.uid || "" }
         : null;
     let inBackup = false;
     try {
-      await writeDoc("bookings", bookingId, bookingDoc);
+      await saveBooking(bookingDoc);
+      bookingId = bookingDoc.bookingId;
     } catch (err) {
       console.error("[bookings/create] Firestore did not save the booking:", err?.message || err);
       inBackup = await saveBackup(bookingDoc, couponUse);
@@ -431,7 +467,7 @@ export async function POST(request) {
     // 8. Record coupon usage & increment count if discount was applied
     // (a booking in the backup records it when it is moved to Firestore).
     if (couponUse && !inBackup) {
-      recordCouponUsage({ ...couponUse, bookingId }).catch((err) => console.error("[api/bookings/create] Coupon usage record error:", err));
+      after(() => recordCouponUsage({ ...couponUse, bookingId }).catch((err) => console.error("[api/bookings/create] Coupon usage record error:", err)));
     }
 
     // Record in local cache for duplicate prevention
@@ -440,7 +476,7 @@ export async function POST(request) {
       bookingId,
       accessToken,
     });
-    await rememberShared(sharedKey, { bookingId, accessToken }, 60);
+    after(() => rememberShared(sharedKey, { bookingId, accessToken }, 60));
 
     return NextResponse.json({
       success: true,
@@ -449,7 +485,10 @@ export async function POST(request) {
       docId: bookingId,
       booking: {
         bookingId,
+        type,
         tourTitle: calculatedTourTitle,
+        tourType,
+        vehicle: bookedVehicle,
         date: bookingDoc.trip.date,
         totalPeople,
         totalPrice: finalTotalPrice,

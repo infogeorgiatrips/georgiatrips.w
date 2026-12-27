@@ -60,11 +60,11 @@ export class StoreUnavailableError extends Error {
 
 const quotaExceeded = (err) => err?.code === 8 || err?.code === "resource-exhausted";
 
-async function bounded(kind, run) {
+async function bounded(kind, run, limitMs = LIMIT_MS[kind]) {
   if (Date.now() < downUntil[kind]) throw new StoreUnavailableError(kind);
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new StoreUnavailableError(kind)), LIMIT_MS[kind]);
+    timer = setTimeout(() => reject(new StoreUnavailableError(kind)), limitMs);
   });
   try {
     return await Promise.race([run(), timeout]);
@@ -110,8 +110,11 @@ export function writeDoc(collectionName, id, data, { merge = false } = {}) {
   });
 }
 
-/** Creates a document; false (and nothing changed) when it already exists. Admin SDK only. */
-export function createDoc(collectionName, id, data) {
+/**
+ * Creates a document; false (and nothing changed) when it already exists. Admin SDK only.
+ * `limitMs`: a shorter time limit, where a customer is waiting.
+ */
+export function createDoc(collectionName, id, data, { limitMs } = {}) {
   return bounded("write", async () => {
     const firestore = admin();
     if (!firestore) throw new Error("Firebase Admin SDK is not configured");
@@ -122,7 +125,7 @@ export function createDoc(collectionName, id, data) {
       if (err?.code === 6) return false; // ALREADY_EXISTS
       throw err;
     }
-  });
+  }, limitMs);
 }
 
 /** First document whose `field` equals `value`, or null. */

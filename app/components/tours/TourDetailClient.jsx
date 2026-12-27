@@ -411,7 +411,10 @@ export default function TourDetailClient({
 
   const handleFormStart = (e) => {
     const field = e?.target?.closest?.("input, select, textarea");
-    if (field) lastFieldRef.current = fieldName(field);
+    if (field) {
+      lastFieldRef.current = fieldName(field);
+      import("../../lib/createBooking").then((m) => m.warmBooking()).catch(() => {});
+    }
     if (formStartedRef.current || !tour) return;
     formStartedRef.current = true;
     trackEvent("begin_checkout", {
@@ -576,7 +579,7 @@ export default function TourDetailClient({
       // access token / phone kept in localStorage). It previously received
       // the tour ID, so it could never find the booking.
       trackEvent("book_tour_submit", { tourId: tour.id, tourTitle, tourType, price: totalPrice, people }).catch?.(() => {});
-      const { createBooking } = await import("../../lib/createBooking");
+      const { createBooking, rememberBooking } = await import("../../lib/createBooking");
       const result = await createBooking(bookingData);
       const bookingId = result?.bookingId;
       if (!bookingId) throw new Error("Booking was not saved");
@@ -594,8 +597,11 @@ export default function TourDetailClient({
         if (result.accessToken) localStorage.setItem(`gt_token_${bookingId}`, result.accessToken);
         if (bookingPhone) localStorage.setItem(`gt_phone_${bookingId}`, bookingPhone);
       } catch (_) {}
+      if (result.booking) rememberBooking(result.booking);
+      // The button stays "Sending…" until the next page opens.
       router.push(`/booking/success/${encodeURIComponent(bookingId)}`);
     } catch (err) {
+      setBookingSubmitting(false);
       console.error("Booking error:", err);
       trackEvent("book_tour_failed", { tourId: tour.id, reason: String(err?.message || "").slice(0, 120) }).catch?.(() => {});
       if (err?.code === "too_late") {
@@ -608,8 +614,6 @@ export default function TourDetailClient({
         // so the visitor saw nothing happen.
         setBookingError(interpolate(t("tourDetail.bookingFallbackWa"), { title: asLocalizedText(tour.title, lang), date: selectedDate || "—", people }));
       }
-    } finally {
-      setBookingSubmitting(false);
     }
   };
 

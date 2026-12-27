@@ -108,11 +108,29 @@ test("Firestore that never answers does not keep the customer waiting", { timeou
   const { body } = await book();
   assert.equal(body.success, true);
   assert.ok(backup.has(body.bookingId));
-  assert.ok(Date.now() - started < 14000);
+  assert.ok(Date.now() - started < 8500);
   // The next customer does not wait at all.
   const again = Date.now();
   assert.equal((await book()).body.success, true);
   assert.ok(Date.now() - again < 1000);
+});
+
+test("an ID that is taken gets a new one, nobody's booking is overwritten", async () => {
+  const real = fakeDb.collection;
+  let taken = "";
+  fakeDb.collection = (c) => ({
+    ...real(c),
+    doc: (id) => {
+      if (c === "bookings" && !taken) docs.set(`bookings/${(taken = id)}`, { accessToken: "theirs" });
+      return real(c).doc(id);
+    },
+  });
+  const { body } = await book();
+  fakeDb.collection = real;
+  assert.notEqual(body.bookingId, taken);
+  assert.equal(docs.get(`bookings/${taken}`).accessToken, "theirs");
+  const mine = docs.get(`bookings/${body.bookingId}`);
+  assert.deepEqual([mine.bookingId, mine.meta.eventId, mine.accessToken], [body.bookingId, body.bookingId, body.accessToken]);
 });
 
 test("saved nowhere: the team is still told and the customer gets an error", async () => {

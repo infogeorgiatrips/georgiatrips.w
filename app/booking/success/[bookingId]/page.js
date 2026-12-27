@@ -8,6 +8,7 @@ import Footer from "../../../components/Footer";
 import { STATUS_CONFIG, formatMoney, getStatusLabel } from "../../../lib/bookingModel";
 import { WA_LINK, PHONE_DISPLAY, PHONE_TEL } from "../../../lib/shared";
 import { useLanguage } from "../../../lib/i18n/LanguageContext";
+import { recallBooking } from "../../../lib/createBooking";
 import { getLocalizedHref } from "../../../lib/siteConfig";
 import { formatTourDate } from "../../../lib/tourView";
 import { WhatsAppIcon, PhoneIcon, ShieldCheckIcon, WalletIcon } from "../../../components/Icons";
@@ -42,6 +43,12 @@ export default function BookingSuccessPage() {
     if (!bookingId) return;
 
     let isMounted = true;
+    // Booked a moment ago in this tab: shown at once, the server's answer replaces it.
+    const made = recallBooking(bookingId);
+    if (made) {
+      setBooking(made);
+      setLoading(false);
+    }
     let localToken = "";
     let localPhone = "";
 
@@ -58,10 +65,10 @@ export default function BookingSuccessPage() {
       .then((data) => {
         if (!isMounted) return;
         if (data.success && data.booking) setBooking(data.booking);
-        else setError(t("bookingSuccess.notFoundTitle"));
+        else if (!made) setError(t("bookingSuccess.notFoundTitle"));
       })
       .catch(() => {
-        if (isMounted) setError(t("bookingSuccess.connectionError"));
+        if (isMounted && !made) setError(t("bookingSuccess.connectionError"));
       })
       .finally(() => {
         if (isMounted) setLoading(false);
