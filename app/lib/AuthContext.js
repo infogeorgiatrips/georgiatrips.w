@@ -11,6 +11,10 @@ const AuthContext = createContext(null);
 // have a session and on the account/admin pages; everyone else is simply
 // signed out, and nothing is downloaded to find that out.
 const loadFirebase = () => Promise.all([import("./firebase"), import("firebase/firestore")]);
+// Registered with a password, address not confirmed yet. Firebase counts them as
+// signed in for a moment (firebase.js signs them out again); the site does not.
+const isUnconfirmed = (u) =>
+  !u.emailVerified && u.providerData.length > 0 && u.providerData.every((p) => p.providerId === "password");
 const PUBLIC_PAGE = /^\/(ka|en|ru|tr|ar)(\/|$)/;
 
 export function AuthProvider({ children }) {
@@ -27,7 +31,7 @@ export function AuthProvider({ children }) {
     unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (cancelled) return;
 
-      if (firebaseUser) {
+      if (firebaseUser && !isUnconfirmed(firebaseUser)) {
         let isAdmin = false;
         try {
           // Admins carry an `admin` claim in their ID token (set by the
@@ -55,7 +59,8 @@ export function AuthProvider({ children }) {
           console.error("Error fetching/creating user data", e);
         }
 
-        if (cancelled) return;
+        // Signed out (or switched account) while the profile was loading.
+        if (cancelled || auth.currentUser?.uid !== firebaseUser.uid) return;
 
         // Add isAdmin to the user object
         const enhancedUser = Object.assign(firebaseUser, { isAdmin });

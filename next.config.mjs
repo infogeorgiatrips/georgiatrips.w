@@ -109,9 +109,6 @@ const nextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), payment=(), usb=(), interest-cohort=(), geolocation=(self)",
           },
-          // Isolates the window from pages it opens, but keeps the Google /
-          // Facebook sign-in pop-ups working.
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           // A CSP without script-src: the pages are statically cached, so a
           // per-request nonce would mean per-request rendering (Vercel cost).
           // These directives block <base> hijacking, plugins, framing and
@@ -121,6 +118,15 @@ const nextConfig = {
             value: "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; upgrade-insecure-requests",
           },
         ],
+      },
+      {
+        // Isolates the window from pages it opens, but keeps the Google /
+        // Facebook sign-in pop-ups working. Never on /__/auth: that page is the
+        // pop-up itself. With this header on it, the browser cuts the pop-up
+        // off from the login page the moment it goes on to Google or Facebook,
+        // and Firebase reports "sign-in cancelled" (auth/popup-closed-by-user).
+        source: "/((?!__/).*)",
+        headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }],
       },
     ];
   },

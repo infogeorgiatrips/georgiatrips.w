@@ -183,16 +183,25 @@ export async function signInWithFacebook() {
 // ── Email Sign Up ────────────────────────────────────────────
 export async function signUpWithEmail(email, password, displayName) {
   const result = await createUserWithEmailAndPassword(auth, email, password);
-  await updateProfile(result.user, { displayName });
-  await sendEmailVerification(result.user);
-  await signOut(auth);
-  return null; // signed out until email verified
+  try {
+    await updateProfile(result.user, { displayName });
+    await sendEmailVerification(result.user);
+  } finally {
+    // Signed out until the address is confirmed, also when the mail could not
+    // be sent: the next sign-in sends it again.
+    await signOut(auth);
+  }
+  return null;
 }
 
 // ── Email Sign In ────────────────────────────────────────────
 export async function signInWithEmail(email, password) {
   const result = await signInWithEmailAndPassword(auth, email, password);
   if (!result.user.emailVerified) {
+    // The first mail may be lost or its link expired, and registering again is
+    // refused ("already in use"): without a new one this person is locked out.
+    // Firebase limits how often it sends; the message is the same either way.
+    await sendEmailVerification(result.user).catch(() => {});
     await signOut(auth);
     throw Object.assign(new Error("email-not-verified"), { code: "auth/email-not-verified" });
   }
