@@ -1,17 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { CURRENCY_RATES } from "./rates";
 
 const CurrencyContext = createContext(null);
 
 const STORAGE_KEY = "gt_currency";
 
-// Units per 1 GEL, National Bank of Georgia rates of 23 December 2026.
-export const CURRENCY_RATES = {
-  GEL: { code: "GEL", symbol: "₾", rate: 1.0, label: "GEL (₾)", name: "GEL", icon: "₾" },
-  USD: { code: "USD", symbol: "$", rate: 0.387, label: "USD ($)", name: "USD", icon: "$" },
-  EUR: { code: "EUR", symbol: "€", rate: 0.3615, label: "EUR (€)", name: "EUR", icon: "€" },
-};
+export { CURRENCY_RATES };
 
 /**
  * Intelligent Price Formatter & Converter

@@ -240,12 +240,13 @@ export default function BookingManager({ tours = [] }) {
         cancelledBy: user?.email || "Admin",
         cancellationReason: reason,
       });
-      // The team's phones; the booking is confirmed whether or not they are reached.
-      if (newStatus === BOOKING_STATUSES.CONFIRMED) {
+      // The team's phones and the traveller's app; the change stands whether or not they are reached.
+      const told = { [BOOKING_STATUSES.CONFIRMED]: "confirmed", [BOOKING_STATUSES.CANCELLED]: "cancelled" }[newStatus];
+      if (told) {
         adminFetch("/api/admin/bookings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "confirmed", id: selectedBooking.id }),
+          body: JSON.stringify({ action: told, id: selectedBooking.id }),
         }).catch(() => {});
       }
 

@@ -121,6 +121,13 @@ const API_LIMITS = {
   // Transfer calculator: place search runs as the visitor types.
   "/api/transfers/places": { max: 120, methods: ["GET"] },
   "/api/transfers/route": { max: 60, methods: ["GET"] },
+  // Data for the Android app (read only), and its "delete account" button.
+  "/api/app/catalog": { max: 60, methods: ["GET"] },
+  "/api/app/tour": { max: 120, methods: ["GET"] },
+  "/api/app/place": { max: 120, methods: ["GET"] },
+  "/api/app/quote": { max: 60, methods: ["GET"] },
+  "/api/app/notify": { max: 20, methods: ["POST"] },
+  "/api/app/delete-account": { max: 5, methods: ["POST"] },
   // Meta delivers WhatsApp webhooks from a few shared IPs, and the chat-history
   // import after connecting arrives in bursts. Every POST is signature-checked.
   "/api/whatsapp/webhook": { max: 1200, methods: ["GET", "POST"] },

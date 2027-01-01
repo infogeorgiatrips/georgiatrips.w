@@ -8,6 +8,7 @@ import { importGetYourGuide, importNewGetYourGuide } from "../../../lib/server/m
 // Firestore directly (bookingsFirestore.js); the rules let no browser create one.
 //   POST { action: "create", booking }       a tour or transfer typed in by the admin
 //   POST { action: "confirmed", id }         tell the team's phones about a booking just confirmed
+//   POST { action: "cancelled", id }         tell the traveller's own phone it was cancelled
 //   POST { action: "import-getyourguide" }   add upcoming bookings from GetYourGuide's mails
 //                                           (auto: true: only the mails not read yet, as the panel opens)
 export const dynamic = "force-dynamic";
@@ -34,7 +35,18 @@ export async function POST(request) {
       if (!id || id.length > 200 || id.includes("/")) return NextResponse.json({ error: "invalid_id" }, { status: 400 });
       const booking = await readDoc("bookings", id);
       if (booking?.status !== "confirmed") return NextResponse.json({ error: "not_confirmed" }, { status: 409 });
-      after(async () => (await import("../../../lib/server/pushDevices")).pushConfirmedBooking(id, booking));
+      after(async () => {
+        await (await import("../../../lib/server/pushDevices")).pushConfirmedBooking(id, booking);
+        await (await import("../../../lib/server/customerPush")).pushBookingToCustomer(booking);
+      });
+      return NextResponse.json({ ok: true });
+    }
+    if (payload.action === "cancelled") {
+      const id = String(payload.id || "");
+      if (!id || id.length > 200 || id.includes("/")) return NextResponse.json({ error: "invalid_id" }, { status: 400 });
+      const booking = await readDoc("bookings", id);
+      if (booking?.status !== "cancelled") return NextResponse.json({ error: "not_cancelled" }, { status: 409 });
+      after(async () => (await import("../../../lib/server/customerPush")).pushBookingToCustomer(booking));
       return NextResponse.json({ ok: true });
     }
     if (payload.action === "import-getyourguide" && payload.auto === true) {
